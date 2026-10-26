@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="CV Proof API")
+app = FastAPI(title="Psanter API")
 
 
 @app.get("/health")
