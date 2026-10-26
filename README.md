@@ -148,9 +148,20 @@ Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes
 | [CopilotKit/CopilotKit][copilotkit] | 38,187 (23 Oct 2026) | [MIT][copilotkit-license] | [CONTRIBUTING.md][copilotkit-contrib] | Very active, has open "good first issue" items |
 | [Anil-matcha/Open-Generative-AI][oga] | 31,286 (23 Oct 2026) | [MIT][oga-license] | None in the repo | Backup: small fixes merge fast, but review is selective |
 
+**reflex: review notes** (read on 26 Oct 2026, from [#7614][reflex-7614], an outside contributor's merged PR)
+- Reviewers asked for the changelog fragment to be classified as `breaking` instead of `bugfix`, because the change altered existing behaviour.
+- Reviewers asked for tests of every invalid input (strings, booleans, `None`), not only `-1`, so the checks can't be removed without a test failing.
+- Tests: required. "Any feature or significant change added should be accompanied with unit tests."
+- Changelog: required. Every PR that changes a published package adds a news fragment under `news/` (test-only or CI-only PRs use the `skip-changelog` label).
+- Commit message or sign-off: CONTRIBUTING has no DCO and no commit-message rule.
+
+**Next issue:** [reflex#3210][reflex-3210], "rx.form handle_submit lambda cannot reference foreach vars" (open, unassigned, confirmed by a maintainer). Plan: reproduce it on current `main` in Lecture 3, then describe what I found on the issue and ask before writing a fix.
+
 [reflex]: https://github.com/reflex-dev/reflex
 [reflex-license]: https://github.com/reflex-dev/reflex/blob/main/LICENSE
 [reflex-contrib]: https://github.com/reflex-dev/reflex/blob/main/CONTRIBUTING.md
+[reflex-7614]: https://github.com/reflex-dev/reflex/pull/7614
+[reflex-3210]: https://github.com/reflex-dev/reflex/issues/3210
 [copilotkit]: https://github.com/CopilotKit/CopilotKit
 [copilotkit-license]: https://github.com/CopilotKit/CopilotKit/blob/main/LICENSE
 [copilotkit-contrib]: https://github.com/CopilotKit/CopilotKit/blob/main/CONTRIBUTING.md
