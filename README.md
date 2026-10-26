@@ -22,7 +22,7 @@ The backend owns all data in SQLite.
 |---|---|---|---|
 | `name` | text | 1-60 chars | e.g. "Rainy night" |
 | `mode` | one of a list | dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic | the feeling, which sets the scale |
-| `key` | one of a list | the 12 keys, C to B | the home note |
+| `key` | one of a list | the 12 keys: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B | the home note |
 | `density` | integer | 1-6 | notes played per key press |
 | `spread` | integer | 1-3 | octaves the chord covers |
 | `velocity` | integer | 1-127 | soft to loud |
@@ -32,8 +32,6 @@ The backend owns all data in SQLite.
 | `attack_ms` | integer | 0-2000 | a hammer hit, or a slow swell |
 | `ring_s` | number | 0.5-10 | how long a held note keeps sounding |
 | `sustain_pedal` | yes or no | | notes keep ringing after the key is released |
-
-The course suggests 4-6 fields, but a sound needs these twelve. I'm checking this with the instructor.
 
 The user can create, list, read, edit and delete presets. A value outside its limits gets a 422. The modes are fixed in code: each one has a scale, an order for adding notes, and starting values for the sliders.
 
