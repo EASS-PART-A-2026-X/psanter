@@ -70,9 +70,28 @@ The frontend is Streamlit: presets, sliders and the description box. The keyboar
 
 Only the backend reads and writes the database. If the AI service is down, **Suggest** returns 503 and the keyboard and presets keep working.
 
+## How to run
+
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 (from `backend/.python-version`) and the exact packages in `backend/uv.lock` the first time you run a command.
+
+Start the backend from the repository root:
+
+```bash
+cd backend
+uv run fastapi dev
+```
+
+The server listens on http://localhost:8000. In a second terminal, check that it answers:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs. Stop the server with Ctrl+C.
+
 ## AI use
 
-Tools: Claude (claude.ai) and Claude Code · Help received: brainstorming and scoping the product idea, a clickable mockup of the keyboard, drafting this README · Checks I ran: read every section and all the code and made sure I can explain it, compared the sections with the course instructions
+Tools: Claude (claude.ai) and Claude Code · Help received: brainstorming and scoping the product idea, a clickable mockup of the keyboard, drafting this README · Checks I ran: read every section and all the code and made sure I can explain it, compared the sections with the course instructions, followed How to run in a fresh terminal and `curl http://localhost:8000/health` printed `{"status":"ok"}`
 
 ## Open-source shortlist
 
