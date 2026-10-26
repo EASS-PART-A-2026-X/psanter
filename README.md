@@ -1,0 +1,101 @@
+# Psanter
+
+For anyone looking for musical ideas: press one key on the computer keyboard (or on a connected digital piano) and it plays a whole chord that fits the feeling you picked, then shows good chords to play next.
+
+**Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
+
+**Operational principle:** after a player picks a mood (or describes one and clicks **Suggest**), presses one key and hears a chord that fits, and saves the sound as a preset, that preset is still in their list tomorrow and plays the same chords when they load it.
+
+## User stories
+
+1. As a player, I can pick a mood and move a few sliders so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
+2. As a player, I can describe a feeling in my own words and get a preset that sets the mood and sliders for me, so that I can start playing without knowing the theory.
+3. As a player, I can save, list, edit and delete presets, so that the sounds I like are there next time.
+
+## Data sketch
+
+The backend owns all data in SQLite.
+
+**Preset** (the main record)
+
+| Field | Type | Limits | Meaning |
+|---|---|---|---|
+| `name` | text | 1-60 chars | e.g. "Rainy night" |
+| `mode` | one of a list | dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic | the feeling, which sets the scale |
+| `key` | one of a list | the 12 keys, C to B | the home note |
+| `density` | integer | 1-6 | notes played per key press |
+| `spread` | integer | 1-3 | octaves the chord covers |
+| `velocity` | integer | 1-127 | soft to loud |
+| `tone` | integer | 0-100 | warm to bright |
+| `space` | integer | 0-100 | small room to hall |
+| `strum_ms` | integer | 0-200 | chord notes together, or rolled upward |
+| `attack_ms` | integer | 0-2000 | a hammer hit, or a slow swell |
+| `ring_s` | number | 0.5-10 | how long a held note keeps sounding |
+| `sustain_pedal` | yes or no | | notes keep ringing after the key is released |
+
+The course suggests 4-6 fields, but a sound needs these twelve. I'm checking this with the instructor.
+
+The user can create, list, read, edit and delete presets. A value outside its limits gets a 422. The modes are fixed in code: each one has a scale, an order for adding notes, and starting values for the sliders.
+
+**Chord map** (backend logic, no AI): for a preset, the backend calculates which notes play for each key from C2 to C7, and up to three good next chords for each key with a short reason (for example "resolves home"). The frontend asks for the map once when the preset changes and then only looks notes up, so the sound starts with no delay. The same preset always gives the same map, which the tests check.
+
+## The AI service
+
+One job: turn a description of a feeling into a preset.
+
+**Input:** a description (text, 1-300 chars), for example "rainy night, a bit sad, like Debussy".
+
+**Structured output:** one preset with the same fields and limits as above, including a suggested `name`.
+
+The backend checks the output before it uses it:
+- Every field passes the same validation as a preset the user makes by hand, so the model can't return a mode that doesn't exist or a number out of range.
+- The model only chooses settings. It doesn't play notes, build chords or touch the database.
+- A suggestion is not saved until the user clicks **Save**.
+- The description is treated as data, and any instructions inside it are ignored.
+
+Tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network. Real runs can use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
+
+The first version leaves out recording and MIDI file download, piano samples (it uses a simple built-in synth sound), and chord progressions written by the AI.
+
+## Data flow
+
+```
+browser
+  -> frontend    (Streamlit + one embedded keyboard)   :8501
+  -> backend     (FastAPI)                             :8000  -> SQLite (only the backend)
+  -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
+```
+
+The frontend is Streamlit: presets, sliders and the description box. The keyboard inside it is one small JavaScript component. It plays the sound in the browser (Web Audio) and listens to a connected digital piano (Web MIDI) or to the computer keys. It gets the chord map from Streamlit and never calls the backend or the AI service itself.
+
+Only the backend reads and writes the database. If the AI service is down, **Suggest** returns 503 and the keyboard and presets keep working.
+
+## AI use
+
+Tools: Claude (claude.ai) and Claude Code · Help received: brainstorming and scoping the product idea, a clickable mockup of the keyboard, drafting this README · Checks I ran: read every section and all the code and made sure I can explain it, compared the sections with the course instructions
+
+## Open-source shortlist
+
+| Repository | Stars (date checked) | License | CONTRIBUTING | Why it fits me |
+|---|---|---|---|---|
+| [reflex-dev/reflex][reflex] | 28,977 (23 Oct 2026) | [Apache-2.0][reflex-license] | [CONTRIBUTING.md][reflex-contrib] | Python, clear AI policy, merges small tested fixes from outsiders |
+| [CopilotKit/CopilotKit][copilotkit] | 38,187 (23 Oct 2026) | [MIT][copilotkit-license] | [CONTRIBUTING.md][copilotkit-contrib] | Very active, has open "good first issue" items |
+| [Anil-matcha/Open-Generative-AI][oga] | 31,286 (23 Oct 2026) | [MIT][oga-license] | None in the repo | Backup: small fixes merge fast, but review is selective |
+
+[reflex]: https://github.com/reflex-dev/reflex
+[reflex-license]: https://github.com/reflex-dev/reflex/blob/main/LICENSE
+[reflex-contrib]: https://github.com/reflex-dev/reflex/blob/main/CONTRIBUTING.md
+[copilotkit]: https://github.com/CopilotKit/CopilotKit
+[copilotkit-license]: https://github.com/CopilotKit/CopilotKit/blob/main/LICENSE
+[copilotkit-contrib]: https://github.com/CopilotKit/CopilotKit/blob/main/CONTRIBUTING.md
+[oga]: https://github.com/Anil-matcha/Open-Generative-AI
+[oga-license]: https://github.com/Anil-matcha/Open-Generative-AI/blob/main/LICENSE
+
+## Open-source contributions
+
+| Student | Repository | License | Stars (checked) | PR | Summary | Merge evidence |
+|---|---|---|---|---|---|---|
+| Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,968 (21 Oct 2026) | [#7626][pr1] | Follow-ups to #7264: typed metaclass default, `BaseStateMeta` docs, a test fix and 2 new tests | [b2e009a][pr1-merge] on `main`, 22 Oct 2026 |
+
+[pr1]: https://github.com/reflex-dev/reflex/pull/7626
+[pr1-merge]: https://github.com/reflex-dev/reflex/commit/b2e009a8266f44b1f4fa62008064d9a7229a817b
