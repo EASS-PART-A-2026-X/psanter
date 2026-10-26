@@ -5,6 +5,7 @@ description = "Psanter backend: the presets API"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi[standard]>=0.161.1",
+    "sqlmodel>=0.0.48",
 ]
 
 [dependency-groups]
