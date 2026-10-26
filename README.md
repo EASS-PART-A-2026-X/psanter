@@ -70,7 +70,7 @@ The frontend is Streamlit: presets, sliders and the description box. The keyboar
 
 Only the backend reads and writes the database. If the AI service is down, **Suggest** returns 503 and the keyboard and presets keep working.
 
-## How to run
+## Run
 
 You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 (from `backend/.python-version`) and the exact packages in `backend/uv.lock` the first time you run a command.
 
@@ -89,9 +89,56 @@ curl http://localhost:8000/health
 
 Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs. Stop the server with Ctrl+C.
 
+The presets API keeps data in memory for now, so a restart empties it (a database comes next).
+
+| Request | What it does | Success |
+|---|---|---|
+| `GET /presets?offset=0&limit=50` | List a page (limit at most 100) | 200 |
+| `POST /presets` | Create a preset | 201 |
+| `GET /presets/{id}` | Read one | 200, or 404 |
+| `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200, or 404 |
+| `DELETE /presets/{id}` | Delete one | 204, or 404 |
+
+## Test
+
+From the repository root:
+
+```bash
+cd backend
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+Expected: `12 passed`, `All checks passed!` and every file already formatted. The tests need no running server: each one gets a fresh, empty store. The comment at the top of `backend/tests/test_presets.py` lists the input partitions each test covers.
+
+## API requests and results
+
+Six requests, sent in this order to a freshly started server, so only preset 1 exists. The stage is the step of FastAPI's pipeline that answered: 1 route match, 2 JSON parse, 3 input validation, 4 my handler, 5 response.
+
+| # | Request | Predicted | Actual | Stage | Why |
+|---|---|---|---|---|---|
+| 1 | `POST /presets` `{"name": "Rainy night", "mode": "tense", "key": "D"}` | works | 201 | 5 | Valid; the body has `id` 1 and the defaults for the other nine fields |
+| 2 | `PATCH /presets/1` `{"density": 5}` | works | 200 | 5 | Only `density` changes; every other field keeps its value |
+| 3 | `DELETE /presets/3` | fails | 404 `{"detail":"Preset not found"}` | 4 | The route matched and my handler ran; preset 3 does not exist |
+| 4 | `PATCH /presets/1` `{"density": "z"}` | fails | 422 `int_parsing` at `["body","density"]` | 3 | `density` must be an integer; the handler never ran |
+| 5 | `PATCH /presets/999` `{"density": 9}` | fails | 422 `less_than_equal` at `["body","density"]` | 3 | Validation runs before the handler, so the 422 for `density` over 6 wins over the missing id |
+| 6 | `GET /presets/3` | fails | 404 `{"detail":"Preset not found"}` | 4 | Same as #3: my handler looked for preset 3 and found nothing |
+
+To send them yourself, start the server and run, for example:
+
+```bash
+curl -i --json '{"name": "Rainy night", "mode": "tense", "key": "D"}' localhost:8000/presets
+curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
+```
+
 ## AI use
 
-Tools: Claude (claude.ai) and Claude Code · Help received: brainstorming and scoping the product idea, a clickable mockup of the keyboard, drafting this README · Checks I ran: read every section and all the code and made sure I can explain it, compared the sections with the course instructions, followed How to run in a fresh terminal and `curl http://localhost:8000/health` printed `{"status":"ok"}`
+Tools: Claude (claude.ai) and Claude Code
+
+Lecture 1 · Help received: brainstorming and scoping the product idea, a clickable mockup of the keyboard, drafting this README · Checks I ran: read every section and all the code and made sure I can explain it, compared the sections with the course instructions, followed Run in a fresh terminal and `curl http://localhost:8000/health` printed `{"status":"ok"}`
+
+Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes, the tests and the Run and Test sections, and sent the six example requests to fill in the results table · Checks I ran: `uv run pytest` (12 passed) and `uv run ruff check .`; changed the `density` limit to 7, saw `test_invalid_bodies_are_422` fail, then restored it; against the running server, a missing preset returned 404 and an empty body returned 422
 
 ## Open-source shortlist
 

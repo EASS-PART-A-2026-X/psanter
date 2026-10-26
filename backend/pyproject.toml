@@ -7,3 +7,19 @@ requires-python = ">=3.14"
 dependencies = [
     "fastapi[standard]>=0.161.1",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.0",
+    "pytest>=9.1.1",
+    "ruff>=0.17.2",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error"]
+
+[tool.ruff.lint]
+extend-select = ["I", "FAST"]

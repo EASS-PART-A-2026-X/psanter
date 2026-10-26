@@ -1,0 +1,64 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Mode = Literal[
+    "dreamy",
+    "bright",
+    "hopeful",
+    "lofi",
+    "jazzy",
+    "dark",
+    "mysterious",
+    "tense",
+    "cinematic",
+]
+Key = Literal["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+
+class PresetBase(BaseModel):
+    """Fields shared by every preset schema."""
+
+    name: str = Field(min_length=1, max_length=60)
+    mode: Mode  # the feeling, which sets the scale
+    key: Key  # the home note
+    density: int = Field(default=4, ge=1, le=6)  # notes played per key press
+    spread: int = Field(default=2, ge=1, le=3)  # octaves the chord covers
+    velocity: int = Field(default=80, ge=1, le=127)  # soft to loud
+    tone: int = Field(default=50, ge=0, le=100)  # warm to bright
+    space: int = Field(default=40, ge=0, le=100)  # small room to hall
+    strum_ms: int = Field(default=0, ge=0, le=200)  # together to rolled upward
+    attack_ms: int = Field(default=0, ge=0, le=2000)  # hammer hit to slow swell
+    ring_s: float = Field(default=4.0, ge=0.5, le=10)  # how long a held note sounds
+    sustain_pedal: bool = False  # notes keep ringing after the key is released
+
+
+class PresetCreate(PresetBase):
+    """POST body. Unknown fields -> 422 instead of being silently ignored."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class PresetUpdate(BaseModel):
+    """PATCH body: every field optional; send only what changes."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    mode: Mode | None = None
+    key: Key | None = None
+    density: int | None = Field(default=None, ge=1, le=6)
+    spread: int | None = Field(default=None, ge=1, le=3)
+    velocity: int | None = Field(default=None, ge=1, le=127)
+    tone: int | None = Field(default=None, ge=0, le=100)
+    space: int | None = Field(default=None, ge=0, le=100)
+    strum_ms: int | None = Field(default=None, ge=0, le=200)
+    attack_ms: int | None = Field(default=None, ge=0, le=2000)
+    ring_s: float | None = Field(default=None, ge=0.5, le=10)
+    sustain_pedal: bool | None = None
+
+
+class PresetPublic(PresetBase):
+    """Response body: what clients see (always has an id)."""
+
+    id: int
