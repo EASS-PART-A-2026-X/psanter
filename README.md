@@ -4,12 +4,12 @@ For anyone looking for musical ideas: press one key on the computer keyboard (or
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
-**Operational principle:** after a player picks a mood (or describes one and clicks **Suggest**), presses one key and hears a chord that fits, and saves the sound as a preset, that preset is still in their list tomorrow and plays the same chords when they load it.
+**Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**), presses one key and hears a chord that fits, and saves the sound as a preset, that preset is still in their list tomorrow and plays the same chords when they load it.
 
 ## User stories
 
-1. As a player, I can pick a mood and move a few sliders so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
-2. As a player, I can describe a feeling in my own words and get a preset that sets the mood and sliders for me, so that I can start playing without knowing the theory.
+1. As a player, I can pick a mood and shape the sound by dragging points on a radar chart, so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
+2. As a player, I can describe a feeling in my own words and get a preset that sets the mood and all the sound settings for me, so that I can start playing without knowing the theory.
 3. As a player, I can save, list, edit and delete presets, so that the sounds I like are there next time.
 
 ## Data sketch
@@ -33,7 +33,7 @@ The backend owns all data in SQLite.
 | `ring_s` | number | 0.5-10 | how long a held note keeps sounding |
 | `sustain_pedal` | yes or no | | notes keep ringing after the key is released |
 
-The user can create, list, read, edit and delete presets. A value outside its limits gets a 422. The modes are fixed in code: each one has a scale, an order for adding notes, and starting values for the sliders.
+The user can create, list, read, edit and delete presets. A value outside its limits gets a 422. The modes are fixed in code: each one has a scale, an order for adding notes, and starting values for the sound settings.
 
 **Chord map** (backend logic, no AI): for a preset, the backend calculates which notes play for each key from C2 to C7, and up to three good next chords for each key with a short reason (for example "resolves home"). The frontend asks for the map once when the preset changes and then only looks notes up, so the sound starts with no delay. The same preset always gives the same map, which the tests check.
 
@@ -66,7 +66,7 @@ browser
 
 The frontend is a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It plays the sound in the browser (Web Audio) and listens to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx serves the built app and forwards `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database or calls the AI service itself.
 
-Only the backend reads and writes the database. If the AI service is down, **Suggest** returns 503 and the keyboard and presets keep working.
+Only the backend reads and writes the database. If the AI service is down, the backend answers **Ask AI** with a 503, and the keyboard and presets keep working.
 
 ## Run
 
