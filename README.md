@@ -59,12 +59,12 @@ The first version leaves out recording and MIDI file download, piano samples (it
 
 ```
 browser
-  -> frontend    (Streamlit + one embedded keyboard)   :8501
+  -> frontend    (React + Vite; nginx in Docker)       :5173
   -> backend     (FastAPI)                             :8000  -> SQLite (only the backend)
   -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
 ```
 
-The frontend is Streamlit: presets, sliders and the description box. The keyboard inside it is one small JavaScript component. It plays the sound in the browser (Web Audio) and listens to a connected digital piano (Web MIDI) or to the computer keys. It gets the chord map from Streamlit and never calls the backend or the AI service itself.
+The frontend is a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It plays the sound in the browser (Web Audio) and listens to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx serves the built app and forwards `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database or calls the AI service itself.
 
 Only the backend reads and writes the database. If the AI service is down, **Suggest** returns 503 and the keyboard and presets keep working.
 
