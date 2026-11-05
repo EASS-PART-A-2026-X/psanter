@@ -1,0 +1,58 @@
+from sqlmodel import Session, select
+
+from app.models import Preset
+
+SEED: list[dict] = [
+    {
+        "name": "Soft rain",
+        "mode": "dreamy",
+        "key": "D",
+        "density": 5,
+        "spread": 2,
+        "velocity": 64,
+        "tone": 35,
+        "space": 70,
+        "strum_ms": 40,
+        "attack_ms": 120,
+        "ring_s": 6.0,
+        "sustain_pedal": True,
+    },
+    {
+        "name": "Late study session",
+        "mode": "lofi",
+        "key": "F",
+        "density": 4,
+        "spread": 1,
+        "velocity": 58,
+        "tone": 25,
+        "space": 30,
+        "strum_ms": 15,
+        "attack_ms": 20,
+        "ring_s": 3.0,
+        "sustain_pedal": False,
+    },
+    {
+        "name": "Storm warning",
+        "mode": "tense",
+        "key": "C#",
+        "density": 6,
+        "spread": 3,
+        "velocity": 110,
+        "tone": 80,
+        "space": 55,
+        "strum_ms": 0,
+        "attack_ms": 0,
+        "ring_s": 2.5,
+        "sustain_pedal": False,
+    },
+]
+
+
+def seed_if_empty(session: Session) -> int:
+    """Insert the demo rows only when the table is empty. Returns rows added."""
+    if session.exec(select(Preset).limit(1)).first() is not None:
+        return 0
+    # Seeds are input too: model_validate checks the limits; Preset(**row) does not.
+    session.add_all([Preset.model_validate(row) for row in SEED])
+    session.commit()
+    return len(SEED)

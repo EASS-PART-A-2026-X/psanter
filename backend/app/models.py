@@ -1,6 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict
+from sqlalchemy import String
+from sqlmodel import Field, SQLModel
 
 Mode = Literal[
     "dreamy",
@@ -16,12 +18,13 @@ Mode = Literal[
 Key = Literal["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
 
-class PresetBase(BaseModel):
+class PresetBase(SQLModel):
     """Fields shared by every preset schema."""
 
     name: str = Field(min_length=1, max_length=60)
-    mode: Mode  # the feeling, which sets the scale
-    key: Key  # the home note
+    # SQLModel can't pick a column type for a Literal, so sa_type says it's text.
+    mode: Mode = Field(sa_type=String)  # the feeling, which sets the scale
+    key: Key = Field(sa_type=String)  # the home note
     density: int = Field(default=4, ge=1, le=6)  # notes played per key press
     spread: int = Field(default=2, ge=1, le=3)  # octaves the chord covers
     velocity: int = Field(default=80, ge=1, le=127)  # soft to loud
@@ -33,13 +36,19 @@ class PresetBase(BaseModel):
     sustain_pedal: bool = False  # notes keep ringing after the key is released
 
 
+class Preset(PresetBase, table=True):
+    """The database table. Table models skip validation: build them from PresetCreate."""
+
+    id: int | None = Field(default=None, primary_key=True)
+
+
 class PresetCreate(PresetBase):
     """POST body. Unknown fields -> 422 instead of being silently ignored."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-class PresetUpdate(BaseModel):
+class PresetUpdate(SQLModel):
     """PATCH body: every field optional; send only what changes."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
