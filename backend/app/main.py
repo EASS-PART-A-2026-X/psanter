@@ -5,6 +5,8 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import InvalidRequestError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, select
 
 from app import db
@@ -12,6 +14,8 @@ from app.models import Preset, PresetCreate, PresetPublic, PresetUpdate
 from app.seed import seed_if_empty
 
 SQLITE_INT_MAX = 2**63 - 1  # past this, SQLite raises OverflowError
+# What SQLAlchemy raises when another request deletes a row while we are writing it.
+ROW_DELETED_MEANWHILE = (StaleDataError, InvalidRequestError)
 
 
 @asynccontextmanager
@@ -45,12 +49,16 @@ def save(session: Session, preset: Preset) -> Preset:
     return preset
 
 
+def not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, detail="Preset not found")
+
+
 def get_or_404(session: Session, preset_id: int) -> Preset:
     # An id too big for SQLite can't exist, and asking for it would crash.
     in_range = abs(preset_id) <= SQLITE_INT_MAX
     preset = session.get(Preset, preset_id) if in_range else None
     if preset is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Preset not found")
+        raise not_found()
     return preset
 
 
@@ -84,7 +92,10 @@ def update_preset(preset_id: int, body: PresetUpdate, session: db.SessionDep) ->
     preset = get_or_404(session, preset_id)
     # Only fields the client sent; null means "leave unchanged".
     preset.sqlmodel_update(body.model_dump(exclude_unset=True, exclude_none=True))
-    return save(session, preset)
+    try:
+        return save(session, preset)
+    except ROW_DELETED_MEANWHILE:
+        raise not_found() from None
 
 
 @app.delete("/presets/{preset_id}", status_code=status.HTTP_204_NO_CONTENT)

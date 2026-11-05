@@ -12,7 +12,11 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")
 
 def make_engine(url: str) -> Engine:
     # FastAPI runs def routes in a thread pool, so a connection can change threads.
-    return create_engine(url, connect_args={"check_same_thread": False})
+    # max_overflow=-1 removes the default limit of 15 connections, which can stall a
+    # busy server: requests waiting for a connection block the ones that hold one.
+    return create_engine(
+        url, connect_args={"check_same_thread": False}, max_overflow=-1
+    )
 
 
 engine = make_engine(DATABASE_URL)

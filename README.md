@@ -127,7 +127,7 @@ docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app
 curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/health
 ```
 
-The last line must be `{"status":"ok"}`. One or two `curl: (52)` lines before it are normal while the server starts. The server runs as an ordinary user, not root: `docker exec psanter-backend id` shows `uid=10001(appuser)`.
+The last line must be `{"status":"ok"}`. A few `curl:` error lines before it are normal while the server starts. The server runs as an ordinary user, not root: `docker exec psanter-backend id` shows `uid=10001(appuser)`.
 
 Presets are saved in the named volume `psanter-data`, so they outlive the container. To see that, create a preset, replace the container and list the presets:
 
@@ -161,7 +161,7 @@ The default works, so you don't need a `.env` file. To use another path, from `b
 | `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200, or 404 |
 | `DELETE /presets/{id}` | Delete one | 204, or 404 |
 
-Any request that fails validation gets a 422 listing the `type`, `loc` and `msg` of each problem.
+Any request that fails validation gets a 422 listing the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
 
 ## Test
 
@@ -174,11 +174,13 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-Expected: `24 passed`, `All checks passed!` and every file already formatted. The tests need no running server and no network, and they never touch `backend/data/`:
+Expected: `32 passed`, `All checks passed!` and every file already formatted. The tests need no running server and no network, and they never touch `backend/data/`:
 
 - `tests/test_presets.py`: the CRUD rules. Each test gets a fresh, empty database in memory. The comment at the top of the file lists the input partitions each test covers.
-- `tests/test_restart.py`: starts the app twice on one temporary file, to prove that new, edited and deleted presets stay that way, and that the demo presets are valid and aren't added twice.
+- `tests/test_patch_rules.py`: the same limits, sent through `PATCH`.
+- `tests/test_restart.py`: starts the app twice on one temporary file, to prove that new, edited and deleted presets stay that way, that the demo presets are valid, aren't added twice and come back to an empty table, and that a deleted id is never used again.
 - `tests/test_edge_inputs.py`: inputs that would otherwise crash the server with a 500: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
+- `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted while another request is changing it.
 
 ## API requests and results
 
@@ -208,7 +210,7 @@ Lecture 1 · Help received: brainstorming and scoping the product idea, a clicka
 
 Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes, the tests and the Run and Test sections, and sent the six example requests to fill in the results table · Checks I ran: `uv run pytest` (12 passed) and `uv run ruff check .`; changed the `density` limit to 7, saw `test_invalid_bodies_are_422` fail, then restored it; against the running server, a missing preset returned 404 and an empty body returned 422
 
-Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart and edge-input tests, the Dockerfile and the Run, Settings and Test sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode and huge ids · Checks I ran: `uv run pytest` (24 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
+Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart, PATCH, edge-input and busy-server tests, the Dockerfile and the Run, Settings and Test sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode, huge ids and heavy load · Checks I ran: `uv run pytest` (32 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
 
 ## Open-source shortlist
 
