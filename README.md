@@ -6,6 +6,20 @@ For anyone looking for musical ideas: press one key on the computer keyboard (or
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**), presses one key and hears a chord that fits, and saves the sound as a preset, that preset is still in their list tomorrow and plays the same chords when they load it.
 
+## What works now
+
+EX1 is the backend. The rest of this README describes the whole product; the chord map, the frontend and the AI service come in EX2 and EX3.
+
+| EX1 item | Where it is | How to check it |
+|---|---|---|
+| CRUD API with Pydantic validation | `backend/app/main.py`, `backend/app/models.py` | [Requests](#requests), [API requests and results](#api-requests-and-results) |
+| Data that survives a restart | `backend/app/db.py`: SQLite, in `backend/data/` or a Docker volume | [Run](#run), `backend/tests/test_restart.py` |
+| Tests | `backend/tests/` | [Test](#test) |
+| Backend Dockerfile | `backend/Dockerfile` | [In Docker](#in-docker) |
+| Setup, run and test instructions | this README | Follow them from a fresh clone |
+
+There is no login yet, so the Docker command below publishes the API only on your own computer (`127.0.0.1`).
+
 ## User stories
 
 1. As a player, I can pick a mood and shape the sound by dragging points on a radar chart, so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
@@ -70,6 +84,19 @@ Only the backend reads and writes the database. If the AI service is down, the b
 
 ## Run
 
+Get the code:
+
+```bash
+git clone https://github.com/EASS-PART-A-2026-X/psanter.git
+cd psanter
+```
+
+No settings are needed before the first command. The database creates itself on the first start.
+
+On that first start the backend adds three demo presets. If the table is empty when the server starts, for example because you deleted every preset, the demo presets come back.
+
+### Locally
+
 You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 (from `backend/.python-version`) and the exact packages in `backend/uv.lock` the first time you run a command.
 
 Start the backend from the repository root:
@@ -87,15 +114,54 @@ curl http://localhost:8000/health
 
 Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs. Stop the server with Ctrl+C.
 
-The presets API keeps data in memory for now, so a restart empties it (a database comes next).
+Presets are saved in `backend/data/app.db`, which Git ignores. To see that they last, create one at `/docs`, stop the server, start it again and list the presets: yours is still there.
+
+### In Docker
+
+You need Docker running. Stop the local server first, because it holds port 8000. From the repository root:
+
+```bash
+cd backend
+docker build -t psanter-backend .
+docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app/data psanter-backend
+curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/health
+```
+
+The last line must be `{"status":"ok"}`. One or two `curl: (52)` lines before it are normal while the server starts. The server runs as an ordinary user, not root: `docker exec psanter-backend id` shows `uid=10001(appuser)`.
+
+Presets are saved in the named volume `psanter-data`, so they outlive the container. To see that, create a preset, replace the container and list the presets:
+
+```bash
+curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
+docker rm -f psanter-backend
+docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app/data psanter-backend
+curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets
+```
+
+The list still has "Sunday morning". (`--json` needs curl 7.82 or newer.)
+
+To finish, `docker rm -f psanter-backend` removes the container and keeps the presets. `docker volume rm psanter-data` deletes them for good, so a volume is not a backup.
+
+### Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./data/app.db` | Where the SQLite file lives, relative to `backend/` (`/app` in Docker) |
+
+The default works, so you don't need a `.env` file. To use another path, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
+
+### Requests
 
 | Request | What it does | Success |
 |---|---|---|
+| `GET /health` | Check that the server answers | 200 |
 | `GET /presets?offset=0&limit=50` | List a page (limit at most 100) | 200 |
 | `POST /presets` | Create a preset | 201 |
 | `GET /presets/{id}` | Read one | 200, or 404 |
 | `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200, or 404 |
 | `DELETE /presets/{id}` | Delete one | 204, or 404 |
+
+Any request that fails validation gets a 422 listing the `type`, `loc` and `msg` of each problem.
 
 ## Test
 
@@ -108,20 +174,24 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-Expected: `12 passed`, `All checks passed!` and every file already formatted. The tests need no running server: each one gets a fresh, empty store. The comment at the top of `backend/tests/test_presets.py` lists the input partitions each test covers.
+Expected: `24 passed`, `All checks passed!` and every file already formatted. The tests need no running server and no network, and they never touch `backend/data/`:
+
+- `tests/test_presets.py`: the CRUD rules. Each test gets a fresh, empty database in memory. The comment at the top of the file lists the input partitions each test covers.
+- `tests/test_restart.py`: starts the app twice on one temporary file, to prove that new, edited and deleted presets stay that way, and that the demo presets are valid and aren't added twice.
+- `tests/test_edge_inputs.py`: inputs that would otherwise crash the server with a 500: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
 
 ## API requests and results
 
-Six requests, sent in this order to a freshly started server, so only preset 1 exists. The stage is the step of FastAPI's pipeline that answered: 1 route match, 2 JSON parse, 3 input validation, 4 my handler, 5 response.
+Six requests, sent in this order to a freshly started server with a new database, so only the demo presets 1 to 3 exist. The stage is the step of FastAPI's pipeline that answered: 1 route match, 2 JSON parse, 3 input validation, 4 my handler, 5 response.
 
 | # | Request | Predicted | Actual | Stage | Why |
 |---|---|---|---|---|---|
-| 1 | `POST /presets` `{"name": "Rainy night", "mode": "tense", "key": "D"}` | works | 201 | 5 | Valid; the body has `id` 1 and the defaults for the other nine fields |
-| 2 | `PATCH /presets/1` `{"density": 5}` | works | 200 | 5 | Only `density` changes; every other field keeps its value |
-| 3 | `DELETE /presets/3` | fails | 404 `{"detail":"Preset not found"}` | 4 | The route matched and my handler ran; preset 3 does not exist |
-| 4 | `PATCH /presets/1` `{"density": "z"}` | fails | 422 `int_parsing` at `["body","density"]` | 3 | `density` must be an integer; the handler never ran |
+| 1 | `POST /presets` `{"name": "Rainy night", "mode": "tense", "key": "D"}` | works | 201 | 5 | Valid; the body has `id` 4 and the defaults for the other nine fields |
+| 2 | `PATCH /presets/4` `{"density": 5}` | works | 200 | 5 | Only `density` changes; every other field keeps its value |
+| 3 | `DELETE /presets/99` | fails | 404 `{"detail":"Preset not found"}` | 4 | The route matched and my handler ran; preset 99 does not exist |
+| 4 | `PATCH /presets/4` `{"density": "z"}` | fails | 422 `int_parsing` at `["body","density"]` | 3 | `density` must be an integer; the handler never ran |
 | 5 | `PATCH /presets/999` `{"density": 9}` | fails | 422 `less_than_equal` at `["body","density"]` | 3 | Validation runs before the handler, so the 422 for `density` over 6 wins over the missing id |
-| 6 | `GET /presets/3` | fails | 404 `{"detail":"Preset not found"}` | 4 | Same as #3: my handler looked for preset 3 and found nothing |
+| 6 | `GET /presets/99` | fails | 404 `{"detail":"Preset not found"}` | 4 | Same as #3: my handler looked for preset 99 and found nothing |
 
 To send them yourself, start the server and run, for example:
 
@@ -138,6 +208,8 @@ Lecture 1 · Help received: brainstorming and scoping the product idea, a clicka
 
 Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes, the tests and the Run and Test sections, and sent the six example requests to fill in the results table · Checks I ran: `uv run pytest` (12 passed) and `uv run ruff check .`; changed the `density` limit to 7, saw `test_invalid_bodies_are_422` fail, then restored it; against the running server, a missing preset returned 404 and an empty body returned 422
 
+Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart and edge-input tests, the Dockerfile and the Run, Settings and Test sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode and huge ids · Checks I ran: `uv run pytest` (24 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
+
 ## Open-source shortlist
 
 | Repository | Stars (date checked) | License | CONTRIBUTING | Why it fits me |
@@ -153,13 +225,10 @@ Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes
 - Changelog: required. Every PR that changes a published package adds a news fragment under `news/` (test-only or CI-only PRs use the `skip-changelog` label).
 - Commit message or sign-off: CONTRIBUTING has no DCO and no commit-message rule.
 
-**Next issue:** [reflex#3210][reflex-3210], "rx.form handle_submit lambda cannot reference foreach vars" (open, unassigned, confirmed by a maintainer). Plan: reproduce it on current `main` in Lecture 3, then describe what I found on the issue and ask before writing a fix.
-
 [reflex]: https://github.com/reflex-dev/reflex
 [reflex-license]: https://github.com/reflex-dev/reflex/blob/main/LICENSE
 [reflex-contrib]: https://github.com/reflex-dev/reflex/blob/main/CONTRIBUTING.md
 [reflex-7614]: https://github.com/reflex-dev/reflex/pull/7614
-[reflex-3210]: https://github.com/reflex-dev/reflex/issues/3210
 [copilotkit]: https://github.com/CopilotKit/CopilotKit
 [copilotkit-license]: https://github.com/CopilotKit/CopilotKit/blob/main/LICENSE
 [copilotkit-contrib]: https://github.com/CopilotKit/CopilotKit/blob/main/CONTRIBUTING.md
@@ -171,6 +240,12 @@ Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes
 | Student | Repository | License | Stars (checked) | PR | Summary | Merge evidence |
 |---|---|---|---|---|---|---|
 | Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,968 (21 Oct 2026) | [#7626][pr1] | Follow-ups to #7264: typed metaclass default, `BaseStateMeta` docs, a test fix and 2 new tests | [b2e009a][pr1-merge] on `main`, 22 Oct 2026 |
+| Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,985 (2 Nov 2026) | [#7716][pr2] | Fixed #3189: `rx.callout` now accepts a component or component Var as `icon` instead of raising `TypeError`, and an icon name no longer leaks into the root CSS; added tests and a news fragment | [565b88b][pr2-merge] on `main`, 3 Nov 2026 |
+| Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,986 (2 Nov 2026) | [#7717][pr3] | Fixed #7250: documented why an `on_click` on a dropdown trigger's child does not run while the menu is modal, and what to use instead (`on_open_change`, `on_select`, `modal=False`) | [b04a9ca][pr3-merge] on `main`, 2 Nov 2026 (22:05 UTC) |
 
 [pr1]: https://github.com/reflex-dev/reflex/pull/7626
 [pr1-merge]: https://github.com/reflex-dev/reflex/commit/b2e009a8266f44b1f4fa62008064d9a7229a817b
+[pr2]: https://github.com/reflex-dev/reflex/pull/7716
+[pr2-merge]: https://github.com/reflex-dev/reflex/commit/565b88ba34c293a74574d1fd58e6938b72bb7123
+[pr3]: https://github.com/reflex-dev/reflex/pull/7717
+[pr3-merge]: https://github.com/reflex-dev/reflex/commit/b04a9ca9b7d54e4fa50da69f2de7a48b4aed481e
