@@ -6,7 +6,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
-**Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**), presses one key and hears a chord that fits, and saves the sound as a preset, that preset is still in their list tomorrow and plays the same chords when they load it.
+**Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
 ## What works now
 
@@ -257,10 +257,14 @@ Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the s
 - Changelog: required. Every PR that changes a published package adds a news fragment under `news/` (test-only or CI-only PRs use the `skip-changelog` label).
 - Commit message or sign-off: CONTRIBUTING has no DCO and no commit-message rule.
 
+**Issues worked on:** [reflex#3189][reflex-3189] and [reflex#7250][reflex-7250]. The results are under Open-source contributions.
+
 [reflex]: https://github.com/reflex-dev/reflex
 [reflex-license]: https://github.com/reflex-dev/reflex/blob/main/LICENSE
 [reflex-contrib]: https://github.com/reflex-dev/reflex/blob/main/CONTRIBUTING.md
 [reflex-7614]: https://github.com/reflex-dev/reflex/pull/7614
+[reflex-3189]: https://github.com/reflex-dev/reflex/issues/3189
+[reflex-7250]: https://github.com/reflex-dev/reflex/issues/7250
 [copilotkit]: https://github.com/CopilotKit/CopilotKit
 [copilotkit-license]: https://github.com/CopilotKit/CopilotKit/blob/main/LICENSE
 [copilotkit-contrib]: https://github.com/CopilotKit/CopilotKit/blob/main/CONTRIBUTING.md
