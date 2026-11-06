@@ -8,7 +8,9 @@ from app.main import app
 
 def delete_preset_directly(preset_id: int) -> None:
     with db.engine.begin() as other_request:
-        other_request.execute(text(f"DELETE FROM preset WHERE id = {preset_id}"))
+        other_request.execute(
+            text("DELETE FROM preset WHERE id = :id"), {"id": preset_id}
+        )
 
 
 def test_engine_has_no_connection_limit(tmp_path):
