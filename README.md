@@ -114,6 +114,8 @@ backend/
 
 You need Git, plus uv to run it locally or Docker to run the image. I tested with uv 0.13.1 and Docker 29.9.
 
+Some commands use `curl --json`, which needs curl 7.82 or newer (check with `curl --version`). On an older version, replace `--json '…'` with `-H 'Content-Type: application/json' -d '…'`.
+
 Get the code:
 
 ```bash
@@ -129,7 +131,7 @@ On that first start the backend adds three demo presets. If the table is empty w
 
 You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 (from `backend/.python-version`) and the exact packages in `backend/uv.lock` the first time you run a command.
 
-Start the backend from the repository root:
+Start the backend from the repository root (if you're already in `backend/`, skip the `cd` line):
 
 ```bash
 cd backend
@@ -142,13 +144,25 @@ The server listens on http://localhost:8000. In a second terminal, check that it
 curl http://localhost:8000/health
 ```
 
-Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs. Stop the server with Ctrl+C.
+Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs: open a request, click **Try it out**, then **Execute**.
 
-Presets are saved in `backend/data/app.db`, which Git ignores. To see that they last, create one at `/docs`, stop the server, start it again and list the presets: yours is still there.
+Presets are saved in `backend/data/app.db`, which Git ignores. To see that they last, create one in the second terminal:
+
+```bash
+curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
+```
+
+Then stop the server with Ctrl+C in the first terminal, start it again with `uv run fastapi dev`, and list the presets in the second terminal:
+
+```bash
+curl -sS localhost:8000/presets
+```
+
+The list still has "Sunday morning". Stop the server with Ctrl+C when you're done. To start over with a new database, delete `backend/data/` while the server is stopped.
 
 ### In Docker
 
-You need Docker running. Stop the local server first, because it holds port 8000. From the repository root:
+You need Docker running. Stop the local server first, because it holds port 8000. From the repository root (if you're already in `backend/`, skip the `cd` line):
 
 ```bash
 cd backend
@@ -168,7 +182,7 @@ docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app
 curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets
 ```
 
-The list still has "Sunday morning". (`--json` needs curl 7.82 or newer.)
+The list still has "Sunday morning".
 
 To finish, `docker rm -f psanter-backend` removes the container and keeps the presets. `docker volume rm psanter-data` deletes them for good, so a volume is not a backup.
 
@@ -182,7 +196,7 @@ The default works, so you don't need a `.env` file. `backend/.env.example` lists
 
 ## Test
 
-From the repository root:
+From the repository root (if you're already in `backend/`, skip the `cd` line):
 
 ```bash
 cd backend
