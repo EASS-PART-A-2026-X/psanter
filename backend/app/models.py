@@ -37,7 +37,7 @@ class PresetBase(SQLModel):
 
 
 class Preset(PresetBase, table=True):
-    """The database table. It skips validation: build it from PresetCreate."""
+    """The database table. Preset(...) skips validation: use model_validate."""
 
     # Without this, SQLite gives a deleted preset's id to the next new one.
     __table_args__ = {"sqlite_autoincrement": True}
