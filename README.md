@@ -112,79 +112,64 @@ backend/
 
 ## Run
 
-You need Git, plus uv to run it locally or Docker to run the image. I tested with uv 0.13.1 and Docker 29.9.
+You need Git, plus [uv](https://docs.astral.sh/uv/) to run it locally or Docker to run the image (tested with uv 0.13.1 and Docker 29.9). uv installs Python 3.14 and the locked packages by itself. No settings are needed: the database creates itself and adds three demo presets.
 
-Some commands use `curl --json`, which needs curl 7.82 or newer (check with `curl --version`). On an older version, replace `--json '…'` with `-H 'Content-Type: application/json' -d '…'`.
-
-Get the code:
+On curl older than 7.82, replace `--json '…'` with `-H 'Content-Type: application/json' -d '…'`.
 
 ```bash
 git clone https://github.com/EASS-PART-A-2026-X/psanter.git
-cd psanter
+cd psanter/backend
 ```
-
-No settings are needed before the first command. The database creates itself on the first start.
-
-On that first start the backend adds three demo presets. If the table is empty when the server starts, for example because you deleted every preset, the demo presets come back.
 
 ### Locally
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 (from `backend/.python-version`) and the exact packages in `backend/uv.lock` the first time you run a command.
-
-Start the backend from the repository root (if you're already in `backend/`, skip the `cd` line):
+From `backend/`, in one terminal:
 
 ```bash
-cd backend
 uv run fastapi dev
 ```
 
-The server listens on http://localhost:8000. In a second terminal, check that it answers:
+In a second terminal, in any folder:
 
 ```bash
-curl http://localhost:8000/health
-```
-
-Expected output: `{"status":"ok"}`. The interactive API docs are at http://localhost:8000/docs: open a request, click **Try it out**, then **Execute**.
-
-Presets are saved in `backend/data/app.db`, which Git ignores. To see that they last, create one in the second terminal:
-
-```bash
+curl localhost:8000/health   # {"status":"ok"}
 curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
 ```
 
-Then stop the server with Ctrl+C in the first terminal, start it again with `uv run fastapi dev`, and list the presets in the second terminal:
+To see that the preset lasts, stop the server with Ctrl+C, start it again with `uv run fastapi dev`, and in the second terminal run:
 
 ```bash
-curl -sS localhost:8000/presets
+curl -sS localhost:8000/presets   # the list still has "Sunday morning"
 ```
 
-The list still has "Sunday morning". Stop the server with Ctrl+C when you're done. To start over with a new database, delete `backend/data/` while the server is stopped.
+Presets are saved in `backend/data/app.db`, which Git ignores. To start over with a new database, stop the server and delete `backend/data/`.
 
 ### In Docker
 
-You need Docker running. Stop the local server first, because it holds port 8000. From the repository root (if you're already in `backend/`, skip the `cd` line):
+Stop the local server first, because it holds port 8000. From `backend/`:
 
 ```bash
-cd backend
 docker build -t psanter-backend .
 docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app/data psanter-backend
-curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/health
+curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/health   # ends with {"status":"ok"}
+docker exec psanter-backend id   # uid=10001(appuser), not root
 ```
 
-The last line must be `{"status":"ok"}`. A few `curl:` error lines before it are normal while the server starts. The server runs as an ordinary user, not root: `docker exec psanter-backend id` shows `uid=10001(appuser)`.
-
-Presets are saved in the named volume `psanter-data`, so they outlive the container. To see that, create a preset, replace the container and list the presets:
+A few `curl:` error lines are normal while the server starts. Presets are saved in the `psanter-data` volume, so they outlive the container:
 
 ```bash
 curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
 docker rm -f psanter-backend
 docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app/data psanter-backend
-curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets
+curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets   # the list still has "Sunday morning"
 ```
 
-The list still has "Sunday morning".
+To clean up:
 
-To finish, `docker rm -f psanter-backend` removes the container and keeps the presets. `docker volume rm psanter-data` deletes them for good, so a volume is not a backup.
+```bash
+docker rm -f psanter-backend    # removes the container, keeps the presets
+docker volume rm psanter-data   # deletes the presets for good: a volume is not a backup
+```
 
 ### Settings
 
@@ -192,30 +177,29 @@ To finish, `docker rm -f psanter-backend` removes the container and keeps the pr
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./data/app.db` | Where the SQLite file lives, relative to `backend/` (`/app` in Docker) |
 
-The default works, so you don't need a `.env` file. `backend/.env.example` lists every setting. To use another path, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
+`backend/.env.example` lists every setting, and you don't need a `.env` file. To use another path, from `backend/`, copy it to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
 
 ## Test
 
-From the repository root (if you're already in `backend/`, skip the `cd` line):
+From `backend/`:
 
 ```bash
-cd backend
-uv run pytest
-uv run ruff check .
-uv run ruff format --check .
+uv run pytest                  # 32 passed
+uv run ruff check .            # All checks passed!
+uv run ruff format --check .   # 11 files already formatted
 ```
 
-Expected: `32 passed`, `All checks passed!` and every file already formatted. The tests need no running server and no network, and they never touch `backend/data/`:
+The tests need no running server and no network, and they never touch `backend/data/`:
 
-- `tests/test_presets.py`: the CRUD rules. Each test gets a fresh, empty database in memory. The comment at the top of the file lists the input partitions each test covers.
+- `tests/test_presets.py`: the CRUD rules. The comment at the top lists the input partitions.
 - `tests/test_patch_rules.py`: the same limits, sent through `PATCH`.
-- `tests/test_restart.py`: starts the app twice on one temporary file, to prove that new, edited and deleted presets stay that way, that the demo presets are valid, aren't added twice and come back to an empty table, and that a deleted id is never used again.
-- `tests/test_edge_inputs.py`: inputs that would otherwise crash the server with a 500: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
-- `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted while another request is changing it.
+- `tests/test_restart.py`: presets survive a restart, the demo presets are valid and only fill an empty table, and a deleted id is never reused.
+- `tests/test_edge_inputs.py`: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
+- `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted during a `PATCH`.
 
 ## API
 
-The interactive docs are at http://localhost:8000/docs while the server is running.
+While the server is running, the interactive docs are at http://localhost:8000/docs: open a request, click **Try it out**, then **Execute**.
 
 | Request | What it does | Success | Errors |
 |---|---|---|---|
