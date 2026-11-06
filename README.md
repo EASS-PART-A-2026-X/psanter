@@ -20,6 +20,8 @@ EX1 is the backend, and only the backend exists so far. The rest of this README 
 | Backend Dockerfile | `backend/Dockerfile` | [In Docker](#in-docker) |
 | Setup, run and test instructions | this README | Follow them from a fresh clone |
 
+Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10).
+
 **Known limits:**
 
 - There is no login yet, so the Docker command below publishes the API only on your own computer (`127.0.0.1`).
