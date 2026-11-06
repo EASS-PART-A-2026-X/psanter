@@ -1,6 +1,8 @@
 # Psanter
 
-For anyone looking for musical ideas: press one key on the computer keyboard (or on a connected digital piano) and it plays a whole chord that fits the feeling you picked, then shows good chords to play next.
+A browser keyboard for anyone looking for musical ideas: press one key on the computer keyboard (or on a connected digital piano) and it plays a whole chord that fits the feeling you picked, then shows good chords to play next.
+
+EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, semester A 2026-27.
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
@@ -8,17 +10,21 @@ For anyone looking for musical ideas: press one key on the computer keyboard (or
 
 ## What works now
 
-EX1 is the backend. The rest of this README describes the whole product; the chord map, the frontend and the AI service come in EX2 and EX3.
+EX1 is the backend, and only the backend exists so far. The rest of this README also describes the whole product; the parts marked as planned come later: the chord map and the frontend in EX2, and the AI service in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
-| CRUD API with Pydantic validation | `backend/app/main.py`, `backend/app/models.py` | [Requests](#requests), [API requests and results](#api-requests-and-results) |
+| CRUD API with Pydantic validation | `backend/app/main.py`, `backend/app/models.py` | [API](#api), [API requests and results](#api-requests-and-results) |
 | Data that survives a restart | `backend/app/db.py`: SQLite, in `backend/data/` or a Docker volume | [Run](#run), `backend/tests/test_restart.py` |
 | Tests | `backend/tests/` | [Test](#test) |
 | Backend Dockerfile | `backend/Dockerfile` | [In Docker](#in-docker) |
 | Setup, run and test instructions | this README | Follow them from a fresh clone |
 
-There is no login yet, so the Docker command below publishes the API only on your own computer (`127.0.0.1`).
+**Known limits:**
+
+- There is no login yet, so the Docker command below publishes the API only on your own computer (`127.0.0.1`).
+- If the table is empty when the server starts, for example because you deleted every preset, the three demo presets come back.
+- Pydantic's default lax mode converts obvious values instead of rejecting them: `"density": "4"` becomes 4, `"density": true` becomes 1, and `"sustain_pedal": "yes"` becomes true.
 
 ## User stories
 
@@ -32,26 +38,26 @@ The backend owns all data in SQLite.
 
 **Preset** (the main record)
 
-| Field | Type | Limits | Meaning |
-|---|---|---|---|
-| `name` | text | 1-60 chars | e.g. "Rainy night" |
-| `mode` | one of a list | dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic | the feeling, which sets the scale |
-| `key` | one of a list | the 12 keys: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B | the home note |
-| `density` | integer | 1-6 | notes played per key press |
-| `spread` | integer | 1-3 | octaves the chord covers |
-| `velocity` | integer | 1-127 | soft to loud |
-| `tone` | integer | 0-100 | warm to bright |
-| `space` | integer | 0-100 | small room to hall |
-| `strum_ms` | integer | 0-200 | chord notes together, or rolled upward |
-| `attack_ms` | integer | 0-2000 | a hammer hit, or a slow swell |
-| `ring_s` | number | 0.5-10 | how long a held note keeps sounding |
-| `sustain_pedal` | yes or no | | notes keep ringing after the key is released |
+| Field | Type | Limits | Default | Meaning |
+|---|---|---|---|---|
+| `name` | text | 1-60 chars | required | e.g. "Rainy night"; spaces around it are trimmed |
+| `mode` | one of a list | dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic | required | the feeling, which sets the scale |
+| `key` | one of a list | the 12 keys: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B | required | the home note |
+| `density` | integer | 1-6 | 4 | notes played per key press |
+| `spread` | integer | 1-3 | 2 | octaves the chord covers |
+| `velocity` | integer | 1-127 | 80 | soft to loud |
+| `tone` | integer | 0-100 | 50 | warm to bright |
+| `space` | integer | 0-100 | 40 | small room to hall |
+| `strum_ms` | integer | 0-200 | 0 | chord notes together, or rolled upward |
+| `attack_ms` | integer | 0-2000 | 0 | a hammer hit, or a slow swell |
+| `ring_s` | number | 0.5-10 | 4 | how long a held note keeps sounding |
+| `sustain_pedal` | yes or no | | no | notes keep ringing after the key is released |
 
-The user can create, list, read, edit and delete presets. A value outside its limits gets a 422. The modes are fixed in code: each one has a scale, an order for adding notes, and starting values for the sound settings.
+The server sets the `id`. The user can create, list, read, edit and delete presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
-**Chord map** (backend logic, no AI): for a preset, the backend calculates which notes play for each key from C2 to C7, and up to three good next chords for each key with a short reason (for example "resolves home"). The frontend asks for the map once when the preset changes and then only looks notes up, so the sound starts with no delay. The same preset always gives the same map, which the tests check.
+**Chord map** (planned for EX2; backend logic, no AI): each mode will have a scale, an order for adding notes, and starting values for the sound settings. For a preset, the backend will calculate which notes play for each key from C2 to C7, and up to three good next chords for each key with a short reason (for example "resolves home"). The frontend will ask for the map once when the preset changes and then only look notes up, so the sound starts with no delay. The same preset will always give the same map, which the tests will check.
 
-## The AI service
+## The AI service (planned for EX3)
 
 One job: turn a description of a feeling into a preset.
 
@@ -59,15 +65,15 @@ One job: turn a description of a feeling into a preset.
 
 **Structured output:** one preset with the same fields and limits as above, including a suggested `name`.
 
-The backend checks the output before it uses it:
+The backend will check the output before it uses it:
 - Every field passes the same validation as a preset the user makes by hand, so the model can't return a mode that doesn't exist or a number out of range.
 - The model only chooses settings. It doesn't play notes, build chords or touch the database.
 - A suggestion is not saved until the user clicks **Save**.
 - The description is treated as data, and any instructions inside it are ignored.
 
-Tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network. Real runs can use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
+Tests will use Pydantic AI's `TestModel` and `FunctionModel`, so they will need no API key and no network. Real runs will be able to use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
 
-The first version leaves out recording and MIDI file download, piano samples (it uses a simple built-in synth sound), and chord progressions written by the AI.
+The first version will leave out recording and MIDI file download, piano samples (it will use a simple built-in synth sound), and chord progressions written by the AI.
 
 ## Data flow
 
@@ -78,11 +84,33 @@ browser
   -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
 ```
 
-The frontend is a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It plays the sound in the browser (Web Audio) and listens to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx serves the built app and forwards `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database or calls the AI service itself.
+Only the backend and its SQLite database exist so far. The frontend and the AI service are planned.
 
-Only the backend reads and writes the database. If the AI service is down, the backend answers **Ask AI** with a 503, and the keyboard and presets keep working.
+The frontend will be a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It will play the sound in the browser (Web Audio) and listen to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls will go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend will never touch the database or call the AI service itself.
+
+Only the backend reads and writes the database. If the AI service is down, the backend will answer **Ask AI** with a 503, and the keyboard and presets will keep working.
+
+## Repository layout
+
+```text
+backend/
+  app/
+    main.py          routes and startup
+    models.py        the Preset table and the request and response schemas
+    db.py            the engine and one session per request
+    seed.py          the three demo presets
+  tests/             listed under Test below
+  Dockerfile         the backend image
+  .dockerignore      what stays out of the image
+  .env.example       every setting
+  pyproject.toml     dependencies
+  uv.lock            the exact package versions
+  .python-version    Python 3.14
+```
 
 ## Run
+
+You need Git, plus uv to run it locally or Docker to run the image. I tested with uv 0.13.1 and Docker 29.9.
 
 Get the code:
 
@@ -148,20 +176,7 @@ To finish, `docker rm -f psanter-backend` removes the container and keeps the pr
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./data/app.db` | Where the SQLite file lives, relative to `backend/` (`/app` in Docker) |
 
-The default works, so you don't need a `.env` file. To use another path, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
-
-### Requests
-
-| Request | What it does | Success |
-|---|---|---|
-| `GET /health` | Check that the server answers | 200 |
-| `GET /presets?offset=0&limit=50` | List a page (limit at most 100) | 200 |
-| `POST /presets` | Create a preset | 201 |
-| `GET /presets/{id}` | Read one | 200, or 404 |
-| `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200, or 404 |
-| `DELETE /presets/{id}` | Delete one | 204, or 404 |
-
-Any request that fails validation gets a 422 listing the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
+The default works, so you don't need a `.env` file. `backend/.env.example` lists every setting. To use another path, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
 
 ## Test
 
@@ -181,6 +196,21 @@ Expected: `32 passed`, `All checks passed!` and every file already formatted. Th
 - `tests/test_restart.py`: starts the app twice on one temporary file, to prove that new, edited and deleted presets stay that way, that the demo presets are valid, aren't added twice and come back to an empty table, and that a deleted id is never used again.
 - `tests/test_edge_inputs.py`: inputs that would otherwise crash the server with a 500: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
 - `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted while another request is changing it.
+
+## API
+
+The interactive docs are at http://localhost:8000/docs while the server is running.
+
+| Request | What it does | Success | Errors |
+|---|---|---|---|
+| `GET /health` | Check that the server answers | 200 | |
+| `GET /presets?offset=0&limit=50` | List a page, oldest first (limit at most 100) | 200 | 422 |
+| `POST /presets` | Create a preset | 201 | 422 |
+| `GET /presets/{id}` | Read one | 200 | 404, 422 |
+| `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200 | 404, 422 |
+| `DELETE /presets/{id}` | Delete one | 204, no body | 404, 422 |
+
+A 404 means no preset has that id. A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
 
 ## API requests and results
 
@@ -210,7 +240,7 @@ Lecture 1 · Help received: brainstorming and scoping the product idea, a clicka
 
 Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes, the tests and the Run and Test sections, and sent the six example requests to fill in the results table · Checks I ran: `uv run pytest` (12 passed) and `uv run ruff check .`; changed the `density` limit to 7, saw `test_invalid_bodies_are_422` fail, then restored it; against the running server, a missing preset returned 404 and an empty body returned 422
 
-Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart, PATCH, edge-input and busy-server tests, the Dockerfile and the Run, Settings and Test sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode, huge ids and heavy load · Checks I ran: `uv run pytest` (32 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
+Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart, PATCH, edge-input and busy-server tests, the Dockerfile and the What works now, Repository layout, Run, Settings, Test and API sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode, huge ids and heavy load · Checks I ran: `uv run pytest` (32 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
 
 ## Open-source shortlist
 
