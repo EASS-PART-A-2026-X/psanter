@@ -11,8 +11,15 @@ from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, select
 
-from app import db
-from app.models import Preset, PresetCreate, PresetPublic, PresetUpdate
+from app import chords, db
+from app.models import (
+    ChordMap,
+    ChordMapQuery,
+    Preset,
+    PresetCreate,
+    PresetPublic,
+    PresetUpdate,
+)
 from app.seed import seed_if_empty
 
 SQLITE_INT_MAX = 2**63 - 1  # past this, SQLite raises OverflowError
@@ -114,3 +121,10 @@ def update_preset(preset_id: int, body: PresetUpdate, session: db.SessionDep) ->
 def delete_preset(preset_id: int, session: db.SessionDep) -> None:
     session.delete(get_or_404(session, preset_id))
     session.commit()
+
+
+@app.get("/chord-map")
+def get_chord_map(query: Annotated[ChordMapQuery, Query()]) -> ChordMap:
+    # Worked out from the four values alone, so it also answers for a preset that
+    # is not saved yet. Nothing is read from or written to the database.
+    return chords.chord_map(query.mode, query.key, query.density, query.spread)

@@ -74,3 +74,43 @@ class PresetPublic(PresetBase):
     """Response body: what clients see (always has an id)."""
 
     id: int
+
+
+class ChordMapQuery(SQLModel):
+    """The query of GET /chord-map: the four preset fields that decide the notes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Mode
+    key: Key
+    density: int = Field(default=4, ge=1, le=6)
+    spread: int = Field(default=2, ge=1, le=3)
+
+
+class NextChord(SQLModel):
+    """A good chord to play next."""
+
+    press: int  # the key to press for it, as a MIDI number (C4 is 60)
+    numeral: str  # its place in the scale, such as "V"
+    reason: str  # a few words, such as "resolves home"
+
+
+class Chord(SQLModel):
+    """What one key of the keyboard plays."""
+
+    pressed: int  # the key, as a MIDI number
+    root: int  # the scale note the chord is built on: `pressed`, or the one below it
+    numeral: str
+    notes: list[int]  # exactly `density` notes, low to high
+    next_chords: list[NextChord]
+
+
+class ChordMap(SQLModel):
+    """Every chord for one mode, key, density and spread."""
+
+    mode: Mode
+    key: Key
+    density: int
+    spread: int
+    scale: str  # for example "D Lydian"
+    chords: list[Chord]  # one per key from C2 to C7

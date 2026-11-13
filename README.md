@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1, the backend, is finished. EX2, the frontend, is in progress: the page lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The rest of this README also describes the whole product; the parts marked as planned come later: the chord map and the keyboard in EX2, and the AI service in EX3.
+EX1, the backend, is finished. EX2, the frontend, is in progress: the page lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)), and the backend works out the chords ([Chord map](#chord-map)). The rest of this README also describes the whole product; the parts marked as planned come later: the keyboard in EX2, and the AI service in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -46,7 +46,7 @@ The backend owns all data in SQLite.
 | `mode` | one of a list | dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic | required | the feeling, which sets the scale |
 | `key` | one of a list | the 12 keys: C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B | required | the home note |
 | `density` | integer | 1-6 | 4 | notes played per key press |
-| `spread` | integer | 1-3 | 2 | octaves the chord covers |
+| `spread` | integer | 1-3 | 2 | how many octaves above the pressed key the chord may reach |
 | `velocity` | integer | 1-127 | 80 | soft to loud |
 | `tone` | integer | 0-100 | 50 | warm to bright |
 | `space` | integer | 0-100 | 40 | small room to hall |
@@ -57,7 +57,38 @@ The backend owns all data in SQLite.
 
 The server sets the `id`. The user can create, list, read, edit and delete presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
-**Chord map** (planned for EX2; backend logic, no AI): each mode will have a scale, an order for adding notes, and starting values for the sound settings. For a preset, the backend will calculate which notes play for each key from C2 to C7, and up to three good next chords for each key with a short reason (for example "resolves home"). The frontend will ask for the map once when the preset changes and then only look notes up, so the sound starts with no delay. The same preset will always give the same map, which the tests will check.
+### Chord map
+
+Backend logic in `backend/app/chords.py`, with no AI and no database. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns one chord for each of the 61 keys from C2 to C7. It works from those four values alone, so it also answers for a preset that isn't saved yet, and it saves nothing.
+
+Notes are MIDI numbers: C4 (middle C) is 60, and one more is one piano key higher. With the server running, in any folder:
+
+```bash
+curl -sS "localhost:8000/chord-map?mode=bright&key=C&density=3&spread=1"
+```
+
+The reply has `"scale":"C Major"` and a `chords` list. The entry for middle C is:
+
+```json
+{"pressed": 60, "root": 60, "numeral": "I", "notes": [60, 64, 67],
+ "next_chords": [{"press": 65, "numeral": "IV", "reason": "lifts away from home"},
+                 {"press": 55, "numeral": "V", "reason": "builds tension"},
+                 {"press": 57, "numeral": "vi", "reason": "turns wistful"}]}
+```
+
+So pressing C plays C, E and G (C major), and F, G and A are good keys to press next.
+
+The rules, which the tests check (the first three for all 118,584 chords: every mode, key, density, spread and keyboard key):
+
+- A chord has exactly `density` notes, low to high, all from the mode's scale. Each mode has a scale and an order for adding notes: `bright` uses the major scale and adds the fifth before the third; `dark` uses the minor scale and adds a bass note an octave below.
+- A key that isn't in the scale plays the chord of the scale note just below it. In C major, C# plays the same chord as C, and `root` says which note that is.
+- `spread` 1 keeps the chord in the octave above the root. Wider spreads may add a note below it and reach `spread` octaves above it, and at 3 every second note moves up an octave. No note goes above C8, the top of a piano.
+- Each chord comes with three next chords: common moves in harmony, given as the nearest key to press, with a Roman numeral and a few words.
+- The same four values always give the same map.
+
+In a URL, write `#` as `%23`: `key=F%23`. A bare `#` cuts the URL short, so `key=F#` is read as `key=F`.
+
+The frontend's keyboard (planned) will ask for the map once when a preset's four values change and then only look notes up, so the sound starts with no delay.
 
 ## The AI service (planned for EX3)
 
@@ -103,6 +134,7 @@ backend/
     models.py        the Preset table and the request and response schemas
     db.py            the engine and one session per request
     seed.py          the three demo presets
+    chords.py        the scales, each mode's recipe, and the chord map
   tests/             listed under Test below
   Dockerfile         the backend image
   .dockerignore      what stays out of the image
@@ -222,9 +254,9 @@ Open the page at `localhost`, not `127.0.0.1`: to a browser those are two differ
 From `backend/`:
 
 ```bash
-uv run pytest                  # 40 passed
+uv run pytest                  # 70 passed
 uv run ruff check .            # All checks passed!
-uv run ruff format --check .   # 12 files already formatted
+uv run ruff format --check .   # 15 files already formatted
 ```
 
 The tests need no running server and no network, and they never touch `backend/data/`:
@@ -235,6 +267,8 @@ The tests need no running server and no network, and they never touch `backend/d
 - `tests/test_edge_inputs.py`: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
 - `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted during a `PATCH`.
 - `tests/test_cors.py`: the frontend's origin may read every reply, including errors, and another origin may not.
+- `tests/test_chords.py`: chords checked by hand against music theory (C major is C, E, G), every scale by note name, and the chord map's rules for every chord.
+- `tests/test_chord_map_api.py`: `GET /chord-map` over HTTP: defaults, limits, a key with `#`, and the 422s.
 
 From `frontend/`, after `npm ci`:
 
@@ -276,6 +310,7 @@ While the server is running, the interactive docs are at http://localhost:8000/d
 | `GET /presets/{id}` | Read one | 200 | 404, 422 |
 | `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200 | 404, 422 |
 | `DELETE /presets/{id}` | Delete one | 204, no body | 404, 422 |
+| `GET /chord-map?mode=bright&key=C&density=4&spread=2` | The chord for every key from C2 to C7 ([Chord map](#chord-map)); `density` and `spread` are optional | 200 | 422 |
 
 A 404 means no preset has that id. A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
 
@@ -312,6 +347,8 @@ Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the s
 Lecture 4, part 1 · Help received: Claude Code set up `frontend/` from the Vite React TypeScript template, wrote `api.ts`, the status page, the backend's CORS setting with `tests/test_cors.py`, and the Run the frontend, Settings and Test changes · Checks I ran: `uv run pytest` (40 passed); `npm run lint`, `npm run format:check` and `npm run build`; opened http://localhost:5173 with the backend running and saw "Backend connected."; stopped the backend, reloaded and saw the message that says how to start it
 
 Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `api.ts`, `PresetForm.tsx`, the list, add, edit and delete in `App.tsx`, the styles, and the Run the frontend and manual checks text, ran the manual checks in a browser to record the sentences, and found and fixed two faults by trying to break the page (repeated clicks saved copies, and the list stopped at 100 presets) · Checks I ran: with both servers running, added a preset, edited it and reloaded, and deleted it, and saw the three messages; `curl -sS localhost:8000/presets` no longer listed the deleted preset; a name of only spaces showed "Give the preset a name before saving."; `npm run lint`, `npm run format:check` and `npm run build`
+
+EX2, chord map · Help received: Claude Code wrote `chords.py` from the mockup's chord rules, the chord map models, the `GET /chord-map` route, both test files and the Chord map section, and broke the code 16 ways to see a test fail each time · Checks I ran: `uv run pytest` (70 passed), `uv run ruff check .` and `uv run ruff format --check .`; ran the curl above and checked that middle C gives 60, 64, 67; changed the Lydian scale's 6 to 5 in `chords.py`, saw `test_scales_by_note_name` fail, then restored it
 
 ## Open-source shortlist
 
