@@ -119,9 +119,20 @@ async function request(
   return response;
 }
 
+const PAGE_SIZE = 100; // the most the backend returns in one reply
+
+/** Every preset, oldest first. Asks for page after page until one is not full. */
 export async function listPresets(): Promise<Preset[]> {
-  const response = await request("GET", "/presets?limit=100");
-  return response.json();
+  const presets: Preset[] = [];
+  for (;;) {
+    const response = await request(
+      "GET",
+      `/presets?offset=${presets.length}&limit=${PAGE_SIZE}`,
+    );
+    const page: Preset[] = await response.json();
+    presets.push(...page);
+    if (page.length < PAGE_SIZE) return presets;
+  }
 }
 
 export async function createPreset(preset: PresetInput): Promise<Preset> {
