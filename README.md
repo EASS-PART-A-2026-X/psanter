@@ -262,6 +262,8 @@ Where a rule is checked: the browser checks the inputs' `required`, `min` and `m
 
 `grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend.
 
+Two more cases were checked with a browser script, because a hand is too slow for the first and the second needs many presets: three clicks on **Add preset** in the same instant store one preset, and with more than 100 presets the list still shows every one, including a new one.
+
 ## API
 
 While the server is running, the interactive docs are at http://localhost:8000/docs: open a request, click **Try it out**, then **Execute**.
@@ -309,7 +311,7 @@ Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the s
 
 Lecture 4, part 1 · Help received: Claude Code set up `frontend/` from the Vite React TypeScript template, wrote `api.ts`, the status page, the backend's CORS setting with `tests/test_cors.py`, and the Run the frontend, Settings and Test changes · Checks I ran: `uv run pytest` (40 passed); `npm run lint`, `npm run format:check` and `npm run build`; opened http://localhost:5173 with the backend running and saw "Backend connected."; stopped the backend, reloaded and saw the message that says how to start it
 
-Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `api.ts`, `PresetForm.tsx`, the list, add, edit and delete in `App.tsx`, the styles, and the Run the frontend and manual checks text, and ran the manual checks in a browser to record the sentences · Checks I ran: with both servers running, added a preset, edited it and reloaded, and deleted it, and saw the three messages; `curl -sS localhost:8000/presets` no longer listed the deleted preset; a name of only spaces showed "Give the preset a name before saving."; `npm run lint`, `npm run format:check` and `npm run build`
+Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `api.ts`, `PresetForm.tsx`, the list, add, edit and delete in `App.tsx`, the styles, and the Run the frontend and manual checks text, ran the manual checks in a browser to record the sentences, and found and fixed two faults by trying to break the page (repeated clicks saved copies, and the list stopped at 100 presets) · Checks I ran: with both servers running, added a preset, edited it and reloaded, and deleted it, and saw the three messages; `curl -sS localhost:8000/presets` no longer listed the deleted preset; a name of only spaces showed "Give the preset a name before saving."; `npm run lint`, `npm run format:check` and `npm run build`
 
 ## Open-source shortlist
 

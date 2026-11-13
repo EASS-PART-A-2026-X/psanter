@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState, type SubmitEvent } from "react";
 import { ApiError, KEYS, MODES } from "./api.ts";
 import type { Key, Mode, PresetInput } from "./api.ts";
 
@@ -111,11 +111,16 @@ function PresetForm({
   onDelete,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false); // a request is on its way
+  const [busy, setBusy] = useState(false); // a request is on its way: greys the buttons
+  // The same fact, readable at once. State only changes on the next draw, so two
+  // clicks in the same instant would both see busy === false and send two copies.
+  const sending = useRef(false);
 
   async function run(action: () => Promise<void>) {
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
-    setBusy(true); // the buttons are disabled, so a second click can't send a copy
+    setBusy(true);
     try {
       await action();
     } catch (problem) {
@@ -126,6 +131,7 @@ function PresetForm({
           : "Something went wrong in the page. Reload it and try again.",
       );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
