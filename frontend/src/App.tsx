@@ -55,12 +55,14 @@ function App() {
     loadPresets().then(showList); // once, when the page opens
   }, []);
 
-  // After a write: say that it worked, and fetch the list again so the page shows
-  // what the backend really holds. Without both, a user who sees no change tries
-  // again and saves a duplicate.
+  // After a write: fetch the list again so the page shows what the backend really
+  // holds, and say that it worked. Without both, a user who sees no change tries
+  // again and saves a duplicate. The message waits for the list, so the two appear
+  // together, never "Added" over a list that does not have the preset yet.
   async function finish(message: string) {
+    const result = await loadPresets();
     setNotice(message);
-    showList(await loadPresets());
+    showList(result);
   }
 
   async function add(values: PresetInput) {
