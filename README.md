@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1, the backend, is finished. EX2, the frontend, has started: so far it is one page that shows whether the backend answers ([Run the frontend](#run-the-frontend)). The rest of this README also describes the whole product; the parts marked as planned come later: the chord map, the keyboard and the preset screens in EX2, and the AI service in EX3.
+EX1, the backend, is finished. EX2, the frontend, is in progress: the page lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The rest of this README also describes the whole product; the parts marked as planned come later: the chord map and the keyboard in EX2, and the AI service in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -86,7 +86,7 @@ browser
   -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
 ```
 
-The backend and its SQLite database exist, and the frontend has its first page. The rest of the frontend and the AI service are planned.
+The backend and its SQLite database exist, and the frontend has the preset screens. The keyboard and the AI service are planned.
 
 Why React and not Streamlit: the keyboard has to react to each key press and play sound in the browser with no delay, and Streamlit reruns a Python script on the server for every interaction. The cost is a second language, a build step, and a CORS setting on the backend, because the browser calls the API itself.
 
@@ -113,7 +113,8 @@ backend/
 frontend/
   src/
     api.ts           the only file that calls the backend
-    App.tsx          the page
+    App.tsx          the page: the preset list, the messages and the add form
+    PresetForm.tsx   the preset inputs, used to add and to edit
     main.tsx         starts React
     index.css        page styles
   public/favicon.svg the browser tab icon
@@ -196,7 +197,13 @@ npm ci        # installs the exact packages in package-lock.json
 npm run dev   # prints Local: http://localhost:5173/
 ```
 
-Open http://localhost:5173 in a browser. The page says "Backend connected." If you stop the backend and reload the page, it says it can't reach the backend and how to start it. Stop the frontend with Ctrl+C.
+Open http://localhost:5173 in a browser. The page lists the presets, starting with the three demo presets:
+
+- **Add:** fill in a name under "Add a preset" and click **Add preset**. The page says "Added …" and the preset joins the list at once.
+- **Edit:** click a preset to open it, change a value and click **Save changes**. Reload the page: the change is still there.
+- **Delete:** open a preset and click **Delete**. `curl -sS localhost:8000/presets` no longer has it.
+
+If you stop the backend and reload the page, it says it can't reach the backend and how to start it. Stop the frontend with Ctrl+C.
 
 Open the page at `localhost`, not `127.0.0.1`: to a browser those are two different origins, and the backend only allows the one in `FRONTEND_ORIGIN`.
 
@@ -237,7 +244,23 @@ npm run format:check   # All matched files use Prettier code style!
 npm run build          # checks the types, then builds into dist/
 ```
 
-The frontend's own tests come with the preset screens.
+The frontend's automated tests are planned. Until then, these are the manual checks, each done in a browser with both servers running. The sentences are what the page showed:
+
+| Check | What the page shows | Backend log |
+|---|---|---|
+| Add "Sunday morning" (hopeful, G) | "Added Sunday morning." and the preset in the list; still there after a reload | `POST /presets` 201 |
+| Open it, set Density to 6, **Save changes** | "Saved Sunday morning."; still 6 after a reload | `PATCH /presets/4` 200 |
+| Open it, **Delete** | "Deleted Sunday morning."; gone from `curl -sS localhost:8000/presets` too | `DELETE /presets/4` 204 |
+| Add with a name of only spaces | "Give the preset a name before saving." | no new line: nothing was sent |
+| Add with an empty name, or Density 9 | The browser marks the field and sends nothing | no new line |
+| Send Density 9 anyway (remove the input's `max` in the browser's dev tools) | "Please fix: density: Input should be less than or equal to 6", and the form keeps what was typed | `POST /presets` 422 |
+| Add a preset named `<b>b</b>[prize](http://e.co)` | The name exactly as typed: no bold text and no link | `POST /presets` 201 |
+| Delete a preset with curl, then **Save changes** on it in the page | "That preset no longer exists. Reload this page to see the current list." | `PATCH` 404 |
+| Stop the backend, then **Save changes** | "No reply from the backend, so the change may or may not have been saved. Check that the backend is running, then reload this page before you try again." | none |
+
+Where a rule is checked: the browser checks the inputs' `required`, `min` and `max`; `PresetForm.tsx` checks for an empty name before any request; the backend checks everything and is the only one that counts, because curl skips the first two.
+
+`grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend.
 
 ## API
 
@@ -285,6 +308,8 @@ Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes
 Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart, PATCH, edge-input and busy-server tests, the Dockerfile and the What works now, Repository layout, Run, Settings, Test and API sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode, huge ids and heavy load · Checks I ran: `uv run pytest` (32 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
 
 Lecture 4, part 1 · Help received: Claude Code set up `frontend/` from the Vite React TypeScript template, wrote `api.ts`, the status page, the backend's CORS setting with `tests/test_cors.py`, and the Run the frontend, Settings and Test changes · Checks I ran: `uv run pytest` (40 passed); `npm run lint`, `npm run format:check` and `npm run build`; opened http://localhost:5173 with the backend running and saw "Backend connected."; stopped the backend, reloaded and saw the message that says how to start it
+
+Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `api.ts`, `PresetForm.tsx`, the list, add, edit and delete in `App.tsx`, the styles, and the Run the frontend and manual checks text, and ran the manual checks in a browser to record the sentences · Checks I ran: with both servers running, added a preset, edited it and reloaded, and deleted it, and saw the three messages; `curl -sS localhost:8000/presets` no longer listed the deleted preset; a name of only spaces showed "Give the preset a name before saving."; `npm run lint`, `npm run format:check` and `npm run build`
 
 ## Open-source shortlist
 
