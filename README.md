@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1 is the backend, and only the backend exists so far. The rest of this README also describes the whole product; the parts marked as planned come later: the chord map and the frontend in EX2, and the AI service in EX3.
+EX1, the backend, is finished. EX2, the frontend, has started: so far it is one page that shows whether the backend answers ([Run the frontend](#run-the-frontend)). The rest of this README also describes the whole product; the parts marked as planned come later: the chord map, the keyboard and the preset screens in EX2, and the AI service in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -86,7 +86,9 @@ browser
   -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
 ```
 
-Only the backend and its SQLite database exist so far. The frontend and the AI service are planned.
+The backend and its SQLite database exist, and the frontend has its first page. The rest of the frontend and the AI service are planned.
+
+Why React and not Streamlit: the keyboard has to react to each key press and play sound in the browser with no delay, and Streamlit reruns a Python script on the server for every interaction. The cost is a second language, a build step, and a CORS setting on the backend, because the browser calls the API itself.
 
 The frontend will be a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It will play the sound in the browser (Web Audio) and listen to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls will go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend will never touch the database or call the AI service itself.
 
@@ -108,6 +110,20 @@ backend/
   pyproject.toml     dependencies
   uv.lock            the exact package versions
   .python-version    Python 3.14
+frontend/
+  src/
+    api.ts           the only file that calls the backend
+    App.tsx          the page
+    main.tsx         starts React
+    index.css        page styles
+  public/favicon.svg the browser tab icon
+  index.html         the page Vite serves
+  vite.config.ts     dev server: port 5173 only
+  .env.example       every setting
+  package.json       dependencies and the npm scripts
+  package-lock.json  the exact package versions
+  tsconfig*.json     TypeScript settings
+  .oxlintrc.json     lint rules
 ```
 
 ## Run
@@ -171,22 +187,37 @@ docker rm -f psanter-backend    # removes the container, keeps the presets
 docker volume rm psanter-data   # deletes the presets for good: a volume is not a backup
 ```
 
+### Run the frontend
+
+You also need [Node.js](https://nodejs.org/) 22.12 or newer (tested with Node 22.23 and npm 10.9). Keep the backend running in its terminal, locally or in Docker. In another terminal, from `frontend/`:
+
+```bash
+npm ci        # installs the exact packages in package-lock.json
+npm run dev   # prints Local: http://localhost:5173/
+```
+
+Open http://localhost:5173 in a browser. The page says "Backend connected." If you stop the backend and reload the page, it says it can't reach the backend and how to start it. Stop the frontend with Ctrl+C.
+
+Open the page at `localhost`, not `127.0.0.1`: to a browser those are two different origins, and the backend only allows the one in `FRONTEND_ORIGIN`.
+
 ### Settings
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `DATABASE_URL` | `sqlite:///./data/app.db` | Where the SQLite file lives, relative to `backend/` (`/app` in Docker) |
+| Setting | Read by | Default | Meaning |
+|---|---|---|---|
+| `DATABASE_URL` | backend | `sqlite:///./data/app.db` | Where the SQLite file lives, relative to `backend/` (`/app` in Docker) |
+| `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | The address the frontend is opened at. Only this page's JavaScript may read the backend's replies (CORS). It is not a login: curl is not affected |
+| `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | Where the browser finds the backend |
 
-`backend/.env.example` lists every setting, and you don't need a `.env` file. To use another path, from `backend/`, copy it to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`.
+`backend/.env.example` and `frontend/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
 
 ## Test
 
 From `backend/`:
 
 ```bash
-uv run pytest                  # 32 passed
+uv run pytest                  # 40 passed
 uv run ruff check .            # All checks passed!
-uv run ruff format --check .   # 11 files already formatted
+uv run ruff format --check .   # 12 files already formatted
 ```
 
 The tests need no running server and no network, and they never touch `backend/data/`:
@@ -196,6 +227,17 @@ The tests need no running server and no network, and they never touch `backend/d
 - `tests/test_restart.py`: presets survive a restart, the demo presets are valid and only fill an empty table, and a deleted id is never reused.
 - `tests/test_edge_inputs.py`: `NaN`, `Infinity`, broken Unicode, and numbers too big for SQLite.
 - `tests/test_busy_server.py`: more connections than the default limit, and a preset deleted during a `PATCH`.
+- `tests/test_cors.py`: the frontend's origin may read every reply, including errors, and another origin may not.
+
+From `frontend/`, after `npm ci`:
+
+```bash
+npm run lint           # oxlint: prints no problems
+npm run format:check   # All matched files use Prettier code style!
+npm run build          # checks the types, then builds into dist/
+```
+
+The frontend's own tests come with the preset screens.
 
 ## API
 
@@ -241,6 +283,8 @@ Lecture 1 · Help received: brainstorming and scoping the product idea, a clicka
 Lecture 2 · Help received: Claude Code wrote the Preset models, the CRUD routes, the tests and the Run and Test sections, and sent the six example requests to fill in the results table · Checks I ran: `uv run pytest` (12 passed) and `uv run ruff check .`; changed the `density` limit to 7, saw `test_invalid_bodies_are_422` fail, then restored it; against the running server, a missing preset returned 404 and an empty body returned 422
 
 Lecture 3 · Help received: Claude Code wrote the SQLModel table, `db.py`, the seed, the SQLite routes, the restart, PATCH, edge-input and busy-server tests, the Dockerfile and the What works now, Repository layout, Run, Settings, Test and API sections, re-sent the six example requests to update the results table, and found and fixed the 500s on `NaN`, broken Unicode, huge ids and heavy load · Checks I ran: `uv run pytest` (32 passed), `uv run ruff check .` and `uv run ruff format --check .`; `git diff --stat -- tests/test_presets.py` printed nothing; changed `session.commit()` to `session.flush()` in `save()`, saw the restart tests fail, then restored it; built the image, and a preset survived `docker rm -f` and a new `docker run` on the same volume; `docker exec` showed uid 10001
+
+Lecture 4, part 1 · Help received: Claude Code set up `frontend/` from the Vite React TypeScript template, wrote `api.ts`, the status page, the backend's CORS setting with `tests/test_cors.py`, and the Run the frontend, Settings and Test changes · Checks I ran: `uv run pytest` (40 passed); `npm run lint`, `npm run format:check` and `npm run build`; opened http://localhost:5173 with the backend running and saw "Backend connected."; stopped the backend, reloaded and saw the message that says how to start it
 
 ## Open-source shortlist
 
