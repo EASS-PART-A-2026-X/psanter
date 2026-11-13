@@ -1,10 +1,12 @@
 import json
+import os
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm.exc import StaleDataError
 from sqlmodel import Session, select
@@ -16,6 +18,8 @@ from app.seed import seed_if_empty
 SQLITE_INT_MAX = 2**63 - 1  # past this, SQLite raises OverflowError
 # What SQLAlchemy raises when another request deletes a row while we are writing it.
 ROW_DELETED_MEANWHILE = (StaleDataError, InvalidRequestError)
+# The one web page whose JavaScript may read our replies: scheme + host + port.
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
 
 @asynccontextmanager
@@ -28,6 +32,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Psanter API", lifespan=lifespan)
+
+# The frontend's JavaScript calls this API from the browser, and a browser only hands
+# over a reply that names the page's origin. This is not a login: curl ignores it.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[FRONTEND_ORIGIN],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+)
 
 
 @app.exception_handler(RequestValidationError)
