@@ -9,11 +9,78 @@ body {
 }
 
 main {
-  max-width: 40rem;
+  max-width: 46rem;
   margin: 0 auto;
   padding: 2rem 1rem;
 }
 
-code {
-  font-family: ui-monospace, monospace;
+/* The success message. Always on the page, so screen readers hear it change. */
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid seagreen;
+}
+
+.notice:empty {
+  display: none;
+}
+
+[role="alert"] {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid crimson;
+}
+
+.presets {
+  list-style: none;
+  padding: 0;
+}
+
+.presets li {
+  border: 1px solid gray;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.preset-form {
+  margin-top: 0.75rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.field.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field small {
+  opacity: 0.75;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
