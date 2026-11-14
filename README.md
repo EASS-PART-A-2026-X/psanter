@@ -153,6 +153,7 @@ frontend/
     Keyboard.tsx     the piano keys: mouse, computer keys and MIDI piano, what lights up
     sound.ts         the synth: turns notes and sound settings into sound
     main.tsx         starts React
+    ErrorBoundary.tsx  a sentence instead of a blank page if the page itself crashes
     index.css        page styles
   public/favicon.svg the browser tab icon
   index.html         the page Vite serves
@@ -290,7 +291,7 @@ npm run format:check   # All matched files use Prettier code style!
 npm run build          # checks the types, then builds into dist/
 ```
 
-The frontend's automated tests are planned. Until then, these are the manual checks, each done in a browser with both servers running. The sentences are what the page showed:
+The frontend's automated tests come in the next step. Until then, these are the manual checks, each done in a browser with both servers running. The sentences are what the page showed:
 
 | Check | What the page shows | Backend log |
 |---|---|---|
@@ -306,9 +307,32 @@ The frontend's automated tests are planned. Until then, these are the manual che
 | Send Density 9 anyway, past both frontend checks (with the browser's dev tools) | "Please fix: density: Input should be less than or equal to 6", and the form keeps what was typed | `POST /presets` 422 |
 | Add a preset named `<b>b</b>[prize](http://e.co)` | The name exactly as typed: no bold text and no link | `POST /presets` 201 |
 | Delete a preset with curl, then **Save changes** on it in the page | "That preset no longer exists. Reload this page to see the current list." | `PATCH` 404 |
-| Stop the backend, then **Save changes** | "No reply from the backend, so the change may or may not have been saved. Check that the backend is running, then reload this page before you try again." | none |
+| Stop the backend, then **Save changes** | "No reply from the backend, so the preset may or may not have been saved. Check that the backend is running, then reload this page before you try again." | none |
 
 Where a rule is checked: the browser checks the inputs' `required`, `min` and `max`, but only on Save; `PresetForm.tsx` checks for an empty name before any request and brings a number back inside its limits as soon as the cursor leaves the field; the backend checks everything and is the only one that counts, because curl skips the first two.
+
+### What the page shows in each state
+
+Every screen has four states: loading, empty, error and content. A failure is always a sentence with a next step, never raw JSON or a blank page. The page never sends a request again by itself: a write whose reply was lost might already be saved, and sending it again could save it twice.
+
+| State | When | What the page shows |
+|---|---|---|
+| Loading | the list has not arrived | "Loading presets…" |
+| Loading | a save or a delete is on its way | the button says "Saving…" or "Deleting…", and both buttons are greyed out |
+| Empty | the backend has no presets | "No presets yet. Add your first one below." The keyboard plays the add form's values |
+| Content | the list arrived | the presets, the keyboard and the add form; after a write, "Added …", "Saved …" or "Deleted …" together with the fresh list |
+| Error | the backend is stopped, at another address, or did not allow this page | "Can't reach the backend at http://localhost:8000. Start it (uv run fastapi dev in backend/) and reload this page." |
+| Error | the backend is running but did not answer the list within 10 seconds | "The backend took too long to answer. Reload this page to try again." |
+| Error | no reply to a save or a delete within 10 seconds | "No reply from the backend, so the preset may or may not have been saved. Check that the backend is running, then reload this page before you try again." For a delete it says "deleted". What was typed stays in the form, and the buttons work again |
+| Error | the backend answered 500 | "The backend failed (error 500). Check the backend's terminal for the cause, then reload this page." |
+| Error | the page was opened at `127.0.0.1` instead of `localhost` | "Can't read the backend's replies from this address. Open this page at http://localhost:5173 instead." |
+| Error | the address answers, but not like this backend (another program, a wrong path, or not JSON) | "The service at http://localhost:8000 did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env." |
+| Error | 422 or 404 | the field and the problem in words, or "That preset no longer exists. Reload this page to see the current list." |
+| Error | the page itself crashes (a bug) | "Something went wrong in the page. Reload it to start again. Your saved presets are safe in the backend." |
+
+While the list has failed to load, only the error is shown: the keyboard and the add form need the backend too. If a write works but the list can't be fetched after it, both are said: "Added …" and the error. A slash at the end of `VITE_BACKEND_URL` is ignored. A failed chord map shows its sentence on the keyboard, and the presets keep working.
+
+To see the recovery by hand: stop the backend, reload the page and read the message; start the backend again, reload, and the list is back.
 
 `grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend.
 
@@ -427,6 +451,8 @@ Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `a
 EX2, chord map · Help received: Claude Code wrote `chords.py` from the mockup's chord rules, the chord map models, the `GET /chord-map` route, both test files and the Chord map section, and broke the code 16 ways to see a test fail each time · Checks I ran: `uv run pytest` (70 passed), `uv run ruff check .` and `uv run ruff format --check .`; ran the curl above and checked that middle C gives 60, 64, 67; changed the Lydian scale's 6 to 5 in `chords.py`, saw `test_scales_by_note_name` fail, then restored it
 
 EX2, keyboard · Help received: Claude Code wrote `getChordMap` in `api.ts`, `sound.ts`, `Keyboard.tsx` with the press strength and the MIDI piano input, the Play on the keyboard button and the page changes, the styles and the README text, ran the keyboard checks and a stress test in a browser script that records the audio calls and stands in for a MIDI piano, fixed what the stress test found (keys read by letter and not by place, no limit on bad values or on the number of notes, a stuck key when a piano is unplugged), and, after I reported an occasional harsh chord, measured the output level and fixed its causes (several keys together went above what a sound card can play, and repeated chords piled up on the ones still ringing), and, after I showed that a field accepted 12312, made the form mark and correct numbers outside their limits · Checks I ran: with both servers running, pressed A S D F and heard a different chord for each; clicked piano keys low and high and heard hard and soft; connected my digital piano, saw its name, and heard soft and hard presses and the sustain pedal; clicked Play on the keyboard on another preset and heard the sound change; changed Mode in a form that was on the keyboard and heard the change before saving; typed a name and heard nothing; `npm run lint`, `npm run format:check` and `npm run build`
+
+EX2, states · Help received: Claude Code wrote the failure sentences and the reply checks in `api.ts`, the Saving and Deleting labels, the hidden add form after a failed load, `ErrorBoundary.tsx` and the states table, and tested each state in a browser script, including a reply cut off after the backend had saved, then fixed what a QA pass found (a 404 on the list was called a missing preset, a lost delete reply said "saved", and a page opened at 127.0.0.1 said to start a backend that was running) · Checks I ran: stopped the backend, reloaded and read "Can't reach the backend…", started it again and reloaded and the list came back; deleted every preset with curl, reloaded and saw "No presets yet. Add your first one below."; saw "Saving…" on the button during a save; `npm run lint`, `npm run format:check` and `npm run build`
 
 ## Open-source shortlist
 
