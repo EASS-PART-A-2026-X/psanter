@@ -72,6 +72,21 @@ summary {
   opacity: 0.75;
 }
 
+/* A number outside its limits is marked while it is being typed. */
+.field input[type="number"]:invalid {
+  outline: 2px solid crimson;
+}
+
+.field input[type="number"]:invalid + small {
+  color: crimson;
+  opacity: 1;
+}
+
+.field small.corrected {
+  color: darkorange;
+  opacity: 1;
+}
+
 input,
 select,
 button {
@@ -83,4 +98,94 @@ button {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+/* The keyboard. Keys are placed by percentage, so it scales with the page. */
+.keys {
+  position: relative;
+  height: 9rem;
+  background: #1a1c1f;
+  border-radius: 6px;
+  overflow: hidden;
+  touch-action: none; /* a finger on a key plays it instead of scrolling */
+  user-select: none;
+}
+
+.key {
+  position: absolute;
+  top: 0;
+  padding: 0 0 0.3rem;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 0.65rem;
+  cursor: pointer;
+}
+
+.key.white {
+  height: 100%;
+  background: #fcfbf8;
+  color: #5b6068;
+  border-right: 1px solid #cfccc6;
+  border-radius: 0 0 4px 4px;
+}
+
+.key.black {
+  height: 60%;
+  background: #1a1c1f;
+  color: #b9bdc2;
+  border-radius: 0 0 3px 3px;
+  z-index: 1;
+}
+
+.key.sounding {
+  background: #d4951a;
+  color: #1c1f23;
+}
+
+.key.pressed {
+  background: #1d6a88;
+  color: #fff;
+}
+
+.key.next {
+  box-shadow: inset 0 0 0 3px #2e8a57;
+}
+
+.next-number {
+  background: #2e8a57;
+  color: #fff;
+  border-radius: 50%;
+  width: 1.1rem;
+  height: 1.1rem;
+  line-height: 1.1rem;
+  margin-bottom: 0.2rem;
+}
+
+.readout {
+  min-height: 3em;
+}
+
+.next-chords {
+  margin-top: 0;
+}
+
+.strength {
+  margin: 0;
+  opacity: 0.75;
+}
+
+.octave,
+.midi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+button[aria-pressed="true"]:not(.key) {
+  outline: 2px solid #2e8a57;
 }

@@ -1,0 +1,401 @@
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
+import type { ChordMap } from "./api.ts";
+import {
+  NORMAL_STRENGTH,
+  playChord,
+  releaseChord,
+  wakeAudio,
+} from "./sound.ts";
+import type { SoundSettings, Voice } from "./sound.ts";
+
+// Notes are MIDI numbers, as in the backend: C4 is 60. The map covers C2 to C7.
+const FIRST_KEY = 36;
+const LAST_KEY = 96;
+const NOTE_NAMES = [
+  "C",
+  "C#",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
+];
+const BLACK_KEYS = [1, 3, 6, 8, 10]; // places in the octave, counted from C
+const LOWEST_OCTAVE = 2;
+const HIGHEST_OCTAVE = 5;
+const SOFTEST_CLICK = 40; // a click at the very top of a key
+
+// The computer keys that play, as piano keys above the C of the chosen octave:
+// the row A to ; is the white keys, and W E T Y U O P are the black keys between.
+// They are named by their place on the keyboard (event.code), not by the letter
+// they type, so they work with Caps Lock, with Shift, and in a Hebrew layout.
+const COMPUTER_KEYS: Record<string, number> = {
+  KeyA: 0,
+  KeyW: 1,
+  KeyS: 2,
+  KeyE: 3,
+  KeyD: 4,
+  KeyF: 5,
+  KeyT: 6,
+  KeyG: 7,
+  KeyY: 8,
+  KeyH: 9,
+  KeyU: 10,
+  KeyJ: 11,
+  KeyK: 12,
+  KeyO: 13,
+  KeyL: 14,
+  KeyP: 15,
+  Semicolon: 16,
+};
+
+/** 60 is "C4", 61 is "C#4". */
+function noteName(note: number): string {
+  return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+}
+
+/** "KeyA" is shown as "a", "Semicolon" as ";". */
+const letterOf = (code: string) =>
+  code === "Semicolon" ? ";" : code.slice(3).toLowerCase();
+
+const isBlack = (note: number) => BLACK_KEYS.includes(note % 12);
+
+const pianoNames = (access: MIDIAccess) =>
+  [...access.inputs.values()].map((input) => input.name ?? "a MIDI device");
+
+const ALL_KEYS: number[] = [];
+for (let note = FIRST_KEY; note <= LAST_KEY; note++) ALL_KEYS.push(note);
+const WHITE_KEYS = ALL_KEYS.filter((note) => !isBlack(note));
+const WHITE_WIDTH = 100 / WHITE_KEYS.length; // in percent of the keyboard
+
+/** A click low on a key is a hard hit, and high on it a soft one. */
+function strengthOfClick(event: PointerEvent<HTMLButtonElement>): number {
+  const box = event.currentTarget.getBoundingClientRect();
+  const down = (event.clientY - box.top) / box.height; // 0 at the top, 1 at the bottom
+  const inside = Math.min(1, Math.max(0, down));
+  return Math.round(SOFTEST_CLICK + inside * (127 - SOFTEST_CLICK));
+}
+
+type Props = {
+  chordMap: ChordMap;
+  settings: SoundSettings;
+  /** When on, notes keep ringing after the key is released. */
+  sustainPedal: boolean;
+  /** Why the chords can't be used right now, or null. The keys are hidden
+   * meanwhile, but the octave and the MIDI piano stay as they are. */
+  problem: string | null;
+};
+
+/** The piano: plays the chord map's chord for each key, from the mouse, the
+ * computer keys or a connected MIDI piano. */
+function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
+  // Which piano key each source holds down. A source is one computer key, one
+  // mouse pointer or one MIDI key, so several can play at once.
+  const [held, setHeld] = useState<Record<string, number>>({});
+  const [last, setLast] = useState<{
+    pressed: number;
+    strength: number;
+  } | null>(null);
+  const [octave, setOctave] = useState(4);
+  // The names of the connected MIDI pianos. null: MIDI was not asked for yet.
+  const [midiPianos, setMidiPianos] = useState<string[] | null>(null);
+  const [midiNote, setMidiNote] = useState(""); // what to tell the user about MIDI
+  const midi = useRef<MIDIAccess | null>(null); // the browser's MIDI connection
+  // The sounding notes of each source. Not state: the screen does not show them.
+  const voices = useRef(new Map<string, Voice[]>());
+  // A MIDI piano's own sustain pedal, and the notes it keeps ringing meanwhile.
+  const pedalDown = useRef(false);
+  const waitingForPedal = useRef<Voice[][]>([]);
+
+  const chordOf = (pressed: number) => chordMap.chords[pressed - FIRST_KEY];
+
+  /** Returns false when the key is outside the chord map and nothing was played. */
+  function noteOn(source: string, pressed: number, strength: number): boolean {
+    if (pressed < FIRST_KEY || pressed > LAST_KEY) return false;
+    if (problem) return true; // the chord map is out of date: play nothing
+    if (voices.current.has(source)) return true; // already down
+    voices.current.set(
+      source,
+      playChord(chordOf(pressed).notes, settings, strength),
+    );
+    setHeld((before) => ({ ...before, [source]: pressed }));
+    setLast({ pressed, strength });
+    return true;
+  }
+
+  function noteOff(source: string) {
+    const sounding = voices.current.get(source);
+    if (!sounding) return;
+    voices.current.delete(source);
+    if (sustainPedal) {
+      // The preset's pedal is always down: the notes ring out by themselves.
+    } else if (pedalDown.current) {
+      waitingForPedal.current.push(sounding);
+    } else {
+      releaseChord(sounding);
+    }
+    setHeld((before) => {
+      const after = { ...before };
+      delete after[source];
+      return after;
+    });
+  }
+
+  function movePedal(down: boolean) {
+    pedalDown.current = down;
+    if (down) return;
+    for (const group of waitingForPedal.current) releaseChord(group);
+    waitingForPedal.current = [];
+  }
+
+  async function connectMidi() {
+    wakeAudio(); // this click lets the browser play the piano's first note
+    if (!("requestMIDIAccess" in navigator)) {
+      setMidiNote("This browser can't use MIDI. Chrome and Edge can.");
+      return;
+    }
+    try {
+      midi.current = await navigator.requestMIDIAccess();
+      setMidiPianos(pianoNames(midi.current));
+      setMidiNote("");
+    } catch {
+      setMidiNote(
+        "The browser did not allow MIDI. Allow it for this page and try again.",
+      );
+    }
+  }
+
+  // The computer keys and the MIDI piano. This runs after every draw, so the
+  // handlers always use the current chord map, sound settings and octave.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const tag = (event.target as HTMLElement).tagName;
+      // Typing in a form field must not play notes.
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
+        return;
+      if (event.code === "KeyZ") {
+        setOctave((now) => Math.max(LOWEST_OCTAVE, now - 1));
+      } else if (event.code === "KeyX") {
+        setOctave((now) => Math.min(HIGHEST_OCTAVE, now + 1));
+      } else if (event.code in COMPUTER_KEYS) {
+        event.preventDefault();
+        noteOn(
+          `key-${event.code}`,
+          12 * (octave + 1) + COMPUTER_KEYS[event.code],
+          NORMAL_STRENGTH,
+        );
+      }
+    }
+    function onKeyUp(event: KeyboardEvent) {
+      if (event.code in COMPUTER_KEYS) noteOff(`key-${event.code}`);
+    }
+    // If the window loses focus, the key-up never arrives: let go of everything.
+    function onBlur() {
+      for (const source of [...voices.current.keys()]) noteOff(source);
+      movePedal(false);
+    }
+    // A MIDI message is three numbers: what happened, which key, how hard.
+    function onMidiMessage(event: MIDIMessageEvent) {
+      if (!event.data || event.data.length < 3) return;
+      const [status, key, value] = event.data;
+      const kind = status & 0xf0; // the lower half of the first number is the channel
+      if (kind === 0x90 && value > 0) {
+        const played = noteOn(`midi-${key}`, key, value);
+        setMidiNote(
+          played ? "" : "Keys below C2 or above C7 play nothing for now.",
+        );
+      } else if (kind === 0x80 || kind === 0x90) {
+        noteOff(`midi-${key}`); // a note-on with strength 0 also means "released"
+      } else if (kind === 0xb0 && key === 64) {
+        movePedal(value >= 64); // controller 64 is the sustain pedal
+      }
+    }
+    // A piano plugged in or pulled out later: list the pianos again. The new
+    // draw runs this effect again, which starts listening to the new one. A piano
+    // that was pulled out can't say "released" any more, so let go of its keys.
+    function onMidiChange() {
+      if (!access) return;
+      setMidiPianos(pianoNames(access));
+      for (const source of [...voices.current.keys()]) {
+        if (source.startsWith("midi-")) noteOff(source);
+      }
+      movePedal(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    const access = midi.current;
+    const inputs = access ? [...access.inputs.values()] : [];
+    for (const input of inputs) input.onmidimessage = onMidiMessage;
+    if (access) access.onstatechange = onMidiChange;
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      for (const input of inputs) input.onmidimessage = null;
+      if (access) access.onstatechange = null;
+    };
+  });
+
+  // When the keyboard leaves the page, stop whatever still sounds.
+  useEffect(() => {
+    const sounding = voices.current;
+    const waiting = waitingForPedal;
+    return () => {
+      for (const group of sounding.values()) releaseChord(group);
+      for (const group of waiting.current) releaseChord(group);
+      sounding.clear();
+      waiting.current = [];
+    };
+  }, []);
+
+  // What to light up: the keys held down, every note of their chords, and the
+  // three next chords after the last key played.
+  const pressedKeys = new Set(Object.values(held));
+  const soundingNotes = new Set(
+    Object.values(held).flatMap((pressed) => chordOf(pressed).notes),
+  );
+  const lastChord = last === null ? null : chordOf(last.pressed);
+  const nextNumbers = new Map(
+    lastChord?.next_chords.map((next, index) => [next.press, index + 1]),
+  );
+  const lowestLetterNote = 12 * (octave + 1);
+  const letters = new Map(
+    Object.entries(COMPUTER_KEYS).map(([code, above]) => [
+      lowestLetterNote + above,
+      letterOf(code),
+    ]),
+  );
+
+  return (
+    <div className="keyboard-panel">
+      {problem && <p role="alert">{problem}</p>}
+      <p className="readout" role="status" hidden={problem !== null}>
+        {lastChord === null &&
+          "Press A S D F G H J on your computer keyboard, or click a key."}
+        {lastChord !== null &&
+          (lastChord.pressed === lastChord.root
+            ? `${noteName(lastChord.pressed)}: `
+            : `${noteName(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${noteName(lastChord.root)}: `) +
+            `chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
+      </p>
+      {lastChord !== null && last !== null && !problem && (
+        <>
+          <p className="strength">
+            Pressed at strength {last.strength} of 127.
+          </p>
+          <ol className="next-chords" aria-label="Good chords to play next">
+            {lastChord.next_chords.map((next) => (
+              <li key={next.press}>
+                {noteName(next.press)} ({next.numeral}): {next.reason}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      <div
+        className="keys"
+        role="group"
+        aria-label="Piano keys, C2 to C7"
+        hidden={problem !== null}
+      >
+        {ALL_KEYS.map((note) => {
+          const black = isBlack(note);
+          // A black key sits on the line between two white keys.
+          const whitesBefore = WHITE_KEYS.filter(
+            (white) => white < note,
+          ).length;
+          const left = black
+            ? whitesBefore * WHITE_WIDTH - WHITE_WIDTH * 0.32
+            : whitesBefore * WHITE_WIDTH;
+          const state = pressedKeys.has(note)
+            ? "pressed"
+            : soundingNotes.has(note)
+              ? "sounding"
+              : "";
+          const nextNumber = nextNumbers.get(note);
+          const release = (event: PointerEvent<HTMLButtonElement>) =>
+            noteOff(`pointer-${event.pointerId}`);
+          return (
+            <button
+              key={note}
+              type="button"
+              tabIndex={-1} // played with the mouse or the letter keys, not Tab
+              className={`key ${black ? "black" : "white"} ${state} ${nextNumber ? "next" : ""}`}
+              style={{
+                left: `${left}%`,
+                width: `${black ? WHITE_WIDTH * 0.64 : WHITE_WIDTH}%`,
+              }}
+              aria-label={noteName(note)}
+              aria-pressed={pressedKeys.has(note)}
+              data-sounding={soundingNotes.has(note)}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return; // not the right or middle button
+                // Keep getting this pointer's events, even if it slides off the key.
+                event.currentTarget.setPointerCapture(event.pointerId);
+                noteOn(
+                  `pointer-${event.pointerId}`,
+                  note,
+                  strengthOfClick(event),
+                );
+              }}
+              onPointerUp={release}
+              onPointerCancel={release}
+              onLostPointerCapture={release}
+            >
+              {nextNumber && <span className="next-number">{nextNumber}</span>}
+              <span className="key-label">
+                {letters.get(note) ?? (note % 12 === 0 ? noteName(note) : "")}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="octave">
+        <button
+          type="button"
+          onClick={() => setOctave(octave - 1)}
+          disabled={octave === LOWEST_OCTAVE}
+        >
+          Octave down (Z)
+        </button>
+        <button
+          type="button"
+          onClick={() => setOctave(octave + 1)}
+          disabled={octave === HIGHEST_OCTAVE}
+        >
+          Octave up (X)
+        </button>
+        <span>
+          The letter keys A to ; play {noteName(lowestLetterNote)} to{" "}
+          {noteName(lowestLetterNote + 16)}.
+        </span>
+      </div>
+
+      <div className="midi">
+        <button type="button" onClick={connectMidi}>
+          Connect a MIDI piano
+        </button>
+        <span role="status">
+          {midiNote ||
+            (midiPianos === null
+              ? "A harder press on its keys plays louder."
+              : midiPianos.length > 0
+                ? `Connected: ${midiPianos.join(", ")}`
+                : "No MIDI piano found. Plug it in: it connects by itself.")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default Keyboard;
