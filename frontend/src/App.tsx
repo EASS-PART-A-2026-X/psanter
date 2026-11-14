@@ -3,11 +3,16 @@ import {
   ApiError,
   createPreset,
   deletePreset,
+  getChordMap,
   listPresets,
   updatePreset,
 } from "./api.ts";
-import type { Preset, PresetInput } from "./api.ts";
+import type { ChordMap, Preset, PresetInput } from "./api.ts";
+import Keyboard from "./Keyboard.tsx";
 import PresetForm from "./PresetForm.tsx";
+
+/** What the keyboard plays: one form's values. `form` is "add" or "edit-3". */
+type Playing = { form: string; values: PresetInput };
 
 // What the add form starts with: the backend's own defaults.
 const NEW_PRESET: PresetInput = {
@@ -41,6 +46,59 @@ function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [addFormVersion, setAddFormVersion] = useState(0);
+  // null means nobody chose yet, or the chosen preset was deleted.
+  const [chosen, setChosen] = useState<Playing | null>(null);
+  const [chordMap, setChordMap] = useState<ChordMap | null>(null);
+  const [chordMapError, setChordMapError] = useState<string | null>(null);
+
+  // The keyboard plays the chosen form if it still exists, else the first preset,
+  // else the add form's starting values.
+  const chosenExists =
+    chosen !== null &&
+    (chosen.form === "add" ||
+      presets?.some((preset) => `edit-${preset.id}` === chosen.form));
+  const firstPreset = presets?.[0];
+  const playing: Playing = chosenExists
+    ? chosen
+    : firstPreset
+      ? { form: `edit-${firstPreset.id}`, values: firstPreset }
+      : { form: "add", values: NEW_PRESET };
+  const saved = presets?.find((preset) => `edit-${preset.id}` === playing.form);
+  const sound = playing.values;
+  const isSaved =
+    saved !== undefined &&
+    (Object.keys(sound) as (keyof PresetInput)[]).every(
+      (field) => sound[field] === saved[field],
+    );
+  const { mode, key, density, spread } = sound;
+
+  // The notes depend on these four values only. Ask the backend again when one
+  // changes, and keep the old map on screen until the new one arrives.
+  const listLoaded = presets !== null;
+  useEffect(() => {
+    if (!listLoaded) return;
+    let outdated = false; // a newer request was sent: ignore this reply
+    getChordMap(mode, key, density, spread).then(
+      (map) => {
+        if (outdated) return;
+        setChordMap(map);
+        setChordMapError(null);
+      },
+      (problem) => {
+        if (outdated) return;
+        // The old map stays, so the keyboard keeps its place; it is told why it
+        // must not play, and hides its keys until a good map arrives.
+        setChordMapError(
+          problem instanceof ApiError
+            ? problem.message
+            : "Something went wrong in the page. Reload it and try again.",
+        );
+      },
+    );
+    return () => {
+      outdated = true;
+    };
+  }, [listLoaded, mode, key, density, spread]);
 
   function showList(result: Preset[] | ApiError) {
     if (result instanceof ApiError) {
@@ -69,13 +127,17 @@ function App() {
     setNotice(null);
     const created = await createPreset(values);
     setAddFormVersion((version) => version + 1); // a new key: a fresh, empty form
+    setChosen({ form: `edit-${created.id}`, values: created }); // play the new one
     await finish(`Added ${created.name}.`);
   }
 
   async function save(id: number, values: PresetInput) {
     setNotice(null);
-    const saved = await updatePreset(id, values);
-    await finish(`Saved ${saved.name}.`);
+    const stored = await updatePreset(id, values);
+    if (playing.form === `edit-${id}`) {
+      setChosen({ form: `edit-${id}`, values: stored });
+    }
+    await finish(`Saved ${stored.name}.`);
   }
 
   async function remove(preset: Preset) {
@@ -95,6 +157,28 @@ function App() {
       <p role="status" className="notice">
         {notice}
       </p>
+
+      {listLoaded && (
+        <section aria-labelledby="keyboard-heading">
+          <h2 id="keyboard-heading">Keyboard</h2>
+          <p>
+            Playing: {sound.name.trim() || "a new sound"} ({sound.mode},{" "}
+            {sound.key}){isSaved ? "" : ", not saved yet"}
+          </p>
+          {chordMap === null && chordMapError && (
+            <p role="alert">{chordMapError}</p>
+          )}
+          {chordMap === null && !chordMapError && <p>Loading the chords…</p>}
+          {chordMap && (
+            <Keyboard
+              chordMap={chordMap}
+              settings={sound}
+              sustainPedal={sound.sustain_pedal}
+              problem={chordMapError}
+            />
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="presets-heading">
         <h2 id="presets-heading">Presets</h2>
@@ -121,6 +205,10 @@ function App() {
                   submitLabel="Save changes"
                   onSubmit={(values) => save(preset.id, values)}
                   onDelete={() => remove(preset)}
+                  isPlaying={playing.form === `edit-${preset.id}`}
+                  onPlay={(values) =>
+                    setChosen({ form: `edit-${preset.id}`, values })
+                  }
                 />
               </details>
             </li>
@@ -136,6 +224,8 @@ function App() {
           initial={NEW_PRESET}
           submitLabel="Add preset"
           onSubmit={add}
+          isPlaying={playing.form === "add"}
+          onPlay={(values) => setChosen({ form: "add", values })}
         />
       </section>
     </main>

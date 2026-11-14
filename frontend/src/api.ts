@@ -68,6 +68,32 @@ export type PresetInput = {
 /** A preset as the backend returns it: the same fields plus the id it assigned. */
 export type Preset = PresetInput & { id: number };
 
+/** A good chord to play next, from GET /chord-map. */
+export type NextChord = {
+  press: number; // the key to press for it, as a MIDI number (C4 is 60)
+  numeral: string; // its place in the scale, such as "V"
+  reason: string; // a few words, such as "resolves home"
+};
+
+/** What one key of the keyboard plays. */
+export type Chord = {
+  pressed: number; // the key, as a MIDI number
+  root: number; // the scale note the chord is built on
+  numeral: string;
+  notes: number[]; // low to high
+  next_chords: NextChord[];
+};
+
+/** Every chord for one mode, key, density and spread: one per key, C2 to C7. */
+export type ChordMap = {
+  mode: Mode;
+  key: Key;
+  density: number;
+  spread: number;
+  scale: string; // for example "D Lydian"
+  chords: Chord[];
+};
+
 /** A failed call. Its message is a sentence that is ready to show to the user. */
 export class ApiError extends Error {}
 
@@ -150,4 +176,22 @@ export async function updatePreset(
 
 export async function deletePreset(id: number): Promise<void> {
   await request("DELETE", `/presets/${id}`);
+}
+
+/** The chords for these four preset values. The backend works them out. */
+export async function getChordMap(
+  mode: Mode,
+  key: Key,
+  density: number,
+  spread: number,
+): Promise<ChordMap> {
+  // URLSearchParams writes the # of "F#" as %23. A bare # would cut the URL short.
+  const query = new URLSearchParams({
+    mode,
+    key,
+    density: String(density),
+    spread: String(spread),
+  });
+  const response = await request("GET", `/chord-map?${query}`);
+  return response.json();
 }

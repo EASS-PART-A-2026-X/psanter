@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1, the backend, is finished. EX2, the frontend, is in progress: the page lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)), and the backend works out the chords ([Chord map](#chord-map)). The rest of this README also describes the whole product; the parts marked as planned come later: the keyboard in EX2, and the AI service in EX3.
+EX1, the backend, is finished. EX2, the frontend, is in progress: the page has a keyboard that plays a chord for each key, and it lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The backend works out the chords ([Chord map](#chord-map)). The rest of this README also describes the whole product; the parts marked as planned come later: the automated frontend tests in EX2, and the AI service in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -26,6 +26,9 @@ Terminal output from these checks is in the descriptions of [PR #9](https://gith
 
 - There is no login yet, so the Docker command below publishes the API only on your own computer (`127.0.0.1`).
 - If the table is empty when the server starts, for example because you deleted every preset, the three demo presets come back.
+- The sound is a simple synth built into the page, not piano samples.
+- A MIDI piano needs Chrome or Edge. Its keys below C2 or above C7 play nothing, because the chord map covers C2 to C7.
+- Note names always use C#, Eb, F#, Ab and Bb for the black keys, so in C# minor the page shows Eb where a score would write D#.
 - Pydantic's default lax mode converts obvious values instead of rejecting them: `"density": "4"` becomes 4, `"density": true` becomes 1, and `"sustain_pedal": "yes"` becomes true.
 
 ## User stories
@@ -88,7 +91,7 @@ The rules, which the tests check (the first three for all 118,584 chords: every 
 
 In a URL, write `#` as `%23`: `key=F%23`. A bare `#` cuts the URL short, so `key=F#` is read as `key=F`.
 
-The frontend's keyboard (planned) will ask for the map once when a preset's four values change and then only look notes up, so the sound starts with no delay.
+The frontend's keyboard asks for the map once when one of the four values changes and then only looks notes up, so the sound starts with no delay.
 
 ## The AI service (planned for EX3)
 
@@ -117,11 +120,11 @@ browser
   -> ai-service  (FastAPI + Pydantic AI)               :8001  (called only by the backend)
 ```
 
-The backend and its SQLite database exist, and the frontend has the preset screens. The keyboard and the AI service are planned.
+The backend, its SQLite database and the frontend exist. The AI service is planned.
 
 Why React and not Streamlit: the keyboard has to react to each key press and play sound in the browser with no delay, and Streamlit reruns a Python script on the server for every interaction. The cost is a second language, a build step, and a CORS setting on the backend, because the browser calls the API itself.
 
-The frontend will be a React app built with Vite: the mood menu, the keyboard, the sound controls and the presets. It will play the sound in the browser (Web Audio) and listen to a connected digital piano (Web MIDI) or to the computer keys. All of its HTTP calls will go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend will never touch the database or call the AI service itself.
+The frontend is a React app built with Vite: the keyboard, the presets and their sound settings. It plays the sound in the browser (Web Audio) from the computer keys, the mouse or a connected digital piano (Web MIDI); the mood menu and the radar chart are planned. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database, and it will never call the AI service itself.
 
 Only the backend reads and writes the database. If the AI service is down, the backend will answer **Ask AI** with a 503, and the keyboard and presets will keep working.
 
@@ -147,6 +150,8 @@ frontend/
     api.ts           the only file that calls the backend
     App.tsx          the page: the preset list, the messages and the add form
     PresetForm.tsx   the preset inputs, used to add and to edit
+    Keyboard.tsx     the piano keys: mouse, computer keys and MIDI piano, what lights up
+    sound.ts         the synth: turns notes and sound settings into sound
     main.tsx         starts React
     index.css        page styles
   public/favicon.svg the browser tab icon
@@ -234,6 +239,12 @@ Open http://localhost:5173 in a browser. The page lists the presets, starting wi
 - **Add:** fill in a name under "Add a preset" and click **Add preset**. The page says "Added …" and the preset joins the list at once.
 - **Edit:** click a preset to open it, change a value and click **Save changes**. Reload the page: the change is still there.
 - **Delete:** open a preset and click **Delete**. `curl -sS localhost:8000/presets` no longer has it.
+- **Play:** click the page once, then press the letter keys **A S D F G H J K** (the white keys) or **W E T Y U O P** (the black keys), or click a piano key. One key plays a whole chord. The key you pressed turns blue, the other notes orange, and three good keys to press next get a green ring with a number. **Z** and **X** move the letter keys an octave down or up.
+- **Press harder or softer:** a letter key always plays at the preset's velocity (strength 100). With the mouse, click low on a key for a hard press and high on it for a soft one. The page shows the strength of the last press, from 1 to 127.
+- **Connect a digital piano:** plug it in, click **Connect a MIDI piano** and allow it when the browser asks. The page shows "Connected:" and the piano's name. A harder press plays louder and a little brighter, and the piano's sustain pedal works. A piano plugged in later connects by itself.
+- **Choose the sound:** the keyboard starts on the first preset. Click **Play on the keyboard** in any preset, or in "Add a preset", to hear that one. While a form is on the keyboard, every change to it is heard at once, before you save.
+
+If the letter keys seem dead, the cursor is in a form field, where letters must type and not play: click the keyboard or the page title first.
 
 If you stop the backend and reload the page, it says it can't reach the backend and how to start it. Stop the frontend with Ctrl+C.
 
@@ -286,15 +297,79 @@ The frontend's automated tests are planned. Until then, these are the manual che
 | Open it, set Density to 6, **Save changes** | "Saved Sunday morning."; still 6 after a reload | `PATCH /presets/4` 200 |
 | Open it, **Delete** | "Deleted Sunday morning."; gone from `curl -sS localhost:8000/presets` too | `DELETE /presets/4` 204 |
 | Add with a name of only spaces | "Give the preset a name before saving." | no new line: nothing was sent |
-| Add with an empty name, or Density 9 | The browser marks the field and sends nothing | no new line |
-| Send Density 9 anyway (remove the input's `max` in the browser's dev tools) | "Please fix: density: Input should be less than or equal to 6", and the form keeps what was typed | `POST /presets` 422 |
+| Add with an empty name | The browser marks the field and sends nothing | no new line |
+| Type 12312 in Space | The field is outlined in red while typing. When the cursor leaves it, it becomes 100, with the note "12312 is too high: set to 100." | no new line |
+| Type 0, 4.5 or nothing in Density | It becomes 1 ("0 is too low: set to 1."), 5 ("4.5 was rounded to 5.") or the value it had ("It can't be empty: put back.") | no new line |
+| Type Density 9 and click **Add preset** at once | The preset is saved with Density 6, never 9 | `POST /presets` 201 |
+| Type Space 12312 and press Enter in the field | The browser refuses and sends nothing | no new line |
+| Send Density 9 anyway, past both frontend checks (with the browser's dev tools) | "Please fix: density: Input should be less than or equal to 6", and the form keeps what was typed | `POST /presets` 422 |
 | Add a preset named `<b>b</b>[prize](http://e.co)` | The name exactly as typed: no bold text and no link | `POST /presets` 201 |
 | Delete a preset with curl, then **Save changes** on it in the page | "That preset no longer exists. Reload this page to see the current list." | `PATCH` 404 |
 | Stop the backend, then **Save changes** | "No reply from the backend, so the change may or may not have been saved. Check that the backend is running, then reload this page before you try again." | none |
 
-Where a rule is checked: the browser checks the inputs' `required`, `min` and `max`; `PresetForm.tsx` checks for an empty name before any request; the backend checks everything and is the only one that counts, because curl skips the first two.
+Where a rule is checked: the browser checks the inputs' `required`, `min` and `max`, but only on Save; `PresetForm.tsx` checks for an empty name before any request and brings a number back inside its limits as soon as the cursor leaves the field; the backend checks everything and is the only one that counts, because curl skips the first two.
 
 `grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend.
+
+The keyboard, checked in a browser script that records every call to the browser's audio API (it cannot hear, so the last column is what was recorded):
+
+| Check | What the page shows | Audio recorded |
+|---|---|---|
+| Put a new sound on the keyboard (bright, C, Density 3, Spread 1) and press **A** | "C4: chord I in C Major, notes C4 E4 G4"; C4 blue, E4 and G4 orange; F4, G3 and A3 numbered 1 to 3 | notes at 261.6, 329.6 and 392.0 Hz: C4, E4, G4 |
+| Hold **A** down | nothing new | the chord starts once, not again and again |
+| Type "salad days" in the Name field | "Playing: salad days (bright, C), not saved yet" | nothing: typing never plays |
+| Change Density to 4, press **A** | "…notes C4 E4 G4 C5" | 4 notes |
+| Set Strum to 100, press **A** | | the 4 notes start 0.1 s apart |
+| Set Strum to 200 with six notes, tap **A** and let go at once | | all six notes still play, each for at least 0.05 s before it fades: a quick tap gives the whole chord |
+| Click the D4 key | "D4: chord ii in C Major, notes D4 F4 A4" | 293.7, 349.2 and 440 Hz |
+| Press **W** (C#4, not in C major) | "C#4 is not in C Major, so it plays the chord of C4: …" | |
+| Press **Z**, then **A** | "C3: chord I in C Major, notes C3 E3 G3" | |
+| Tick Sustain pedal, press and release **A** | | the notes are not cut when the key is released |
+| Type 9 in Density while the form is on the keyboard | While the cursor is in the field: "Please fix: density: Input should be less than or equal to 6" and hidden keys. On leaving it, Density becomes 6 and the keys return | |
+| **Add preset** | "Playing: salad days (bright, C)": the keyboard follows the saved preset | |
+| **Delete** the preset that is on the keyboard | the keyboard goes back to the first preset | |
+
+Press strength and the MIDI piano. The script stands in for a piano by sending the three numbers a real one sends for each key, so these check the page's handling, not a cable:
+
+| Check | What the page shows | Audio recorded |
+|---|---|---|
+| Press a letter key | "Pressed at strength 100 of 127." | the preset's own loudness |
+| Click low on a key, then higher up | strength 124, then 101 | the low click is louder |
+| **Connect a MIDI piano** with none plugged in, then plug one in | "No MIDI piano found. Plug it in: it connects by itself.", then "Connected: Test Piano" | |
+| The piano plays middle C at strengths 1, 20, 64, 100 and 127 | each strength as sent | louder at every step; 100 equals a letter key; never above velocity 127 |
+| The piano releases a key, in both ways pianos do it | the key is no longer blue | the note fades |
+| Pedal down, press and release a key, pedal up | | the note rings until the pedal is lifted |
+| The piano plays a key below C2 | "Keys below C2 or above C7 play nothing for now." | nothing |
+| The same key from a letter key, the piano and the mouse | the key stays blue until the last one lets go | three notes |
+| The piano is unplugged while a key and the pedal are down | the key is let go; the piano is listed again when plugged back | |
+| The browser refuses MIDI, or has none | "The browser did not allow MIDI. Allow it for this page and try again." or "This browser can't use MIDI. Chrome and Edge can." | the letter keys still play |
+
+The sound level, measured from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh:
+
+| Check | Measured |
+|---|---|
+| One key at velocity 90, pressed at strength 20, 50, 80, 100 and 127 | 0.04, 0.10, 0.21, 0.27, 0.38: louder at every step |
+| One key at the loudest settings (velocity 127, strength 127, six notes, brightest tone) | 0.43, about half of the range |
+| 2, 3, 5 and 10 keys together at the loudest settings | 0.59, 0.70, 0.78, 0.82: never above 1.0 |
+| 30 fast two-key chords with the sustain pedal on | 0.85 at most |
+| The same chord 16 times in a row, on a ringing preset, a short one and a strummed one | the loudest repeat is 2% to 22% above the usual one |
+
+How the level is kept even: each note of a chord takes a share of the level, so six notes are richer, not louder, than one; a note that is struck again replaces the one still ringing, as a piano hammer restarts its string; and a limiter turns the level down only when many keys together come near 1.0.
+
+Trying to break the keyboard:
+
+| Attempt | Result |
+|---|---|
+| A Hebrew keyboard layout, Caps Lock, or Shift pressed while a key is down | the keys play and are released: they are read by their place on the keyboard, not by the letter |
+| Ctrl+A, Alt+S, a right click or a middle click on a key | nothing plays and nothing stays held |
+| Press a key and drag the mouse off the keyboard | released |
+| Nine keys at once, then the window loses focus | all nine sound; all are let go |
+| Velocity 5000, Strum 99999 or Ring 100000000 put into a form on the keyboard by a script, past the form's own correction | no louder than velocity 127, 200 ms a note, and the limits of attack and ring |
+| Every sound field emptied | still plays, quietly |
+| 150 six-note chords as fast as a script can press, with the sustain pedal on | half a second later 48 notes sound, the limit; the oldest fade out |
+| A key held long after its note ended, then released | no error |
+| 18 mode changes in a row | the keyboard ends on the last one |
+| The backend stopped | the loaded keyboard keeps playing; after a change it shows "Can't reach the backend…", hides the keys and plays nothing, and the piano stays connected |
 
 Two more cases were checked with a browser script, because a hand is too slow for the first and the second needs many presets: three clicks on **Add preset** in the same instant store one preset, and with more than 100 presets the list still shows every one, including a new one.
 
@@ -349,6 +424,8 @@ Lecture 4, part 1 · Help received: Claude Code set up `frontend/` from the Vite
 Lecture 4, part 2 · Help received: Claude Code wrote the preset functions in `api.ts`, `PresetForm.tsx`, the list, add, edit and delete in `App.tsx`, the styles, and the Run the frontend and manual checks text, ran the manual checks in a browser to record the sentences, and found and fixed two faults by trying to break the page (repeated clicks saved copies, and the list stopped at 100 presets) · Checks I ran: with both servers running, added a preset, edited it and reloaded, and deleted it, and saw the three messages; `curl -sS localhost:8000/presets` no longer listed the deleted preset; a name of only spaces showed "Give the preset a name before saving."; `npm run lint`, `npm run format:check` and `npm run build`
 
 EX2, chord map · Help received: Claude Code wrote `chords.py` from the mockup's chord rules, the chord map models, the `GET /chord-map` route, both test files and the Chord map section, and broke the code 16 ways to see a test fail each time · Checks I ran: `uv run pytest` (70 passed), `uv run ruff check .` and `uv run ruff format --check .`; ran the curl above and checked that middle C gives 60, 64, 67; changed the Lydian scale's 6 to 5 in `chords.py`, saw `test_scales_by_note_name` fail, then restored it
+
+EX2, keyboard · Help received: Claude Code wrote `getChordMap` in `api.ts`, `sound.ts`, `Keyboard.tsx` with the press strength and the MIDI piano input, the Play on the keyboard button and the page changes, the styles and the README text, ran the keyboard checks and a stress test in a browser script that records the audio calls and stands in for a MIDI piano, fixed what the stress test found (keys read by letter and not by place, no limit on bad values or on the number of notes, a stuck key when a piano is unplugged), and, after I reported an occasional harsh chord, measured the output level and fixed its causes (several keys together went above what a sound card can play, and repeated chords piled up on the ones still ringing), and, after I showed that a field accepted 12312, made the form mark and correct numbers outside their limits · Checks I ran: with both servers running, pressed A S D F and heard a different chord for each; clicked piano keys low and high and heard hard and soft; connected my digital piano, saw its name, and heard soft and hard presses and the sustain pedal; clicked Play on the keyboard on another preset and heard the sound change; changed Mode in a form that was on the keyboard and heard the change before saving; typed a name and heard nothing; `npm run lint`, `npm run format:check` and `npm run build`
 
 ## Open-source shortlist
 
