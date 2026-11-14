@@ -145,16 +145,18 @@ function PresetForm({
   const [error, setError] = useState<string | null>(null);
   // Why a number field was just corrected, by field name. Shown under the field.
   const [corrections, setCorrections] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false); // a request is on its way: greys the buttons
+  // Which request is on its way, if any: it greys the buttons and names itself on
+  // its button, so the user sees that something is happening.
+  const [busy, setBusy] = useState<"saving" | "deleting" | null>(null);
   // The same fact, readable at once. State only changes on the next draw, so two
   // clicks in the same instant would both see busy === false and send two copies.
   const sending = useRef(false);
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, kind: "saving" | "deleting") {
     if (sending.current) return;
     sending.current = true;
     setError(null);
-    setBusy(true);
+    setBusy(kind);
     try {
       await action();
     } catch (problem) {
@@ -166,7 +168,7 @@ function PresetForm({
       );
     } finally {
       sending.current = false;
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -179,7 +181,7 @@ function PresetForm({
       setError("Give the preset a name before saving.");
       return;
     }
-    run(() => onSubmit(values));
+    run(() => onSubmit(values), "saving");
   }
 
   return (
@@ -278,12 +280,16 @@ function PresetForm({
         >
           {isPlaying ? "On the keyboard now" : "Play on the keyboard"}
         </button>
-        <button type="submit" disabled={busy}>
-          {submitLabel}
+        <button type="submit" disabled={busy !== null}>
+          {busy === "saving" ? "Saving…" : submitLabel}
         </button>
         {onDelete && (
-          <button type="button" disabled={busy} onClick={() => run(onDelete)}>
-            Delete
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run(onDelete, "deleting")}
+          >
+            {busy === "deleting" ? "Deleting…" : "Delete"}
           </button>
         )}
       </div>

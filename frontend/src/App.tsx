@@ -216,7 +216,8 @@ function App() {
         </ul>
       </section>
 
-      <section aria-labelledby="add-heading">
+      {/* With no list, nothing else can work either: only the error is shown. */}
+      <section aria-labelledby="add-heading" hidden={presets === null}>
         <h2 id="add-heading">Add a preset</h2>
         <PresetForm
           key={addFormVersion}
