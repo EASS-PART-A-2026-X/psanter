@@ -109,7 +109,7 @@ The backend will check the output before it uses it:
 
 Tests will use Pydantic AI's `TestModel` and `FunctionModel`, so they will need no API key and no network. Real runs will be able to use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
 
-The first version will leave out recording and MIDI file download, piano samples (it will use a simple built-in synth sound), and chord progressions written by the AI.
+The first version leaves out recording and MIDI file download, piano samples (it uses a simple synth built into the page), and chord progressions written by the AI.
 
 ## Data flow
 
@@ -158,6 +158,7 @@ frontend/
   index.html         the page Vite serves
   vite.config.ts     dev server: port 5173 only
   .env.example       every setting
+  .gitignore         keeps node_modules/ and dist/ out of Git
   package.json       dependencies and the npm scripts
   package-lock.json  the exact package versions
   tsconfig*.json     TypeScript settings
