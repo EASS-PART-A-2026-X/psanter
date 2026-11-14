@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1, the backend, is finished. EX2, the frontend, is in progress: the page has a keyboard that plays a chord for each key, and it lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The backend works out the chords ([Chord map](#chord-map)). The rest of this README also describes the whole product; the parts marked as planned come later: the automated frontend tests in EX2, and the AI service in EX3.
+EX1, the backend, is finished. EX2, the frontend, is in progress: the page has a keyboard that plays a chord for each key, and it lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The backend works out the chords ([Chord map](#chord-map)). Browser tests check the page against the real backend ([Test the frontend](#test-the-frontend)). The rest of this README also describes the whole product; the part marked as planned, the AI service, comes in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -156,14 +156,19 @@ frontend/
     ErrorBoundary.tsx  a sentence instead of a blank page if the page itself crashes
     index.css        page styles
   public/favicon.svg the browser tab icon
+  tests/             browser tests that start their own servers, listed under Test the frontend
+  e2e/               one browser test against the servers you are running
   index.html         the page Vite serves
   vite.config.ts     dev server: port 5173 only
   .env.example       every setting
-  .gitignore         keeps node_modules/ and dist/ out of Git
+  .gitignore         keeps node_modules/, dist/ and the test caches out of Git
   package.json       dependencies and the npm scripts
   package-lock.json  the exact package versions
   tsconfig*.json     TypeScript settings
   .oxlintrc.json     lint rules
+  pyproject.toml     the browser tests' Python dependencies and pytest settings
+  uv.lock            their exact package versions
+  .python-version    Python 3.14
 ```
 
 ## Run
@@ -264,6 +269,8 @@ Open the page at `localhost`, not `127.0.0.1`: to a browser those are two differ
 
 ## Test
 
+### Test the backend
+
 From `backend/`:
 
 ```bash
@@ -283,15 +290,49 @@ The tests need no running server and no network, and they never touch `backend/d
 - `tests/test_chords.py`: chords checked by hand against music theory (C major is C, E, G), every scale by note name, and the chord map's rules for every chord.
 - `tests/test_chord_map_api.py`: `GET /chord-map` over HTTP: defaults, limits, a key with `#`, and the 422s.
 
+### Test the frontend
+
 From `frontend/`, after `npm ci`:
 
 ```bash
-npm run lint           # oxlint: prints no problems
-npm run format:check   # All matched files use Prettier code style!
-npm run build          # checks the types, then builds into dist/
+npm run lint                          # oxlint: prints no problems
+npm run format:check                  # All matched files use Prettier code style!
+npm run build                         # checks the types, then builds into dist/
+uv run playwright install chromium    # downloads the test browser, once
+uv run pytest                         # 110 passed, in about 3 minutes
+uv run ruff check .                   # All checks passed!
+uv run ruff format --check .          # 11 files already formatted
 ```
 
-The frontend's automated tests come in the next step. Until then, these are the manual checks, each done in a browser with both servers running. The sentences are what the page showed:
+On Linux or WSL, if the browser says system libraries are missing, run `uv run playwright install-deps chromium` once (it asks for your password).
+
+`uv run pytest` needs no running servers. It starts its own: the frontend on port 5183 and the backend on 8010, plus 5184 and 8011 for `tests/test_backend_address.py`. Those four ports must be free: if one is taken, the run stops at once and names it. The servers you run yourself on 5173 and 8000 are left alone, and so are the packages in `backend/.venv` (the tests create it with `uv sync` if it is missing, and never remove a package). Each test gets a new, empty database with the three demo presets, so your own presets are never touched. A real Chromium opens the real page, which talks to the real backend:
+
+- `tests/test_presets.py`: list, add, edit and delete, each checked in the backend too; a name of only spaces, a 422, a preset deleted elsewhere, the backend stopped, fast double clicks, user text shown as text, and more than 100 presets.
+- `tests/test_number_fields.py`: every number field brought back inside its limits, marked in red while it is wrong, and what reaches the backend.
+- `tests/test_states.py`: loading, empty, error and content, made to happen by holding back, changing or cutting off the backend's replies on their way to the page.
+- `tests/test_backend_address.py`: `VITE_BACKEND_URL` with a slash at the end, without `http://`, or pointing at something that is not the backend.
+- `tests/test_keyboard.py`: the chord each key plays and lights up, by recording every call the page makes to the browser's audio API.
+- `tests/test_strength_and_midi.py`: press strength and a MIDI piano, through a stand-in piano that sends what a real one sends.
+- `tests/test_levels.py`: the sound level measured from what the page sends to the speakers.
+- `tests/test_stress.py`: trying to break the keyboard.
+- `tests/test_boundary.py`: only `api.ts` talks to the network, no component writes raw HTML, and the page sends requests only to the backend.
+
+The tables below come from these tests.
+
+#### End-to-end test
+
+Start the backend and the frontend first ([Run](#run), [Run the frontend](#run-the-frontend)). Then, from `frontend/`:
+
+```bash
+uv run pytest e2e --base-url http://localhost:5173   # 1 passed
+```
+
+It adds a preset with a new random name, checks it is listed, reloads the page and checks it is still there, then deletes it through the page and checks it is gone. It uses your real database, and leaves it as it was. If the app is not ready, it stops with one sentence: the page's own message when it shows one, such as "Can't reach the backend…". If it fails halfway, a preset named `e2e` and 8 letters may stay: delete it in the page.
+
+#### Checks by hand
+
+These checks were first done by hand in a browser with both servers running, and the tests above now repeat them. The sentences are what the page showed:
 
 | Check | What the page shows | Backend log |
 |---|---|---|
@@ -334,9 +375,9 @@ While the list has failed to load, only the error is shown: the keyboard and the
 
 To see the recovery by hand: stop the backend, reload the page and read the message; start the backend again, reload, and the list is back.
 
-`grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend.
+`grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend. `tests/test_boundary.py` checks this on every run.
 
-The keyboard, checked in a browser script that records every call to the browser's audio API (it cannot hear, so the last column is what was recorded):
+The keyboard, checked by `tests/test_keyboard.py`, which records every call to the browser's audio API (it cannot hear, so the last column is what was recorded):
 
 | Check | What the page shows | Audio recorded |
 |---|---|---|
@@ -345,16 +386,18 @@ The keyboard, checked in a browser script that records every call to the browser
 | Type "salad days" in the Name field | "Playing: salad days (bright, C), not saved yet" | nothing: typing never plays |
 | Change Density to 4, press **A** | "…notes C4 E4 G4 C5" | 4 notes |
 | Set Strum to 100, press **A** | | the 4 notes start 0.1 s apart |
+| The same chord while the computer is busy (every read of the audio clock comes 4 ms late) | | with Strum 0 the 4 notes start at the same moment; with Strum 100 they are still exactly 0.1 s apart |
 | Set Strum to 200 with six notes, tap **A** and let go at once | | all six notes still play, each for at least 0.05 s before it fades: a quick tap gives the whole chord |
 | Click the D4 key | "D4: chord ii in C Major, notes D4 F4 A4" | 293.7, 349.2 and 440 Hz |
 | Press **W** (C#4, not in C major) | "C#4 is not in C Major, so it plays the chord of C4: …" | |
 | Press **Z**, then **A** | "C3: chord I in C Major, notes C3 E3 G3" | |
 | Tick Sustain pedal, press and release **A** | | the notes are not cut when the key is released |
+| With Strum 200 and the pedal down, press **A** again while the first chord rings | | each note rings until the same note of the new chord starts, as a piano string rings until its hammer strikes again |
 | Type 9 in Density while the form is on the keyboard | While the cursor is in the field: "Please fix: density: Input should be less than or equal to 6" and hidden keys. On leaving it, Density becomes 6 and the keys return | |
 | **Add preset** | "Playing: salad days (bright, C)": the keyboard follows the saved preset | |
 | **Delete** the preset that is on the keyboard | the keyboard goes back to the first preset | |
 
-Press strength and the MIDI piano. The script stands in for a piano by sending the three numbers a real one sends for each key, so these check the page's handling, not a cable:
+Press strength and the MIDI piano, in `tests/test_strength_and_midi.py`. The test stands in for a piano by sending the three numbers a real one sends for each key, so these check the page's handling, not a cable:
 
 | Check | What the page shows | Audio recorded |
 |---|---|---|
@@ -369,7 +412,7 @@ Press strength and the MIDI piano. The script stands in for a piano by sending t
 | The piano is unplugged while a key and the pedal are down | the key is let go; the piano is listed again when plugged back | |
 | The browser refuses MIDI, or has none | "The browser did not allow MIDI. Allow it for this page and try again." or "This browser can't use MIDI. Chrome and Edge can." | the letter keys still play |
 
-The sound level, measured from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh:
+The sound level, measured by `tests/test_levels.py` from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh:
 
 | Check | Measured |
 |---|---|
@@ -381,7 +424,7 @@ The sound level, measured from what the page sends to the speakers. 1.0 is the m
 
 How the level is kept even: each note of a chord takes a share of the level, so six notes are richer, not louder, than one; a note that is struck again replaces the one still ringing, as a piano hammer restarts its string; and a limiter turns the level down only when many keys together come near 1.0.
 
-Trying to break the keyboard:
+Trying to break the keyboard, in `tests/test_stress.py`:
 
 | Attempt | Result |
 |---|---|
@@ -396,7 +439,7 @@ Trying to break the keyboard:
 | 18 mode changes in a row | the keyboard ends on the last one |
 | The backend stopped | the loaded keyboard keeps playing; after a change it shows "Can't reach the backend…", hides the keys and plays nothing, and the piano stays connected |
 
-Two more cases were checked with a browser script, because a hand is too slow for the first and the second needs many presets: three clicks on **Add preset** in the same instant store one preset, and with more than 100 presets the list still shows every one, including a new one.
+Two more cases are only in `tests/test_presets.py`, because a hand is too slow for the first and the second needs many presets: three clicks on **Add preset** in the same instant store one preset, and with more than 100 presets the list still shows every one, including a new one.
 
 ## API
 
@@ -453,6 +496,8 @@ EX2, chord map · Help received: Claude Code wrote `chords.py` from the mockup's
 EX2, keyboard · Help received: Claude Code wrote `getChordMap` in `api.ts`, `sound.ts`, `Keyboard.tsx` with the press strength and the MIDI piano input, the Play on the keyboard button and the page changes, the styles and the README text, ran the keyboard checks and a stress test in a browser script that records the audio calls and stands in for a MIDI piano, fixed what the stress test found (keys read by letter and not by place, no limit on bad values or on the number of notes, a stuck key when a piano is unplugged), and, after I reported an occasional harsh chord, measured the output level and fixed its causes (several keys together went above what a sound card can play, and repeated chords piled up on the ones still ringing), and, after I showed that a field accepted 12312, made the form mark and correct numbers outside their limits · Checks I ran: with both servers running, pressed A S D F and heard a different chord for each; clicked piano keys low and high and heard hard and soft; connected my digital piano, saw its name, and heard soft and hard presses and the sustain pedal; clicked Play on the keyboard on another preset and heard the sound change; changed Mode in a form that was on the keyboard and heard the change before saving; typed a name and heard nothing; `npm run lint`, `npm run format:check` and `npm run build`
 
 EX2, states · Help received: Claude Code wrote the failure sentences and the reply checks in `api.ts`, the Saving and Deleting labels, the hidden add form after a failed load, `ErrorBoundary.tsx` and the states table, and tested each state in a browser script, including a reply cut off after the backend had saved, then fixed what a QA pass found (a 404 on the list was called a missing preset, a lost delete reply said "saved", and a page opened at 127.0.0.1 said to start a backend that was running) · Checks I ran: stopped the backend, reloaded and read "Can't reach the backend…", started it again and reloaded and the list came back; deleted every preset with curl, reloaded and saw "No presets yet. Add your first one below."; saw "Saving…" on the button during a save; `npm run lint`, `npm run format:check` and `npm run build`
+
+EX2, frontend tests · Help received: Claude Code turned the browser scripts into the pytest suite in `frontend/tests/` with pytest-playwright, made it start its own servers and databases, added `tests/test_boundary.py` and the end-to-end test in `frontend/e2e/`, and wrote the Test the frontend section, then broke the code on purpose in a copy to see the new tests fail: a `fetch` call in `App.tsx`, a request to another address from `api.ts`, raw HTML in a component, and a delete that sent nothing; after the strum test failed once on my computer, found that `sound.ts` read the audio clock once for each note, so a busy moment pulled a chord apart, made it read the clock once for the whole chord, and added a test that makes the clock run late; then, in a QA pass before committing, found and fixed: a note struck again went silent before its strummed replacement started, a busy port gave about 100 errors and could let the tests talk to another program, the tests' `uv sync` removed packages added to `backend/.venv`, the end-to-end test gave browser errors instead of sentences when the app was not running, and Ctrl+C ended in a long error · Checks I ran: `uv run pytest` (110 passed), `uv run ruff check .` and `uv run ruff format --check .` in `frontend/`; with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed), and the page's list was the same before and after
 
 ## Open-source shortlist
 
