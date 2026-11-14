@@ -184,9 +184,8 @@ function startVoice(
   settings: SoundSettings,
   loudness: number, // 0 to 1
   share: number, // this note's part of the chord's level, 0 to 1
-  delay: number,
+  startsAt: number, // on the audio clock
 ): Voice {
-  const startsAt = context.currentTime + delay;
   const pitch = frequency(note);
 
   // Three oscillators give a fuller tone than one: the note, a slightly detuned
@@ -244,7 +243,9 @@ function startVoice(
     fade: null,
   };
   const earlier = newestOf.get(note);
-  if (earlier) fade(context, earlier, 0.03); // the same pitch, still ringing
+  // The same pitch, still ringing: it stops as this one starts, as a piano string
+  // rings until its hammer strikes again, even when a strum starts this note later.
+  if (earlier) fade(context, earlier, 0.03, startsAt - earlier.startsAt);
   newestOf.set(note, voice);
   sounding.push(voice);
   // When the note has ended, forget it, so the count is of notes still sounding.
@@ -269,9 +270,13 @@ export function playChord(
   const hit = within(strength, 1, 127) / NORMAL_STRENGTH;
   const loudness = within(settings.velocity * hit, 1, 127) / 127;
   // space: how much of the sound goes through the room echo.
+  // The audio clock keeps running while the notes are built, so it is read once:
+  // every note is timed from the same moment, and the chord stays together even
+  // if the computer is slow for a moment.
+  const now = context.currentTime;
   const room = settings.space / 100;
-  wet.gain.setTargetAtTime(room * 0.75, context.currentTime, 0.05);
-  dry.gain.setTargetAtTime(1 - room * 0.4, context.currentTime, 0.05);
+  wet.gain.setTargetAtTime(room * 0.75, now, 0.05);
+  dry.gain.setTargetAtTime(1 - room * 0.4, now, 0.05);
   // More notes make a richer chord, not a louder one: each takes a smaller share,
   // so a six-note chord is about as loud as a single note.
   const share = 1 / Math.sqrt(notes.length);
@@ -283,7 +288,7 @@ export function playChord(
       settings,
       loudness,
       share,
-      (index * settings.strum_ms) / 1000,
+      now + (index * settings.strum_ms) / 1000,
     ),
   );
   while (sounding.length > MAX_VOICES) {

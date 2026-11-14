@@ -10,5 +10,8 @@ export default defineConfig({
     // blocked. The default host, localhost, keeps the page off the network.
     port: 5173,
     strictPort: true,
+    // The Python tests' virtual environment holds thousands of files that are no
+    // part of the page: don't watch them for changes.
+    watch: { ignored: ["**/.venv/**", "**/test-results/**"] },
   },
 });

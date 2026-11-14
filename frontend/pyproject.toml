@@ -1,0 +1,29 @@
+[project]
+name = "psanter-frontend-tests"
+version = "0.1.0"
+description = "Browser tests for the Psanter frontend"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
+testpaths = ["tests"]  # e2e/ needs a running app: run it explicitly
+addopts = "-q"
+filterwarnings = [
+    "error",
+    # pytest-playwright 0.10.0's own base_url fixture warns on pytest 9.2: not our code.
+    "ignore:Session-scoped fixtures defined as instance methods:pytest.PytestRemovedIn10Warning",
+]
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-playwright>=0.10.0",
+    "ruff>=0.17.5",
+]

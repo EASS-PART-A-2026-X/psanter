@@ -1,0 +1,80 @@
+"""VITE_BACKEND_URL written in ways people get wrong. Each test starts its own
+frontend with that setting on port 5184, and a backend on 8011 that allows it."""
+
+import os
+import subprocess
+
+import pytest
+from conftest import VITE, Backend, answers, make_sure_free, start_server, wait_until
+from playwright.sync_api import expect
+
+PAGE = "http://localhost:5184"
+
+
+@pytest.fixture
+def frontend_with():
+    started = []
+
+    def start(backend_url: str):
+        make_sure_free(5184)
+        process = start_server(
+            [str(VITE), "--port", "5184"],
+            cwd=VITE.parents[2],
+            env={**os.environ, "VITE_BACKEND_URL": backend_url},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+        )
+        started.append(process)
+        wait_until(
+            lambda: answers(PAGE), "the second frontend to start", process=process
+        )
+
+    yield start
+    for process in started:
+        process.terminate()
+        process.wait(timeout=10)
+    if started:
+        wait_until(lambda: not answers(PAGE), "the second frontend to stop")
+
+
+@pytest.fixture
+def backend_8011(tmp_path_factory):
+    server = Backend(tmp_path_factory.mktemp("backend"), port=8011, origin=PAGE)
+    yield server
+    server.stop()
+
+
+def test_a_slash_at_the_end_of_the_address_still_works(
+    new_page, frontend_with, backend_8011
+):
+    frontend_with("http://localhost:8011/")
+    page = new_page()
+    page.goto(PAGE)
+    expect(page.locator("ul.presets > li")).to_have_count(3)
+
+
+def test_an_address_without_http_says_it_cannot_reach(
+    new_page, frontend_with, backend_8011
+):
+    frontend_with("localhost:8011")
+    page = new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(PAGE)
+    expect(page.get_by_role("alert")).to_have_text(
+        "Can't reach the backend at localhost:8011. Start it (uv run fastapi dev in "
+        "backend/) and reload this page."
+    )
+    assert errors == []
+
+
+def test_an_address_that_is_not_the_backend_is_named(
+    new_page, frontend_with, backend_8011
+):
+    frontend_with("http://localhost:5184")  # the frontend itself, by mistake
+    page = new_page()
+    page.goto(PAGE)
+    expect(page.get_by_role("alert")).to_have_text(
+        "The service at http://localhost:5184 did not answer like the Psanter backend. "
+        "Check VITE_BACKEND_URL in frontend/.env."
+    )
