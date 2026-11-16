@@ -535,6 +535,7 @@ EX2, frontend tests · Help received: Claude Code turned the browser scripts int
 | Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,968 (21 Oct 2026) | [#7626][pr1] | Follow-ups to #7264: typed metaclass default, `BaseStateMeta` docs, a test fix and 2 new tests | [b2e009a][pr1-merge] on `main`, 22 Oct 2026 |
 | Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,985 (2 Nov 2026) | [#7716][pr2] | Fixed #3189: `rx.callout` now accepts a component or component Var as `icon` instead of raising `TypeError`, and an icon name no longer leaks into the root CSS; added tests and a news fragment | [565b88b][pr2-merge] on `main`, 3 Nov 2026 |
 | Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,986 (2 Nov 2026) | [#7717][pr3] | Fixed #7250: documented why an `on_click` on a dropdown trigger's child does not run while the menu is modal, and what to use instead (`on_open_change`, `on_select`, `modal=False`) | [b04a9ca][pr3-merge] on `main`, 2 Nov 2026 (22:05 UTC) |
+| Yam Pilosof (yam333) | [Anil-matcha/Open-Generative-AI][oga] | [MIT][oga-license] | 32,460 (5 Nov 2026) | [#388][pr4] | Fixed #379: added a "Run with Docker" section to the README explaining that the image needs the git submodules, which caused `docker compose up --build` to fail with an `lstat` error | [2ad1a71][pr4-merge] on `main`, 16 Nov 2026 |
 
 [pr1]: https://github.com/reflex-dev/reflex/pull/7626
 [pr1-merge]: https://github.com/reflex-dev/reflex/commit/b2e009a8266f44b1f4fa62008064d9a7229a817b
@@ -542,3 +543,5 @@ EX2, frontend tests · Help received: Claude Code turned the browser scripts int
 [pr2-merge]: https://github.com/reflex-dev/reflex/commit/565b88ba34c293a74574d1fd58e6938b72bb7123
 [pr3]: https://github.com/reflex-dev/reflex/pull/7717
 [pr3-merge]: https://github.com/reflex-dev/reflex/commit/b04a9ca9b7d54e4fa50da69f2de7a48b4aed481e
+[pr4]: https://github.com/Anil-matcha/Open-Generative-AI/pull/388
+[pr4-merge]: https://github.com/Anil-matcha/Open-Generative-AI/commit/2ad1a71fe96df18b9776b404db4db8466fa0666d
