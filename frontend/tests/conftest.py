@@ -30,7 +30,7 @@ API = "http://localhost:8010"
 # asks the browser's audio system to do, listens in on what goes to the speakers,
 # and stands in for a MIDI piano.
 RECORD = """
-window.__audio = { contexts: [], oscillators: [], peaks: [], live: 0, loudest: 0, tap: null };
+window.__audio = { contexts: [], oscillators: [], peaks: [], live: 0, loudest: 0, average: 0, tap: null };
 const Original = window.AudioContext;
 window.AudioContext = class extends Original {
   constructor(...args) { super(...args); window.__audio.contexts.push(this); }
@@ -62,7 +62,14 @@ AudioNode.prototype.connect = function (dest, ...rest) {
 setInterval(() => {
   const tap = window.__audio.tap; if (!tap) return;
   const samples = new Float32Array(2048); tap.getFloatTimeDomainData(samples);
-  for (const x of samples) if (Math.abs(x) > window.__audio.loudest) window.__audio.loudest = Math.abs(x);
+  let sum = 0;
+  for (const x of samples) {
+    if (Math.abs(x) > window.__audio.loudest) window.__audio.loudest = Math.abs(x);
+    sum += x * x;
+  }
+  // The average level (RMS) of these 43 ms: closer to what the ear hears as loud.
+  const average = Math.sqrt(sum / samples.length);
+  if (average > window.__audio.average) window.__audio.average = average;
 }, 8);
 
 window.__midi = { inputs: new Map(), access: null, mode: "ok" };
@@ -422,10 +429,15 @@ class App:
         return self.js("window.__audio.live")
 
     def reset_loudest(self) -> None:
-        self.js("window.__audio.loudest = 0")
+        self.js("window.__audio.loudest = 0; window.__audio.average = 0")
 
     def loudest(self) -> float:
+        """The highest single sample since the reset."""
         return self.js("window.__audio.loudest")
+
+    def average(self) -> float:
+        """The highest average level (RMS over 43 ms) since the reset."""
+        return self.js("window.__audio.average")
 
     # --- the pretend MIDI piano ---
     def connect_piano(self, name: str = "Test Piano") -> None:

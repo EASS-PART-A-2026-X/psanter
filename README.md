@@ -299,22 +299,22 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 110 passed, in about 3 minutes
+uv run pytest                         # 112 passed, in about 3 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 11 files already formatted
 ```
 
-On Linux or WSL, if the browser says system libraries are missing, run `uv run playwright install-deps chromium` once (it asks for your password).
+If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands instead. On Linux or WSL, if the browser says system libraries are missing, run `uv run playwright install-deps chromium` once (it asks for your password).
 
 `uv run pytest` needs no running servers. It starts its own: the frontend on port 5183 and the backend on 8010, plus 5184 and 8011 for `tests/test_backend_address.py`. Those four ports must be free: if one is taken, the run stops at once and names it. The servers you run yourself on 5173 and 8000 are left alone, and so are the packages in `backend/.venv` (the tests create it with `uv sync` if it is missing, and never remove a package). Each test gets a new, empty database with the three demo presets, so your own presets are never touched. A real Chromium opens the real page, which talks to the real backend:
 
-- `tests/test_presets.py`: list, add, edit and delete, each checked in the backend too; a name of only spaces, a 422, a preset deleted elsewhere, the backend stopped, fast double clicks, user text shown as text, and more than 100 presets.
+- `tests/test_presets.py`: list, add, edit and delete, each checked in the backend too; the exact JSON the page sends when it adds; a name of only spaces, a 422, a preset deleted elsewhere, the backend stopped, fast double clicks, user text shown as text, and more than 100 presets.
 - `tests/test_number_fields.py`: every number field brought back inside its limits, marked in red while it is wrong, and what reaches the backend.
 - `tests/test_states.py`: loading, empty, error and content, made to happen by holding back, changing or cutting off the backend's replies on their way to the page.
 - `tests/test_backend_address.py`: `VITE_BACKEND_URL` with a slash at the end, without `http://`, or pointing at something that is not the backend.
 - `tests/test_keyboard.py`: the chord each key plays and lights up, by recording every call the page makes to the browser's audio API.
 - `tests/test_strength_and_midi.py`: press strength and a MIDI piano, through a stand-in piano that sends what a real one sends.
-- `tests/test_levels.py`: the sound level measured from what the page sends to the speakers.
+- `tests/test_levels.py`: the sound level measured from what the page sends to the speakers, and a chord struck again replacing the one still ringing.
 - `tests/test_stress.py`: trying to break the keyboard.
 - `tests/test_boundary.py`: only `api.ts` talks to the network, no component writes raw HTML, and the page sends requests only to the backend.
 
@@ -420,7 +420,8 @@ The sound level, measured by `tests/test_levels.py` from what the page sends to 
 | One key at the loudest settings (velocity 127, strength 127, six notes, brightest tone) | 0.43, about half of the range |
 | 2, 3, 5 and 10 keys together at the loudest settings | 0.59, 0.70, 0.78, 0.82: never above 1.0 |
 | 30 fast two-key chords with the sustain pedal on | 0.85 at most |
-| The same chord 16 times in a row, on a ringing preset, a short one and a strummed one | the loudest repeat is 2% to 22% above the usual one |
+| The same chord 16 times in a row, on a ringing preset, a short one and a strummed one | the loudest repeat's average level is at most 9% above the usual one. Its single highest sample varies more, up to about 30%, by chance: it depends on how the new notes' waves line up with the echo and the old notes. It stays far below 1.0 |
+| The same chord 10 times with the pedal down | always 18 oscillators sounding: one chord of 6 notes, the one before replaced each time |
 
 How the level is kept even: each note of a chord takes a share of the level, so six notes are richer, not louder, than one; a note that is struck again replaces the one still ringing, as a piano hammer restarts its string; and a limiter turns the level down only when many keys together come near 1.0.
 
@@ -498,6 +499,8 @@ EX2, keyboard · Help received: Claude Code wrote `getChordMap` in `api.ts`, `so
 EX2, states · Help received: Claude Code wrote the failure sentences and the reply checks in `api.ts`, the Saving and Deleting labels, the hidden add form after a failed load, `ErrorBoundary.tsx` and the states table, and tested each state in a browser script, including a reply cut off after the backend had saved, then fixed what a QA pass found (a 404 on the list was called a missing preset, a lost delete reply said "saved", and a page opened at 127.0.0.1 said to start a backend that was running) · Checks I ran: stopped the backend, reloaded and read "Can't reach the backend…", started it again and reloaded and the list came back; deleted every preset with curl, reloaded and saw "No presets yet. Add your first one below."; saw "Saving…" on the button during a save; `npm run lint`, `npm run format:check` and `npm run build`
 
 EX2, frontend tests · Help received: Claude Code turned the browser scripts into the pytest suite in `frontend/tests/` with pytest-playwright, made it start its own servers and databases, added `tests/test_boundary.py` and the end-to-end test in `frontend/e2e/`, and wrote the Test the frontend section, then broke the code on purpose in a copy to see the new tests fail: a `fetch` call in `App.tsx`, a request to another address from `api.ts`, raw HTML in a component, and a delete that sent nothing; after the strum test failed once on my computer, found that `sound.ts` read the audio clock once for each note, so a busy moment pulled a chord apart, made it read the clock once for the whole chord, and added a test that makes the clock run late; then, in a QA pass before committing, found and fixed: a note struck again went silent before its strummed replacement started, a busy port gave about 100 errors and could let the tests talk to another program, the tests' `uv sync` removed packages added to `backend/.venv`, the end-to-end test gave browser errors instead of sentences when the app was not running, and Ctrl+C ended in a long error · Checks I ran: `uv run pytest` (110 passed), `uv run ruff check .` and `uv run ruff format --check .` in `frontend/`; with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed), and the page's list was the same before and after
+
+EX2, Lecture 5 check · Help received: Claude Code compared the frontend with the Lecture 5 page after the lecture, added the exact-JSON add test (and broke the form three ways to see it fail), made the end-to-end test find everything by role, label or text, and added the Chrome option to Test the frontend; then, after a sound-level test failed once in my run, found that it judged loudness by the single highest sample, which moves by chance, made it measure the average level instead, and added a direct test that a chord struck again replaces the one still ringing · Checks I ran: `uv run pytest` (112 passed); with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed)
 
 ## Open-source shortlist
 

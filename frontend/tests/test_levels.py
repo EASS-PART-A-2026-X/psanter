@@ -76,9 +76,25 @@ def test_fast_playing_with_the_pedal_down_never_passes_the_limit(app):
 def test_the_same_chord_repeated_sounds_about_the_same(app, label, settings, hold_ms):
     app.play_draft(**{**HARSHEST, "velocity": 90, "space": 40, "tone": 50, **settings})
     app.connect_piano()
-    levels = [app.strike([60], 100, hold_ms=hold_ms, wait_ms=250) for _ in range(16)]
-    usual = statistics.median(levels)
-    # The echo of the chord before adds a little, by chance. Before the fix the
-    # loudest repeat was 30% above the usual one, and the top was cut off.
-    assert max(levels) < usual * 1.25, (label, levels)
-    assert max(levels) < 1.0
+    peaks, averages = [], []
+    for _ in range(16):
+        peaks.append(app.strike([60], 100, hold_ms=hold_ms, wait_ms=250))
+        averages.append(app.average())
+    # Loudness as the ear hears it is the average level. The single highest sample
+    # moves 20-30% from one repeat to the next by chance, with how the new notes'
+    # waves happen to line up with the echo and the old notes still ringing; it
+    # only tells whether the wave was cut off. Measured over 22 runs, the loudest
+    # repeat's average was at most 9% above the usual one.
+    usual = statistics.median(averages)
+    assert max(averages) < usual * 1.15, (label, averages)
+    assert max(peaks) < 1.0  # never cut off, however the waves line up
+
+
+def test_a_chord_struck_again_replaces_the_one_still_ringing(app):
+    # With the pedal down the notes ring on. Before the fix, each repeat added a
+    # chord on top of the ones still ringing, and the sound piled up.
+    app.play_draft(**{**HARSHEST, "velocity": 90, "ring": 6, "pedal": True})
+    app.connect_piano()
+    for _ in range(10):
+        app.strike([60], 100, hold_ms=120, wait_ms=250)
+        assert app.alive() == 18  # one chord: 6 notes of 3 oscillators each

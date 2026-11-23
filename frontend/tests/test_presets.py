@@ -32,6 +32,58 @@ def test_add_shows_a_message_and_the_preset_at_once(app):
     assert app.backend.requests('"POST /presets HTTP/1.1" 201')
 
 
+# Every field changed from its starting value, so a field the page forgot to send
+# or sent wrong would show.
+EXACT = {
+    "name": "Exact JSON",
+    "mode": "jazzy",
+    "key": "Bb",
+    "density": 5,
+    "spread": 3,
+    "velocity": 100,
+    "tone": 70,
+    "space": 25,
+    "strum_ms": 30,
+    "attack_ms": 120,
+    "ring_s": 6.5,
+    "sustain_pedal": True,
+}
+
+
+def test_add_sends_exactly_the_form_values_as_json(app):
+    sent = []
+
+    def record(route):
+        sent.append(route.request)
+        route.continue_()
+
+    app.page.route("**/presets", record)
+    app.field(app.add, "Name").fill("Exact JSON")
+    app.field(app.add, "Mode").select_option("jazzy")
+    app.field(app.add, "Key").select_option("Bb")
+    for label, value in [
+        ("Density", 5),
+        ("Spread", 3),
+        ("Velocity", 100),
+        ("Tone", 70),
+        ("Space", 25),
+        ("Strum (ms)", 30),
+        ("Attack (ms)", 120),
+        ("Ring (s)", 6.5),
+    ]:
+        app.fill(app.add, label, value)
+    app.field(app.add, "Sustain pedal").check()
+    app.add.get_by_role("button", name="Add preset").click()
+    expect(app.notice).to_have_text("Added Exact JSON.")
+
+    posts = [request for request in sent if request.method == "POST"]
+    assert len(posts) == 1
+    assert posts[0].headers["content-type"] == "application/json"
+    assert posts[0].post_data_json == EXACT  # these keys, these values, nothing else
+    stored = next(p for p in app.backend.presets() if p["name"] == "Exact JSON")
+    assert stored == {**EXACT, "id": stored["id"]}
+
+
 def test_edit_survives_a_reload(app):
     row = app.row("Late study session")
     app.field(row, "Name").fill("  Late night  ")
