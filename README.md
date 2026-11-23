@@ -333,6 +333,8 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 
 ## Open-source contributions
 
+The course asks each student for three pull requests merged into open-source projects with more than 10,000 stars. Each row is one of mine, with a link to the PR and to the commit that put it on the project's `main` branch.
+
 | Student | Repository | License | Stars (checked) | PR | Summary | Merge evidence |
 |---|---|---|---|---|---|---|
 | Yam Pilosof (yam333) | [reflex-dev/reflex][reflex] | [Apache-2.0][reflex-license] | 28,968 (21 Oct 2026) | [#7626][pr1] | Follow-ups to #7264: typed metaclass default, `BaseStateMeta` docs, a test fix and 2 new tests | [b2e009a][pr1-merge] on `main`, 22 Oct 2026 |
@@ -350,7 +352,9 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 [pr4-merge]: https://github.com/Anil-matcha/Open-Generative-AI/commit/2ad1a71fe96df18b9776b404db4db8466fa0666d
 
 <details>
-<summary>Shortlist, review notes and issues (Lectures 1 and 2)</summary>
+<summary>How I chose the projects: shortlist, review notes and issues</summary>
+
+Before contributing, the course asks for two or three candidate projects, checked for stars, license and contribution rules, and notes from reading one reviewed pull request.
 
 | Repository | Stars (date checked) | License | CONTRIBUTING | Why it fits me |
 |---|---|---|---|---|
