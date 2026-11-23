@@ -338,6 +338,8 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | EX2 radar | `Radar.tsx` and its tests, fixes from two QA passes | 131 passed; dragged points, heard the change, saved and reloaded |
 | EX2 final check | read the README against the code and followed it from a fresh clone | my own fresh clone: 70 and 131 passed, end-to-end test passed |
 | README rewrite | this shorter README, with the details moved to `docs/` | read the new README and the `docs/` pages on GitHub and opened their links |
+| Design preview | recorded my design mockup into the GIF under "Where the design is going" | watched the GIF on GitHub |
+| EX2 review | checked the tracked files, known vulnerabilities, browser console errors, control names and contrast, and the production build; updated `dnspython` and `opentelemetry-api` to their patched versions | `uv run --with pip-audit pip-audit` in `backend/` found no known vulnerabilities; 70 passed in `backend/` and 131 in `frontend/` |
 
 ## Open-source contributions
 
