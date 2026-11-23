@@ -28,6 +28,7 @@ Terminal output from these checks is in the descriptions of [PR #9](https://gith
 - If the table is empty when the server starts, for example because you deleted every preset, the three demo presets come back.
 - The sound is a simple synth built into the page, not piano samples.
 - A MIDI piano needs Chrome or Edge. Its keys below C2 or above C7 play nothing, because the chord map covers C2 to C7.
+- With more than about 100 presets, dragging a radar point of the preset that is on the keyboard is less smooth, because every preset's form is drawn again at each step.
 - Note names always use C#, Eb, F#, Ab and Bb for the black keys, so in C# minor the page shows Eb where a score would write D#.
 - Pydantic's default lax mode converts obvious values instead of rejecting them: `"density": "4"` becomes 4, `"density": true` becomes 1, and `"sustain_pedal": "yes"` becomes true.
 
@@ -124,7 +125,7 @@ The backend, its SQLite database and the frontend exist. The AI service is plann
 
 Why React and not Streamlit: the keyboard has to react to each key press and play sound in the browser with no delay, and Streamlit reruns a Python script on the server for every interaction. The cost is a second language, a build step, and a CORS setting on the backend, because the browser calls the API itself.
 
-The frontend is a React app built with Vite: the keyboard, the presets and their sound settings. It plays the sound in the browser (Web Audio) from the computer keys, the mouse or a connected digital piano (Web MIDI); the mood menu and the radar chart are planned. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database, and it will never call the AI service itself.
+The frontend is a React app built with Vite: the keyboard, the presets, and their sound settings as number fields and a radar chart. It plays the sound in the browser (Web Audio) from the computer keys, the mouse or a connected digital piano (Web MIDI); the mood menu is planned. All of its HTTP calls go to the backend through one `api` module, including the call that fetches the chord map. In Docker, nginx will serve the built app and forward `/api` to the backend, so the browser only talks to the frontend. The frontend never touches the database, and it will never call the AI service itself.
 
 Only the backend reads and writes the database. If the AI service is down, the backend will answer **Ask AI** with a 503, and the keyboard and presets will keep working.
 
@@ -150,6 +151,8 @@ frontend/
     api.ts           the only file that calls the backend
     App.tsx          the page: the preset list, the messages and the add form
     PresetForm.tsx   the preset inputs, used to add and to edit
+    Radar.tsx        the radar chart: a form's eight numbers as one shape to drag
+    fields.ts        the number fields' limits, shared by the form and the radar
     Keyboard.tsx     the piano keys: mouse, computer keys and MIDI piano, what lights up
     sound.ts         the synth: turns notes and sound settings into sound
     main.tsx         starts React
@@ -249,6 +252,7 @@ Open http://localhost:5173 in a browser. The page lists the presets, starting wi
 - **Play:** click the page once, then press the letter keys **A S D F G H J K** (the white keys) or **W E T Y U O P** (the black keys), or click a piano key. One key plays a whole chord. The key you pressed turns blue, the other notes orange, and three good keys to press next get a green ring with a number. **Z** and **X** move the letter keys an octave down or up.
 - **Press harder or softer:** a letter key always plays at the preset's velocity (strength 100). With the mouse, click low on a key for a hard press and high on it for a soft one. The page shows the strength of the last press, from 1 to 127.
 - **Connect a digital piano:** plug it in, click **Connect a MIDI piano** and allow it when the browser asks. The page shows "Connected:" and the piano's name. A harder press plays louder and a little brighter, and the piano's sustain pedal works. A piano plugged in later connects by itself.
+- **Shape the sound:** every preset, and "Add a preset", has a radar chart beside its numbers. Drag a point out for more or in for less, or click it and use the arrow keys (Page Up, Page Down, Home and End move further). The number field changes with it, and the dashed orange outline shows the saved values, so you can see what you changed before you save.
 - **Choose the sound:** the keyboard starts on the first preset. Click **Play on the keyboard** in any preset, or in "Add a preset", to hear that one. While a form is on the keyboard, every change to it is heard at once, before you save.
 
 If the letter keys seem dead, the cursor is in a form field, where letters must type and not play: click the keyboard or the page title first.
@@ -299,7 +303,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 112 passed, in about 3 minutes
+uv run pytest                         # 131 passed, in about 3 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 11 files already formatted
 ```
@@ -310,6 +314,7 @@ If Google Chrome is installed, you can skip the download and add `--browser-chan
 
 - `tests/test_presets.py`: list, add, edit and delete, each checked in the backend too; the exact JSON the page sends when it adds; a name of only spaces, a 422, a preset deleted elsewhere, the backend stopped, fast double clicks, user text shown as text, and more than 100 presets.
 - `tests/test_number_fields.py`: every number field brought back inside its limits, marked in red while it is wrong, and what reaches the backend.
+- `tests/test_radar.py`: dragging a point and its keys move the number field, typing moves the point, a drag snaps to whole steps and stays inside the limits, the keyboard hears it at once, and a dragged shape is saved; also real touch input with one and two fingers, a release the page never hears, clicks on the labels and the centre, and a phone-width screen.
 - `tests/test_states.py`: loading, empty, error and content, made to happen by holding back, changing or cutting off the backend's replies on their way to the page.
 - `tests/test_backend_address.py`: `VITE_BACKEND_URL` with a slash at the end, without `http://`, or pointing at something that is not the backend.
 - `tests/test_keyboard.py`: the chord each key plays and lights up, by recording every call the page makes to the browser's audio API.
@@ -501,6 +506,8 @@ EX2, states · Help received: Claude Code wrote the failure sentences and the re
 EX2, frontend tests · Help received: Claude Code turned the browser scripts into the pytest suite in `frontend/tests/` with pytest-playwright, made it start its own servers and databases, added `tests/test_boundary.py` and the end-to-end test in `frontend/e2e/`, and wrote the Test the frontend section, then broke the code on purpose in a copy to see the new tests fail: a `fetch` call in `App.tsx`, a request to another address from `api.ts`, raw HTML in a component, and a delete that sent nothing; after the strum test failed once on my computer, found that `sound.ts` read the audio clock once for each note, so a busy moment pulled a chord apart, made it read the clock once for the whole chord, and added a test that makes the clock run late; then, in a QA pass before committing, found and fixed: a note struck again went silent before its strummed replacement started, a busy port gave about 100 errors and could let the tests talk to another program, the tests' `uv sync` removed packages added to `backend/.venv`, the end-to-end test gave browser errors instead of sentences when the app was not running, and Ctrl+C ended in a long error · Checks I ran: `uv run pytest` (110 passed), `uv run ruff check .` and `uv run ruff format --check .` in `frontend/`; with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed), and the page's list was the same before and after
 
 EX2, Lecture 5 check · Help received: Claude Code compared the frontend with the Lecture 5 page after the lecture, added the exact-JSON add test (and broke the form three ways to see it fail), made the end-to-end test find everything by role, label or text, and added the Chrome option to Test the frontend; then, after a sound-level test failed once in my run, found that it judged loudness by the single highest sample, which moves by chance, made it measure the average level instead, and added a direct test that a chord struck again replaces the one still ringing · Checks I ran: `uv run pytest` (112 passed); with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed)
+
+EX2, radar · Help received: Claude Code wrote `Radar.tsx`, `fields.ts`, the form and style changes and `tests/test_radar.py` from the radar in my mockup, found that a correction note could move the buttons away from a click already under way and fixed it, broke the radar nine ways to see a test fail each time, then, in a second QA pass, found and fixed four more problems (a click on an axis label changed its value, a release outside the window left the point following the mouse, a second finger took over a drag, and on a phone the line under the radar changed height and moved the buttons) · Checks I ran: `uv run pytest` (131 passed); with both servers running, dragged the Density point of the preset on the keyboard out and heard fuller chords, used the arrow keys on Tone, saw the orange outline show the saved shape, saved, and reloaded to see the shape kept
 
 ## Open-source shortlist
 
