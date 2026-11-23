@@ -2,7 +2,6 @@
 
 A browser keyboard for anyone looking for musical ideas: press one key on the computer keyboard (or on a connected digital piano) and it plays a whole chord that fits the feeling you picked, then shows good chords to play next.
 
-EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, semester A 2026-27.
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
