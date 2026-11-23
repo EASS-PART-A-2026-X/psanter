@@ -12,6 +12,14 @@ EX1 (the backend) and EX2 (the frontend) are complete; the AI service is planned
 
 [Run](#run) · [Test](#test) · [How it works](#how-it-works) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
+## Where the design is going
+
+<!-- Design preview from the mockup. Remove this section once the page itself has this look. -->
+
+![The design mockup cycling through the nine moods: each one changes the lettering of the mood's name, the colours, and the radar's dashed default shape](docs/images/design-preview.gif)
+
+This is my design mockup, not the current page: the look I am building toward. Each mood gets its own lettering and colours, and the radar shows the mood's starting shape as a dashed outline. The working page today is the screenshot at the top.
+
 ## Run
 
 You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer, plus Docker if you want the backend image. I test with uv 0.13.1, Node 22.23, npm 10.9 and Docker 29.9 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
