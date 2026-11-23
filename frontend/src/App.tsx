@@ -203,6 +203,7 @@ function App() {
                   idPrefix={`edit-${preset.id}`}
                   initial={preset}
                   submitLabel="Save changes"
+                  savedLabel="Saved"
                   onSubmit={(values) => save(preset.id, values)}
                   onDelete={() => remove(preset)}
                   isPlaying={playing.form === `edit-${preset.id}`}
@@ -224,6 +225,7 @@ function App() {
           idPrefix="add"
           initial={NEW_PRESET}
           submitLabel="Add preset"
+          savedLabel="Starting values"
           onSubmit={add}
           isPlaying={playing.form === "add"}
           onPlay={(values) => setChosen({ form: "add", values })}

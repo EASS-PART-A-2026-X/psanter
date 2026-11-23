@@ -9,7 +9,7 @@ body {
 }
 
 main {
-  max-width: 46rem;
+  max-width: 60rem;
   margin: 0 auto;
   padding: 2rem 1rem;
 }
@@ -50,6 +50,20 @@ summary {
   margin-top: 0.75rem;
 }
 
+/* The fields, with the radar beside them; one above the other on a narrow screen. */
+.form-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 40rem) {
+  .form-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
@@ -68,8 +82,16 @@ summary {
   gap: 0.5rem;
 }
 
+/* Under each number: its hint, or after a correction the note in its place. Both
+   get the same two lines, so the form keeps its size when a note appears. If it
+   grew, it would move the buttons away from a click that has already begun. */
 .field small {
+  min-height: 2lh;
   opacity: 0.75;
+}
+
+.field small:has(+ small.corrected) {
+  display: none;
 }
 
 /* A number outside its limits is marked while it is being typed. */
@@ -188,4 +210,122 @@ button {
 
 button[aria-pressed="true"]:not(.key) {
   outline: 2px solid #2e8a57;
+}
+
+/* The radar. Blue is the form's shape, as a pressed key is blue; the dashed
+   orange outline is the saved shape. */
+.radar {
+  margin: 0;
+}
+
+.radar svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: none; /* a finger drags a point instead of scrolling */
+  user-select: none;
+}
+
+.radar .ring,
+.radar .spoke {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.2;
+}
+
+.radar .spoke.on {
+  opacity: 0.8;
+  stroke-dasharray: 3 3;
+}
+
+.radar .saved {
+  fill: none;
+  stroke: #d4951a;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+
+.radar .shape {
+  fill: #1d6a8833;
+  stroke: #1d6a88;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.radar .hub {
+  fill: currentColor;
+  opacity: 0.4;
+}
+
+.radar .label {
+  fill: currentColor;
+  font-size: 18px;
+  opacity: 0.7;
+}
+
+.radar .label.on {
+  opacity: 1;
+  font-weight: 600;
+}
+
+.radar .handle {
+  cursor: grab;
+  outline: none;
+}
+
+.radar.dragging,
+.radar.dragging .handle {
+  cursor: grabbing;
+}
+
+.radar .hit {
+  fill: transparent;
+}
+
+.radar .knob {
+  fill: Canvas;
+  stroke: #1d6a88;
+  stroke-width: 2;
+}
+
+.radar .handle.on .knob {
+  fill: #1d6a88;
+}
+
+.radar .handle:focus-visible .knob {
+  stroke-width: 4;
+}
+
+.radar figcaption {
+  font-size: 0.85rem;
+}
+
+/* Always two lines high, whatever it says, so nothing below it moves. */
+.radar-readout {
+  min-height: 2lh;
+  margin: 0.25rem 0;
+}
+
+.radar-legend {
+  display: flex;
+  gap: 1rem;
+  margin: 0;
+  opacity: 0.75;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 0.6rem;
+  vertical-align: middle;
+}
+
+.swatch-shape {
+  background: #1d6a8833;
+  border: 2px solid #1d6a88;
+}
+
+.swatch-saved {
+  border-top: 3px dashed #d4951a;
 }

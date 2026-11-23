@@ -1,81 +1,20 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import { ApiError, KEYS, MODES } from "./api.ts";
 import type { Key, Mode, PresetInput } from "./api.ts";
-
-// The number inputs, in the order they are drawn. min, max and step repeat the
-// backend's limits so the browser can warn early; the backend still decides.
-const NUMBER_FIELDS = [
-  {
-    name: "density",
-    label: "Density",
-    hint: "notes per key press",
-    min: 1,
-    max: 6,
-    step: 1,
-  },
-  {
-    name: "spread",
-    label: "Spread",
-    hint: "octaves above the pressed key",
-    min: 1,
-    max: 3,
-    step: 1,
-  },
-  {
-    name: "velocity",
-    label: "Velocity",
-    hint: "soft to loud",
-    min: 1,
-    max: 127,
-    step: 1,
-  },
-  {
-    name: "tone",
-    label: "Tone",
-    hint: "warm to bright",
-    min: 0,
-    max: 100,
-    step: 1,
-  },
-  {
-    name: "space",
-    label: "Space",
-    hint: "small room to hall",
-    min: 0,
-    max: 100,
-    step: 1,
-  },
-  {
-    name: "strum_ms",
-    label: "Strum (ms)",
-    hint: "together to rolled upward",
-    min: 0,
-    max: 200,
-    step: 1,
-  },
-  {
-    name: "attack_ms",
-    label: "Attack (ms)",
-    hint: "hammer hit to slow swell",
-    min: 0,
-    max: 2000,
-    step: 1,
-  },
-  {
-    name: "ring_s",
-    label: "Ring (s)",
-    hint: "how long a held note sounds",
-    min: 0.5,
-    max: 10,
-    step: 0.1,
-  },
-] as const;
+import {
+  NUMBER_FIELDS,
+  rounded,
+  shapeOf,
+  type NumberField,
+  type NumberName,
+} from "./fields.ts";
+import Radar from "./Radar.tsx";
 
 /** What a number field should hold after the cursor leaves it: the nearest allowed
  * value. An empty field goes back to `fallback`. Returns a reason when it changed. */
 function tidy(
   typed: string,
-  field: (typeof NUMBER_FIELDS)[number],
+  field: NumberField,
   fallback: number,
 ): { value: string; reason: string | null } {
   if (typed === "") {
@@ -83,8 +22,7 @@ function tidy(
   }
   const number = Number(typed);
   const inside = Math.min(field.max, Math.max(field.min, number));
-  // Whole numbers, or one decimal place for Ring: step is 1 or 0.1.
-  const value = String(Number(inside.toFixed(field.step < 1 ? 1 : 0)));
+  const value = String(rounded(inside, field));
   if (number > field.max) {
     return { value, reason: `${typed} is too high: set to ${value}.` };
   }
@@ -123,6 +61,8 @@ type Props = {
   /** The values the inputs start with. */
   initial: PresetInput;
   submitLabel: string;
+  /** What the radar's dashed outline shows: "Saved" or "Starting values". */
+  savedLabel: string;
   onSubmit: (values: PresetInput) => Promise<void>;
   /** Only the edit forms have a Delete button. */
   onDelete?: () => Promise<void>;
@@ -137,6 +77,7 @@ function PresetForm({
   idPrefix,
   initial,
   submitLabel,
+  savedLabel,
   onSubmit,
   onDelete,
   isPlaying,
@@ -151,6 +92,21 @@ function PresetForm({
   // The same fact, readable at once. State only changes on the next draw, so two
   // clicks in the same instant would both see busy === false and send two copies.
   const sending = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  // The eight numbers the radar draws: what the fields hold now, and what they
+  // started with, for the dashed outline.
+  const [shape, setShape] = useState(() => shapeOf(initial));
+  const saved = shapeOf(initial);
+
+  /** The radar moved a point: put the value in its field, as if it were typed. */
+  function shapeChanged(name: NumberName, value: number) {
+    const input = form.current?.elements.namedItem(name);
+    if (!(input instanceof HTMLInputElement)) return;
+    input.value = String(value);
+    setShape((before) => ({ ...before, [name]: value }));
+    setCorrections((before) => ({ ...before, [name]: "" })); // an old note is wrong now
+    if (isPlaying) onPlay(readForm(input.form!));
+  }
 
   async function run(action: () => Promise<void>, kind: "saving" | "deleting") {
     if (sending.current) return;
@@ -186,10 +142,13 @@ function PresetForm({
 
   return (
     <form
+      ref={form}
       onSubmit={handleSubmit}
-      // While the keyboard plays this form, every change is heard at once.
       onChange={(event) => {
-        if (isPlaying) onPlay(readForm(event.currentTarget));
+        const values = readForm(event.currentTarget);
+        setShape(shapeOf(values)); // the radar follows what is typed
+        // While the keyboard plays this form, every change is heard at once.
+        if (isPlaying) onPlay(values);
       }}
       // When the cursor leaves a number field, bring its value inside the limits.
       // The browser only checks them on Save, and would let 12312 sit there.
@@ -200,76 +159,90 @@ function PresetForm({
         const { value, reason } = tidy(input.value, field, initial[field.name]);
         input.value = value;
         setCorrections((before) => ({ ...before, [field.name]: reason ?? "" }));
-        if (reason && isPlaying) onPlay(readForm(event.currentTarget));
+        const values = readForm(event.currentTarget);
+        setShape(shapeOf(values));
+        if (reason && isPlaying) onPlay(values);
       }}
       className="preset-form"
     >
-      {/* Each label names only its own input: the hint is linked separately. */}
-      <div className="fields">
-        <div className="field">
-          <label htmlFor={`${idPrefix}-name`}>Name</label>
-          <input
-            id={`${idPrefix}-name`}
-            name="name"
-            type="text"
-            defaultValue={initial.name}
-            maxLength={60}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor={`${idPrefix}-mode`}>Mode</label>
-          <select
-            id={`${idPrefix}-mode`}
-            name="mode"
-            defaultValue={initial.mode}
-          >
-            {MODES.map((mode) => (
-              <option key={mode}>{mode}</option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`${idPrefix}-key`}>Key</label>
-          <select id={`${idPrefix}-key`} name="key" defaultValue={initial.key}>
-            {KEYS.map((key) => (
-              <option key={key}>{key}</option>
-            ))}
-          </select>
-        </div>
-        {NUMBER_FIELDS.map((field) => (
-          <div className="field" key={field.name}>
-            <label htmlFor={`${idPrefix}-${field.name}`}>{field.label}</label>
+      <div className="form-body">
+        {/* Each label names only its own input: the hint is linked separately. */}
+        <div className="fields">
+          <div className="field">
+            <label htmlFor={`${idPrefix}-name`}>Name</label>
             <input
-              id={`${idPrefix}-${field.name}`}
-              name={field.name}
-              type="number"
-              defaultValue={initial[field.name]}
-              min={field.min}
-              max={field.max}
-              step={field.step}
+              id={`${idPrefix}-name`}
+              name="name"
+              type="text"
+              defaultValue={initial.name}
+              maxLength={60}
               required
-              aria-describedby={`${idPrefix}-${field.name}-hint`}
             />
-            <small id={`${idPrefix}-${field.name}-hint`}>
-              {field.min} to {field.max}, {field.hint}
-            </small>
-            {corrections[field.name] && (
-              <small className="corrected" role="status">
-                {corrections[field.name]}
-              </small>
-            )}
           </div>
-        ))}
-        <div className="field checkbox">
-          <input
-            id={`${idPrefix}-sustain_pedal`}
-            name="sustain_pedal"
-            type="checkbox"
-            defaultChecked={initial.sustain_pedal}
-          />
-          <label htmlFor={`${idPrefix}-sustain_pedal`}>Sustain pedal</label>
+          <div className="field">
+            <label htmlFor={`${idPrefix}-mode`}>Mode</label>
+            <select
+              id={`${idPrefix}-mode`}
+              name="mode"
+              defaultValue={initial.mode}
+            >
+              {MODES.map((mode) => (
+                <option key={mode}>{mode}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${idPrefix}-key`}>Key</label>
+            <select
+              id={`${idPrefix}-key`}
+              name="key"
+              defaultValue={initial.key}
+            >
+              {KEYS.map((key) => (
+                <option key={key}>{key}</option>
+              ))}
+            </select>
+          </div>
+          {NUMBER_FIELDS.map((field) => (
+            <div className="field" key={field.name}>
+              <label htmlFor={`${idPrefix}-${field.name}`}>{field.label}</label>
+              <input
+                id={`${idPrefix}-${field.name}`}
+                name={field.name}
+                type="number"
+                defaultValue={initial[field.name]}
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                required
+                aria-describedby={`${idPrefix}-${field.name}-hint`}
+              />
+              <small id={`${idPrefix}-${field.name}-hint`}>
+                {field.min} to {field.max}, {field.hint}
+              </small>
+              {corrections[field.name] && (
+                <small className="corrected" role="status">
+                  {corrections[field.name]}
+                </small>
+              )}
+            </div>
+          ))}
+          <div className="field checkbox">
+            <input
+              id={`${idPrefix}-sustain_pedal`}
+              name="sustain_pedal"
+              type="checkbox"
+              defaultChecked={initial.sustain_pedal}
+            />
+            <label htmlFor={`${idPrefix}-sustain_pedal`}>Sustain pedal</label>
+          </div>
         </div>
+        <Radar
+          shape={shape}
+          saved={saved}
+          savedLabel={savedLabel}
+          onChange={shapeChanged}
+        />
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="buttons">
