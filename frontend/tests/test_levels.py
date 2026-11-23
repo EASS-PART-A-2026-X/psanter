@@ -32,7 +32,7 @@ def test_a_harder_press_is_clearly_louder_at_every_step(app):
     assert all(b > a * 1.1 for a, b in itertools.pairwise(levels)), levels
 
 
-def test_one_key_at_the_loudest_settings_uses_about_half_the_range(app):
+def test_one_key_at_the_loudest_settings_stays_far_below_the_limit(app):
     app.play_draft(**HARSHEST)
     app.connect_piano()
     assert 0.3 < app.strike([60], 127, wait_ms=1200) < 0.75

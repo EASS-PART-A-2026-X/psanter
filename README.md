@@ -10,7 +10,7 @@ EASS Part A project by Yam Pilosof ([yam333](https://github.com/yam333)), HIT, s
 
 ## What works now
 
-EX1, the backend, is finished. EX2, the frontend, is in progress: the page has a keyboard that plays a chord for each key, and it lists the presets and lets you add, edit and delete them ([Run the frontend](#run-the-frontend)). The backend works out the chords ([Chord map](#chord-map)). Browser tests check the page against the real backend ([Test the frontend](#test-the-frontend)). The rest of this README also describes the whole product; the part marked as planned, the AI service, comes in EX3.
+EX1, the backend, and EX2, the frontend, are finished. The page has a keyboard that plays a whole chord for each key, from the computer keys, the mouse or a MIDI piano; it lists the presets and lets you add, edit and delete them; and each preset's sound can be shaped on a radar chart ([Run the frontend](#run-the-frontend)). The backend stores the presets and works out the chords ([Chord map](#chord-map)). The rest of this README also describes the whole product; the part marked as planned, the AI service, comes in EX3.
 
 | EX1 item | Where it is | How to check it |
 |---|---|---|
@@ -21,6 +21,16 @@ EX1, the backend, is finished. EX2, the frontend, is in progress: the page has a
 | Setup, run and test instructions | this README | Follow them from a fresh clone |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10).
+
+| EX2 item | Where it is | How to check it |
+|---|---|---|
+| A browser UI for the core flows: list, add, edit and delete presets, and play them | `frontend/src/`: `App.tsx`, `PresetForm.tsx`, `Radar.tsx`, `Keyboard.tsx` | [Run the frontend](#run-the-frontend) |
+| Integrated with EX1 through its API only | `frontend/src/api.ts` is the only file that calls the backend; the backend allows the page's origin (CORS) | `frontend/tests/test_boundary.py`, [Settings](#settings) |
+| Error states: loading, empty, error and content, each with a next step | `frontend/src/api.ts`, `App.tsx`, `ErrorBoundary.tsx` | [What the page shows in each state](#what-the-page-shows-in-each-state), `frontend/tests/test_states.py` |
+| One automated UI flow | `frontend/e2e/test_e2e.py`: add, reload, delete, in a real browser against the real app; plus 131 browser tests in `frontend/tests/` | [Test the frontend](#test-the-frontend) |
+| Reproducible run instructions | this README | Follow [Run](#run), [Run the frontend](#run-the-frontend) and [Test](#test) from a fresh clone |
+
+Terminal output for EX2 is in the descriptions of [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25) (states), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26) (browser tests), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29) (Lecture 5 checks) and [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) (radar).
 
 **Known limits:**
 
@@ -303,9 +313,9 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 131 passed, in about 3 minutes
+uv run pytest                         # 131 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
-uv run ruff format --check .          # 11 files already formatted
+uv run ruff format --check .          # 12 files already formatted
 ```
 
 If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands instead. On Linux or WSL, if the browser says system libraries are missing, run `uv run playwright install-deps chromium` once (it asks for your password).
@@ -417,14 +427,14 @@ Press strength and the MIDI piano, in `tests/test_strength_and_midi.py`. The tes
 | The piano is unplugged while a key and the pedal are down | the key is let go; the piano is listed again when plugged back | |
 | The browser refuses MIDI, or has none | "The browser did not allow MIDI. Allow it for this page and try again." or "This browser can't use MIDI. Chrome and Edge can." | the letter keys still play |
 
-The sound level, measured by `tests/test_levels.py` from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh:
+The sound level, measured by `tests/test_levels.py` from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh. The single highest sample varies a little from run to run, so these are the ranges of three runs on 23 Nov 2026:
 
 | Check | Measured |
 |---|---|
-| One key at velocity 90, pressed at strength 20, 50, 80, 100 and 127 | 0.04, 0.10, 0.21, 0.27, 0.38: louder at every step |
-| One key at the loudest settings (velocity 127, strength 127, six notes, brightest tone) | 0.43, about half of the range |
-| 2, 3, 5 and 10 keys together at the loudest settings | 0.59, 0.70, 0.78, 0.82: never above 1.0 |
-| 30 fast two-key chords with the sustain pedal on | 0.85 at most |
+| One key at velocity 90, pressed at strength 20, 50, 80, 100 and 127 | 0.02, 0.10-0.11, 0.19-0.21, 0.26-0.28, 0.34-0.40: louder at every step |
+| One key at the loudest settings (velocity 127, strength 127, six notes, brightest tone) | 0.34-0.35, about a third of the range |
+| 2, 3, 5 and 10 keys together at the loudest settings | 0.46-0.51, 0.63-0.68, 0.72-0.75, 0.74-0.79: never above 1.0 |
+| 30 fast two-key chords with the sustain pedal on | 0.80-0.82 at most |
 | The same chord 16 times in a row, on a ringing preset, a short one and a strummed one | the loudest repeat's average level is at most 9% above the usual one. Its single highest sample varies more, up to about 30%, by chance: it depends on how the new notes' waves line up with the echo and the old notes. It stays far below 1.0 |
 | The same chord 10 times with the pedal down | always 18 oscillators sounding: one chord of 6 notes, the one before replaced each time |
 
@@ -508,6 +518,8 @@ EX2, frontend tests · Help received: Claude Code turned the browser scripts int
 EX2, Lecture 5 check · Help received: Claude Code compared the frontend with the Lecture 5 page after the lecture, added the exact-JSON add test (and broke the form three ways to see it fail), made the end-to-end test find everything by role, label or text, and added the Chrome option to Test the frontend; then, after a sound-level test failed once in my run, found that it judged loudness by the single highest sample, which moves by chance, made it measure the average level instead, and added a direct test that a chord struck again replaces the one still ringing · Checks I ran: `uv run pytest` (112 passed); with both servers running, `uv run pytest e2e --base-url http://localhost:5173` (1 passed)
 
 EX2, radar · Help received: Claude Code wrote `Radar.tsx`, `fields.ts`, the form and style changes and `tests/test_radar.py` from the radar in my mockup, found that a correction note could move the buttons away from a click already under way and fixed it, broke the radar nine ways to see a test fail each time, then, in a second QA pass, found and fixed four more problems (a click on an axis label changed its value, a release outside the window left the point following the mouse, a second finger took over a drag, and on a phone the line under the radar changed height and moved the buttons) · Checks I ran: `uv run pytest` (131 passed); with both servers running, dragged the Density point of the preset on the keyboard out and heard fuller chords, used the arrow keys on Tone, saw the orange outline show the saved shape, saved, and reloaded to see the shape kept
+
+EX2, final check · Help received: Claude Code read the whole README against the code and followed every command in it from a fresh clone (Run, In Docker, Run the frontend in a browser, the chord-map example, the six API requests, Test the backend and Test the frontend), wrote the EX2 table, fixed the stale count of formatted files, re-measured the sound-level table, and renamed a level test to match it · Checks I ran: cloned the repository into a new folder and followed Run, Run the frontend and Test: the page listed the demo presets and I added, edited and deleted a preset, played chords and moved a radar point; `uv run pytest` gave 70 passed in `backend/` and 131 passed in `frontend/`, and the end-to-end test passed
 
 ## Open-source shortlist
 
