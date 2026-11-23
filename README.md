@@ -8,7 +8,7 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-By Yam Pilosof ([yam333](https://github.com/yam333)) for EASS Part A at HIT, semester A 2026-27. EX1 (the backend) and EX2 (the frontend) are complete; the AI service is planned for EX3.
+EX1 (the backend) and EX2 (the frontend) are complete; the AI service is planned for EX3.
 
 [Run](#run) · [Test](#test) · [How it works](#how-it-works) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
