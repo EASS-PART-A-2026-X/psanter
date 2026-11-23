@@ -44,15 +44,18 @@ def open_the_app(page: Page, base_url: str | None) -> None:
 def test_add_reload_and_delete_a_preset(page: Page, base_url: str | None):
     name = f"e2e {uuid.uuid4().hex[:8]}"
     open_the_app(page, base_url)
+    # Found by role and label, as a person or a screen reader finds them.
     add = page.get_by_role("region", name="Add a preset")
-    presets = page.locator("ul.presets > li")
-    mine = presets.filter(has_text=f"{name} (dreamy, C)")
-    notice = page.locator(".notice")  # the page's "Added …" and "Deleted …" line
+    presets = page.get_by_role("region", name="Presets").get_by_role("listitem")
+    title = f"{name} (dreamy, C)"
+    mine = presets.filter(has_text=title)
+    # The page has more than one status line: each check picks ours by its words.
+    status = page.get_by_role("status")
 
     # Add it: the page says so and lists it.
     add.get_by_label("Name", exact=True).fill(name)
     add.get_by_role("button", name="Add preset").click()
-    expect(notice).to_have_text(f"Added {name}.")
+    expect(status.filter(has_text=f"Added {name}.")).to_be_visible()
     expect(mine).to_have_count(1)
 
     # It was stored by the backend, not only drawn by the page.
@@ -60,9 +63,9 @@ def test_add_reload_and_delete_a_preset(page: Page, base_url: str | None):
     expect(mine).to_have_count(1)
 
     # Delete it through the page, as a person would.
-    mine.locator("summary").click()
+    mine.get_by_text(title, exact=True).click()  # opens it
     mine.get_by_role("button", name="Delete").click()
-    expect(notice).to_have_text(f"Deleted {name}.")
+    expect(status.filter(has_text=f"Deleted {name}.")).to_be_visible()
     expect(mine).to_have_count(0)
     page.reload()
     expect(page.get_by_role("heading", name="Add a preset")).to_be_visible()
