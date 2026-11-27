@@ -112,7 +112,11 @@ def test_behind_the_pages_own_server_both_addresses_work(
         page.route(is_api, through_the_pages_server(backend_8011))
         page.goto(address)
         expect(page.locator("ul.presets > li")).to_have_count(3)
+        expect(page.locator(".keys")).to_be_visible()  # the chord map arrived too
         expect(page.get_by_role("alert")).to_have_count(0)
+        # The test backend stops when the test ends. Close the page first, so no
+        # request it still makes can reach a backend that is gone.
+        page.close()
 
 
 def test_behind_the_pages_own_server_a_stopped_backend_names_docker_compose(
