@@ -17,6 +17,7 @@ All in `frontend/tests/`.
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL` |
+| `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; nothing is saved until Add preset |
 | `test_boundary.py` | only `api.ts` talks to the network, and only to the backend |
 
 ## What the page shows in each state
@@ -27,8 +28,10 @@ Every screen has four states: loading, empty, error and content. A failure is al
 |---|---|---|
 | Loading | the list has not arrived | "Loading presets…" |
 | Loading | a save or a delete is on its way | the button says "Saving…" or "Deleting…", and both buttons are greyed out |
+| Loading | Ask AI is waiting for the AI | the button turns and says "Asking the AI…", greyed out; three clicks at once send one request |
 | Empty | the backend has no presets | "No presets yet. Add your first one below." The keyboard plays the add form's values |
 | Content | the list arrived | the presets, the keyboard and the add form; after a write, "Added …", "Saved …" or "Deleted …" together with the fresh list |
+| Content | Ask AI answered | "Suggested Rainy night (dreamy, D). It is on the keyboard; click Add preset to keep it." The add form holds the suggestion, the radar's dashed outline is labelled "AI suggestion", and nothing is saved |
 | Error | the backend is stopped, at another address, or did not allow this page | "Can't reach the backend at http://localhost:8000. Start it (uv run fastapi dev in backend/) and reload this page." |
 | Error | the backend is running but did not answer the list within 10 seconds | "The backend took too long to answer. Reload this page to try again." |
 | Error | no reply to a save or a delete within 10 seconds | "No reply from the backend, so the preset may or may not have been saved. Check that the backend is running, then reload this page before you try again." For a delete it says "deleted". What was typed stays in the form, and the buttons work again |
@@ -36,7 +39,13 @@ Every screen has four states: loading, empty, error and content. A failure is al
 | Error | the page was opened at `127.0.0.1` instead of `localhost` | "Can't read the backend's replies from this address. Open this page at http://localhost:5173 instead." |
 | Error | the address answers, but not like this backend (another program, a wrong path, or not JSON) | "The service at http://localhost:8000 did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env." |
 | Error | 422 or 404 | the field and the problem in words, or "That preset no longer exists. Reload this page to see the current list." |
+| Error | Ask AI, and the AI service is stopped, too slow or failing (the backend's 503) | "The AI service is not available right now. Try again in a minute; everything else still works." At once when it is stopped; after 30 seconds when it never answers |
+| Error | Ask AI, and the AI's answer breaks the contract (the backend's 502) | "The AI answered with something Psanter can't use. Try again, or describe the feeling in other words." |
+| Error | Ask AI, and the backend itself gives no answer within 100 seconds | "The backend did not answer in time. Nothing was saved; try again." |
+| Error | Ask AI with a description of only spaces | "Describe a feeling first, for example "rainy night, a bit sad"." Nothing is sent |
 | Error | the page itself crashes (a bug) | "Something went wrong in the page. Reload it to start again. Your saved presets are safe in the backend." |
+
+After an Ask AI error, the description and whatever was typed in the add form stay as they were.
 
 While the list has failed to load, only the error is shown: the keyboard and the add form need the backend too. If a write works but the list can't be fetched after it, both are said: "Added …" and the error. A slash at the end of `VITE_BACKEND_URL` is ignored. A failed chord map shows its sentence on the keyboard, and the presets keep working.
 

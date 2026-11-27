@@ -329,3 +329,50 @@ button[aria-pressed="true"]:not(.key) {
 .swatch-saved {
   border-top: 3px dashed #d4951a;
 }
+
+/* Ask AI: the description and its button on one line, above the add form. */
+.ask-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 1.25rem;
+}
+
+.ask-ai-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ask-ai-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-ai small {
+  opacity: 0.75;
+}
+
+/* Turns while the AI thinks. Slower for people who asked for less motion. */
+.spinner {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}

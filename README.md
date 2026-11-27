@@ -8,9 +8,9 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-EX1 (the backend) and EX2 (the frontend) are complete. EX3 has begun: the AI service runs and is tested on its own, and the backend starts calling it in the next step.
+EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it.
 
-[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
+[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
 ## Where the design is going
 
@@ -23,6 +23,16 @@ This is my design mockup, not the current page: the look I am building toward. E
 ## Run
 
 You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer, plus Docker if you want the backend image. I test with uv 0.13.1, Node 22.23, npm 10.9 and Docker 29.9 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
+
+Psanter is three services, each in its own terminal. The sections below explain each one.
+
+| Terminal | From | Command | Address |
+|---|---|---|---|
+| 1 | `backend/` | `uv run fastapi dev` | http://localhost:8000 |
+| 2 | `ai-service/` | `uv run fastapi dev --port 8001` | http://localhost:8001 |
+| 3 | `frontend/` | `npm ci`, then `npm run dev` | http://localhost:5173 |
+
+Only **Ask AI** needs the AI service. Without it, everything else works, and Ask AI says the AI service is not available.
 
 ### Run the backend
 
@@ -70,7 +80,7 @@ docker volume rm psanter-data   # deletes the presets for good: a volume is not 
 
 ### Run the frontend
 
-Keep the backend running, locally or in Docker. In another terminal, from `frontend/`:
+Keep the backend running, locally or in Docker, and the AI service for Ask AI. In another terminal, from `frontend/`:
 
 ```bash
 npm ci        # installs the exact packages in package-lock.json
@@ -84,12 +94,13 @@ Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only a
 - To play a digital piano (Chrome or Edge), plug it in and click **Connect a MIDI piano**. Harder presses play louder and slightly brighter, and its sustain pedal works.
 - Click a preset to open it. Change its numbers or drag the points of its radar chart; you can also select a point and use the arrow keys. The dashed orange outline shows the saved values. **Play on the keyboard** puts a form on the keyboard, so you hear each change before you save.
 - Add, save and delete presets. The page says "Added …", "Saved …" or "Deleted …" once the backend has confirmed the change.
+- Under **Add a preset**, describe a feeling ("rainy night, a bit sad") and click **Ask AI**. The button turns while the AI thinks; then the add form holds the suggestion and the keyboard plays it, so you can listen and change it before you click **Add preset**. Nothing is saved until then. Stop the AI service and ask again: the page says it is not available, at once.
 
 If the letter keys stop playing, the cursor is in a form field; click the page title. If you stop the backend and reload, the page says it can't reach the backend and how to start it.
 
 ### Run the AI service
 
-The AI service turns a description of a feeling into a full preset. The backend does not call it yet; that is the next step, so for now it runs on its own. From `ai-service/`:
+The AI service turns a description of a feeling into a full preset. Only the backend calls it; the page never does. From `ai-service/`:
 
 ```bash
 uv run fastapi dev --port 8001
@@ -102,7 +113,15 @@ curl localhost:8001/health   # {"status":"ok"}
 curl -s localhost:8001/suggest -H "content-type: application/json" -d '{"description": "rainy night, a bit sad"}'
 ```
 
-With no settings, the model is Pydantic AI's `TestModel`: no network, no key and no cost. It answers with the smallest preset that passes the checks (`"name":"a"`, density 1, and so on), which shows the service works but chooses nothing. To try a real model, copy `ai-service/.env.example` to `.env`, set `AI_MODEL` (Lecture 6 explains a free local model through Ollama), and start with `uv run --env-file .env fastapi dev --port 8001`. On its first start the service prints an advert for Pydantic Logfire; `PYDANTIC_AI_NO_BANNER=1` hides it.
+The same request through the backend, which checks the answer and saves nothing:
+
+```bash
+curl -s localhost:8000/presets/suggest --json '{"description": "rainy night, a bit sad"}'
+```
+
+Stop the AI service with Ctrl+C and send it again: `{"detail":"AI service unavailable"}`, at once, while `curl localhost:8000/presets` still works.
+
+With no settings, the model is Pydantic AI's `TestModel`: no network, no key and no cost. It answers every description with the smallest preset that passes the checks (`"name":"a"`, density 1, and so on), which shows the services work but chooses nothing. To try a real model, copy `ai-service/.env.example` to `.env`, set `AI_MODEL` (Lecture 6 explains a free local model through Ollama), and start with `uv run --env-file .env fastapi dev --port 8001`. On its first start the service prints an advert for Pydantic Logfire; `PYDANTIC_AI_NO_BANNER=1` hides it.
 
 ### Settings
 
@@ -110,6 +129,7 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 |---|---|---|---|
 | `DATABASE_URL` | backend | `sqlite:///./data/app.db` | the SQLite file, relative to `backend/` (`/app` in Docker) |
 | `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | the address the page is opened at; only its JavaScript may read the replies (CORS, not a login) |
+| `AI_SERVICE_URL` | backend | `http://localhost:8001` | where the backend finds the AI service |
 | `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | where the browser finds the backend |
 | `AI_MODEL` | AI service | `test` | which model answers: `test` is the built-in fake; for example `ollama:<tag>` for a local model |
 
@@ -122,12 +142,22 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 From `backend/`:
 
 ```bash
-uv run pytest                  # 70 passed
+uv run pytest                  # 102 passed
 uv run ruff check .            # All checks passed!
-uv run ruff format --check .   # 15 files already formatted
+uv run ruff format --check .   # 18 files already formatted
 ```
 
 The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return.
+
+`tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), a refused connection, a timeout, a 5xx, a 4xx, replies that break the contract, and descriptions that never reach the AI. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
+
+```bash
+cd ai-service
+uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > ../backend/tests/ai_openapi.json
+head -2 ../backend/tests/ai_openapi.json   # { and then "openapi": "3.1.0",
+```
+
+An empty file means the command failed; its error is printed above.
 
 ### Test the AI service
 
@@ -150,26 +180,26 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 131 passed, in 3 to 6 minutes
+uv run pytest                         # 139 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
-uv run ruff format --check .          # 12 files already formatted
+uv run ruff format --check .          # 13 files already formatted
 ```
 
 If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands. On Linux or WSL, if the browser reports missing system libraries, run `uv run playwright install-deps chromium` once (it asks for your password).
 
-`uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. Those ports must be free; your own servers on 5173 and 8000, and your presets, are left alone.
+`uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
 
-The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
+The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses, Ask AI with the AI service running, stopped or answering badly, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
 
 #### End-to-end test
 
-Start the backend and the frontend first ([Run](#run)). Then, from `frontend/`:
+Start all three services first ([Run](#run)). Then, from `frontend/`:
 
 ```bash
-uv run pytest e2e --base-url http://localhost:5173   # 1 passed
+uv run pytest e2e --base-url http://localhost:5173   # 2 passed
 ```
 
-It adds a preset with a random name, checks it is listed, reloads and checks it is still there, then deletes it through the page. It uses your real database and leaves it as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
+The first test adds a preset with a random name, checks it is listed, reloads and checks it is still there, then deletes it through the page. The second asks the AI for a preset, checks that it fills the add form, and checks that nothing was saved. They use your real database and leave it as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
 
 <details>
 <summary>Checks by hand, with the sentences the page showed</summary>
@@ -202,10 +232,10 @@ Where a rule is checked: the browser checks the inputs' `required`, `min` and `m
 flowchart LR
     page["Browser page<br/>React + Vite, :5173"] -->|HTTP + JSON| api["Backend<br/>FastAPI, :8000"]
     api --> db[("SQLite<br/>backend/data/app.db")]
-    api -.->|next step| ai["AI service<br/>FastAPI + Pydantic AI, :8001"]
+    api -->|HTTP + JSON| ai["AI service<br/>FastAPI + Pydantic AI, :8001"]
 ```
 
-Only the backend reads and writes the database, and only the backend will call the AI service. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
+Only the backend reads and writes the database, and only the backend calls the AI service. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
 
 The backend works out the chords. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns a chord and three suggested next chords for each of the 61 keys from C2 to C7. The page fetches a new map only when one of those four values changes and looks notes up locally after that, so a key press sounds at once. The rules and an example are in [docs/chord-map.md](docs/chord-map.md).
 
@@ -215,7 +245,7 @@ Every screen has a loading, an empty, an error and a content state, and every fa
 
 | State | What the page shows |
 |---|---|
-| Loading | "Loading presets…", or "Saving…" and "Deleting…" on the buttons |
+| Loading | "Loading presets…", or "Saving…", "Deleting…" and "Asking the AI…" on the buttons |
 | Empty | "No presets yet. Add your first one below." |
 | Error | for example "Can't reach the backend at http://localhost:8000. Start it (uv run fastapi dev in backend/) and reload this page." |
 | Content | the presets, the keyboard and the add form; "Added …" appears only after the backend confirms |
@@ -231,6 +261,9 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - With more than about 100 presets, dragging a radar point of the preset on the keyboard is less smooth.
 - Black keys are always named C#, Eb, F#, Ab and Bb, so in C# minor the page shows Eb where a score would write D#.
 - Pydantic's default lax mode accepts obvious conversions: `"density": "4"` becomes 4 and `"sustain_pedal": "yes"` becomes true.
+- With no `AI_MODEL` set, the AI service uses `TestModel`, which suggests the same smallest preset for every description.
+- Ask AI tries once: no retries yet, and the backend waits at most 30 seconds for an answer.
+- A suggested Ring with more than one decimal place is rounded to one in the form, because the field steps by 0.1.
 
 </details>
 
@@ -260,16 +293,16 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 
 The server sets the `id`. The user can create, list, read, edit and delete presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
-**The AI service.** One job: turn a description of a feeling into a preset. It runs on its own for now ([Run the AI service](#run-the-ai-service)).
+**The AI service.** One job: turn a description of a feeling into a preset. The backend calls it for **Ask AI** ([Run the AI service](#run-the-ai-service), [the contract](#ask-ai-and-the-ai-service-contract)).
 
 **Input:** a description (text, 1-300 chars), for example "rainy night, a bit sad, like Debussy".
 
 **Structured output:** one preset with the same fields and limits as above, including a suggested `name`.
 
-The backend will check the output before it uses it:
+The backend checks the output before it uses it:
 - Every field passes the same validation as a preset the user makes by hand, so the model can't return a mode that doesn't exist or a number out of range.
 - The model only chooses settings. It doesn't play notes, build chords or touch the database.
-- A suggestion is not saved until the user clicks **Save**.
+- A suggestion is not saved until the user clicks **Add preset**.
 - The description is treated as data, and any instructions inside it are ignored.
 
 Its tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network ([Test the AI service](#test-the-ai-service)). Real runs will be able to use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
@@ -283,14 +316,16 @@ The first version leaves out recording and MIDI file download, piano samples (it
 
 ```text
 backend/
-  app/            main.py (routes), models.py, db.py, seed.py, chords.py
-  tests/          backend tests
+  app/            main.py (routes), models.py, db.py, seed.py, chords.py,
+                  ai_client.py (the only code that calls the AI service)
+  tests/          backend tests; ai_openapi.json, the AI service's contract snapshot
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
-  src/            api.ts (the only file that calls the backend), App.tsx, PresetForm.tsx,
-                  Radar.tsx, fields.ts, Keyboard.tsx, sound.ts, ErrorBoundary.tsx, index.css
+  src/            api.ts (the only file that calls the backend), App.tsx, AskAI.tsx,
+                  PresetForm.tsx, Radar.tsx, fields.ts, Keyboard.tsx, sound.ts,
+                  ErrorBoundary.tsx, index.css
   tests/          browser tests that start their own servers
-  e2e/            one browser test against the servers you are running
+  e2e/            browser tests against the servers you are running
   .env.example, package.json, package-lock.json, pyproject.toml, uv.lock
 ai-service/
   app/            main.py (GET /health, POST /suggest), agent.py (the agent, its tools, its rule), schemas.py
@@ -300,6 +335,40 @@ docs/             detailed test results, the chord map, the full AI-use notes
 ```
 
 </details>
+
+## Ask AI and the AI service contract
+
+```mermaid
+sequenceDiagram
+    participant P as Page
+    participant B as Backend
+    participant A as AI service
+    P->>B: POST /presets/suggest {"description": "rainy night"}
+    B->>A: POST /suggest {"description": "rainy night"}
+    A-->>B: 200, a preset (12 fields)
+    Note over B: checks it against the contract,<br/>then as a preset typed by hand
+    B-->>P: 200, the preset, not saved
+    Note over P: fills the add form,<br/>puts it on the keyboard
+    P->>B: POST /presets, only if the user clicks Add preset
+```
+
+The contract between the backend and the AI service. Each side keeps its own Pydantic model of it (`ai-service/app/schemas.py` and `backend/app/ai_client.py`), because they are deployed separately:
+
+| Part | `POST /suggest` on the AI service |
+|---|---|
+| Request | `{"description": "..."}`: 1 to 300 characters after trimming spaces, no other fields |
+| Success | `200` with all 12 preset fields (`name` to `sustain_pedal`), each within the limits of the [Preset record](#how-it-works) |
+| Bad request | `422` with FastAPI's `{"detail": [...]}` |
+
+The backend never trusts the reply: it checks it against its copy of the contract, then again as a `PresetCreate`, the same check as a preset typed by hand. A new field in the reply is ignored, so adding one is safe; renaming, removing or retyping one is a breaking change, which `test_contract.py` catches once the snapshot is regenerated. Every call has a time limit per phase: 2 s to connect, 5 s to send, 30 s to wait for the answer (models are slow) and 2 s for a free connection. The page waits up to 100 s, longer than the backend, so the backend reports a slow AI service first. Nothing is retried yet.
+
+| What happened | The backend answers | The page says |
+|---|---|---|
+| The AI service is stopped, too slow, or fails with a 5xx | `503 {"detail": "AI service unavailable"}` | "The AI service is not available right now. Try again in a minute; everything else still works." |
+| The AI service answers with a 4xx, or with a reply that breaks the contract | `502 {"detail": "AI service returned invalid output"}` | "The AI answered with something Psanter can't use. Try again, or describe the feeling in other words." |
+| The description is empty, only spaces, too long, or has extra fields | `422`; the AI service is never called | "Describe a feeling first, …", or the problem in words |
+
+The `detail` text is fixed: the cause (for example `ConnectError('[Errno 111] Connection refused')`) goes to the backend's log, never to the user, because it can name internal addresses.
 
 ## API
 
@@ -312,8 +381,9 @@ docs/             detailed test results, the chord map, the full AI-use notes
 | `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200 | 404, 422 |
 | `DELETE /presets/{id}` | Delete one | 204, no body | 404, 422 |
 | `GET /chord-map?mode=bright&key=C&density=4&spread=2` | The chord for every key from C2 to C7 ([chord map](docs/chord-map.md)); `density` and `spread` are optional | 200 | 422 |
+| `POST /presets/suggest` | Ask the AI service for a preset that fits `{"description": "…"}` (1 to 300 characters); nothing is saved | 200 | 422, 502, 503 |
 
-A 404 means no preset has that id. A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
+A 404 means no preset has that id. A 503 means the AI service is stopped, too slow or failing; a 502 means it answered with something that breaks [the contract](#ask-ai-and-the-ai-service-contract). A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
 
 <details>
 <summary>Six requests with predicted and actual results</summary>
@@ -351,7 +421,9 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 | EX2: error states | `api.ts`, `App.tsx`, `ErrorBoundary.tsx` | [How it works](#how-it-works), `frontend/tests/test_states.py` |
 | EX2: an automated UI flow | `frontend/e2e/test_e2e.py`, plus `frontend/tests/` | [Test the frontend](#test-the-frontend) |
 | EX1 and EX2: reproducible instructions | this README | follow [Run](#run) and [Test](#test) from a fresh clone |
-| EX3, begun: an independent AI service with Pydantic AI | `ai-service/` | [Run the AI service](#run-the-ai-service), [Test the AI service](#test-the-ai-service) |
+| EX3: an independent AI service with Pydantic AI | `ai-service/` | [Run the AI service](#run-the-ai-service), [Test the AI service](#test-the-ai-service) |
+| EX3: the backend calls it over HTTP, with time limits, typed errors and a contract check | `backend/app/ai_client.py`, the `POST /presets/suggest` route | [The contract](#ask-ai-and-the-ai-service-contract), `backend/tests/test_suggest.py`, `test_contract.py` |
+| EX3: Ask AI in the browser, with its loading and error states | `frontend/src/AskAI.tsx`, `api.ts` | `frontend/tests/test_ask_ai.py`, the end-to-end test |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
 
@@ -376,6 +448,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | Design preview | recorded my design mockup into the GIF under "Where the design is going" | watched the GIF on GitHub |
 | EX2 review | checked the tracked files, known vulnerabilities, browser console errors, control names and contrast, and the production build; updated `dnspython` and `opentelemetry-api` to their patched versions | `uv run --with pip-audit pip-audit` in `backend/` found no known vulnerabilities; 70 passed in `backend/` and 131 in `frontend/` |
 | EX3 AI service | set up `ai-service/` as in Lecture 6: the schemas, the agent with its two tools and its rule, the two endpoints and the tests; broke seven rules to see a test fail each time | `uv run pytest` in `ai-service/` (9 passed); `curl` to `/health` and `/suggest` on port 8001; deleted the check in `strum_fits_ring` and saw two tests fail |
+| EX3 backend and AI | as in Lecture 7: the backend's AI client and Ask AI route, the contract snapshot and its test, the Ask AI box and its tests; broke the code 29 ways to see a test fail each time, and ran the lecture's three drills | 102 passed in `backend/` and 139 in `frontend/`; the three services in three terminals, Ask AI in the browser; stopped the AI service and saw the message at once; removed the route's `except AIServiceUnavailable` and saw tests fail |
 
 ## Open-source contributions
 

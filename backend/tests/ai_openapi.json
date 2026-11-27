@@ -1,0 +1,266 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Psanter AI service",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggest": {
+      "post": {
+        "summary": "Suggest",
+        "operationId": "suggest_suggest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetSuggestion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "PresetSuggestion": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "description": "A short, evocative preset name"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "dreamy",
+              "bright",
+              "hopeful",
+              "lofi",
+              "jazzy",
+              "dark",
+              "mysterious",
+              "tense",
+              "cinematic"
+            ],
+            "title": "Mode",
+            "description": "The mood. Call list_moods to see what each one is"
+          },
+          "key": {
+            "type": "string",
+            "enum": [
+              "C",
+              "C#",
+              "D",
+              "Eb",
+              "E",
+              "F",
+              "F#",
+              "G",
+              "Ab",
+              "A",
+              "Bb",
+              "B"
+            ],
+            "title": "Key",
+            "description": "The home note, spelled as standard_key returns it"
+          },
+          "density": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Density",
+            "description": "Notes per key press: 1 thin, 6 full"
+          },
+          "spread": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Spread",
+            "description": "Octaves the chord reaches: 1 close"
+          },
+          "velocity": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 1.0,
+            "title": "Velocity",
+            "description": "Loudness: 1 soft, 127 loud"
+          },
+          "tone": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Tone",
+            "description": "0 warm, 100 bright"
+          },
+          "space": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Space",
+            "description": "Echo: 0 small room, 100 large hall"
+          },
+          "strum_ms": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Strum Ms",
+            "description": "0 plays the notes together; more rolls them upward"
+          },
+          "attack_ms": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Attack Ms",
+            "description": "0 is a hammer hit; more is a slow swell"
+          },
+          "ring_s": {
+            "type": "number",
+            "maximum": 10.0,
+            "minimum": 0.5,
+            "title": "Ring S",
+            "description": "Seconds a held note rings"
+          },
+          "sustain_pedal": {
+            "type": "boolean",
+            "title": "Sustain Pedal",
+            "description": "True keeps notes ringing after release"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "key",
+          "density",
+          "spread",
+          "velocity",
+          "tone",
+          "space",
+          "strum_ms",
+          "attack_ms",
+          "ring_s",
+          "sustain_pedal"
+        ],
+        "title": "PresetSuggestion",
+        "description": "One Psanter preset whose chords and sound fit the feeling the user described."
+      },
+      "SuggestRequest": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "title": "SuggestRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
