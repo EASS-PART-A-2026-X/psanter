@@ -3,6 +3,7 @@ frontend with that setting on port 5184, and a backend on 8011 that allows it.""
 
 import os
 import subprocess
+from urllib.parse import urlsplit
 
 import pytest
 from conftest import VITE, Backend, answers, make_sure_free, start_server, wait_until
@@ -77,4 +78,71 @@ def test_an_address_that_is_not_the_backend_is_named(
     expect(page.get_by_role("alert")).to_have_text(
         "The service at http://localhost:5184 did not answer like the Psanter backend. "
         "Check VITE_BACKEND_URL in frontend/.env."
+    )
+
+
+# In Docker the page is built with VITE_BACKEND_URL=/api, and its own server (nginx)
+# forwards /api/... to the backend. Here Playwright plays that server's part.
+NGINX_DOWN_PAGE = "<html><body><h1>502 Bad Gateway</h1>nginx</body></html>"
+
+
+def through_the_pages_server(backend: Backend):
+    def forward(route):
+        path = urlsplit(route.request.url)
+        url = (
+            backend.api
+            + path.path.removeprefix("/api")
+            + (f"?{path.query}" if path.query else "")
+        )
+        route.fulfill(response=route.fetch(url=url))
+
+    return forward
+
+
+def is_api(url: str) -> bool:
+    return urlsplit(url).path.startswith("/api/")
+
+
+def test_behind_the_pages_own_server_both_addresses_work(
+    new_page, frontend_with, backend_8011
+):
+    frontend_with("/api")
+    for address in (PAGE, "http://127.0.0.1:5184"):  # one origin: no CORS to refuse
+        page = new_page()
+        page.route(is_api, through_the_pages_server(backend_8011))
+        page.goto(address)
+        expect(page.locator("ul.presets > li")).to_have_count(3)
+        expect(page.get_by_role("alert")).to_have_count(0)
+
+
+def test_behind_the_pages_own_server_a_stopped_backend_names_docker_compose(
+    new_page, frontend_with, backend_8011
+):
+    frontend_with("/api")
+    page = new_page()
+    page.route(
+        is_api,
+        lambda route: route.fulfill(
+            status=502, body=NGINX_DOWN_PAGE, content_type="text/html"
+        ),
+    )
+    page.goto(PAGE)
+    expect(page.get_by_role("alert")).to_have_text(
+        "The backend is not answering (error 502). Start it (docker compose up) and "
+        "reload this page."
+    )
+
+
+def test_behind_the_pages_own_server_127_0_0_1_is_not_called_the_wrong_address(
+    new_page, frontend_with, backend_8011
+):
+    # Without a proxy, 127.0.0.1 is another origin the backend refuses. With one, a
+    # call that fails means the page's own server is gone: start it.
+    frontend_with("/api")
+    page = new_page()
+    page.route(is_api, lambda route: route.abort())
+    page.goto("http://127.0.0.1:5184")
+    expect(page.get_by_role("alert")).to_have_text(
+        "Can't reach the backend at /api. Start it (docker compose up) and reload "
+        "this page."
     )

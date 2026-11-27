@@ -16,7 +16,7 @@ All in `frontend/tests/`.
 | `test_strength_and_midi.py` | press strength and a stand-in MIDI piano |
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
-| `test_backend_address.py` | wrong values of `VITE_BACKEND_URL` |
+| `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
 | `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; nothing is saved until Add preset |
 | `test_boundary.py` | only `api.ts` talks to the network, and only to the backend |
 
@@ -35,8 +35,9 @@ Every screen has four states: loading, empty, error and content. A failure is al
 | Error | the backend is stopped, at another address, or did not allow this page | "Can't reach the backend at http://localhost:8000. Start it (uv run fastapi dev in backend/) and reload this page." |
 | Error | the backend is running but did not answer the list within 10 seconds | "The backend took too long to answer. Reload this page to try again." |
 | Error | no reply to a save or a delete within 10 seconds | "No reply from the backend, so the preset may or may not have been saved. Check that the backend is running, then reload this page before you try again." For a delete it says "deleted". What was typed stays in the form, and the buttons work again |
+| Error | a server in front of the backend answers 502, 503 or 504 with its own error page (in Docker: nginx, when the backend is stopped) | "The backend is not answering (error 502). Start it (docker compose up) and reload this page." When the services run by hand, it names `uv run fastapi dev in backend/` instead. Never taken for the backend's own AI errors, which are JSON |
 | Error | the backend answered 500 | "The backend failed (error 500). Check the backend's terminal for the cause, then reload this page." |
-| Error | the page was opened at `127.0.0.1` instead of `localhost` | "Can't read the backend's replies from this address. Open this page at http://localhost:5173 instead." |
+| Error | the page was opened at `127.0.0.1` instead of `localhost` | "Can't read the backend's replies from this address. Open this page at http://localhost:5173 instead." Only when the services run by hand: in Docker the page and the backend share one address, so `127.0.0.1` works |
 | Error | the address answers, but not like this backend (another program, a wrong path, or not JSON) | "The service at http://localhost:8000 did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env." |
 | Error | 422 or 404 | the field and the problem in words, or "That preset no longer exists. Reload this page to see the current list." |
 | Error | Ask AI, and the AI service is stopped, too slow or failing (the backend's 503) | "The AI service is not available right now. Try again in a minute; everything else still works." At once when it is stopped; after 30 seconds when it never answers |

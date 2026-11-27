@@ -7,6 +7,7 @@ after the real backend has done the work. The page's api.ts still runs for real.
 
 import json
 
+import pytest
 from conftest import API, App
 from playwright.sync_api import expect
 
@@ -96,6 +97,25 @@ def test_json_of_the_wrong_shape_is_named_too(new_page, backend):
         "did not answer like the Psanter backend"
     )
     assert app.errors == []
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_an_error_page_from_a_server_in_between_says_the_backend_is_not_answering(
+    new_page, backend, status
+):
+    # The backend always answers in JSON; an HTML error page comes from a proxy.
+    app = opened_with(
+        new_page,
+        backend,
+        LIST,
+        lambda route: route.fulfill(
+            status=status, body="<html>Bad Gateway</html>", content_type="text/html"
+        ),
+    )
+    expect(app.page.get_by_role("alert")).to_have_text(
+        f"The backend is not answering (error {status}). Start it (uv run fastapi dev "
+        "in backend/) and reload this page."
+    )
 
 
 def test_a_backend_that_hangs_shows_loading_then_too_slow(new_page, backend):
