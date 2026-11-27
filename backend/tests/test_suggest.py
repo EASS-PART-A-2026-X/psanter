@@ -30,6 +30,15 @@ UNAVAILABLE = {"detail": "AI service unavailable"}
 INVALID = {"detail": "AI service returned invalid output"}
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """tenacity waits between attempts. Record each wait instead of sleeping, so
+    the tests stay fast and can check the backoff itself."""
+    waited: list[float] = []
+    monkeypatch.setattr(AIClient._post_suggest.retry, "sleep", waited.append)
+    return waited
+
+
 @pytest.fixture
 def fake_ai(client):
     """fake_ai(handler) sends the backend's AI service calls to handler(request),
@@ -108,15 +117,16 @@ def test_broken_unicode_is_422_and_never_reaches_the_ai(client, fake_ai):
     assert calls == []
 
 
-def test_ai_down_is_503(client, fake_ai):
+def test_ai_down_is_503_after_three_attempts(client, fake_ai, waits):
     calls = fake_ai(refused)
     r = ask(client)
     assert r.status_code == 503
     assert r.json() == UNAVAILABLE
-    assert len(calls) == 1  # no retries yet (Lecture 9)
+    assert len(calls) == 3  # bounded: 1 try + 2 retries, free (nothing was sent)
+    assert waits == [0.5, 1.0]  # backed off between them
 
 
-def test_ai_too_slow_is_503(client, fake_ai):
+def test_ai_too_slow_is_503_after_three_attempts(client, fake_ai):
     def silent(request):
         raise httpx.ReadTimeout("no answer in 30 s", request=request)
 
@@ -124,23 +134,55 @@ def test_ai_too_slow_is_503(client, fake_ai):
     r = ask(client)
     assert r.status_code == 503
     assert r.json() == UNAVAILABLE
-    assert len(calls) == 1
+    assert len(calls) == 3  # each retry is paid model work: bounded
+
+
+@pytest.mark.parametrize("ai_status", [503, 504])
+def test_busy_or_timed_out_is_retried_then_503(client, fake_ai, ai_status):
+    calls = fake_ai(lambda request: httpx.Response(ai_status, json={"detail": "x"}))
+    r = ask(client)
+    assert r.status_code == 503
+    assert r.json() == UNAVAILABLE
+    assert len(calls) == 3
+
+
+def test_503_and_504_are_retried_then_succeed(client, fake_ai):
+    replies = iter([httpx.Response(503), httpx.Response(504)])
+    calls = fake_ai(lambda request: next(replies, httpx.Response(200, json=GOOD)))
+    r = ask(client)
+    assert r.status_code == 200
+    assert r.json() == GOOD
+    assert len(calls) == 3
+
+
+def test_a_timeout_is_retried_then_succeeds(client, fake_ai):
+    def slow_once(request):
+        if len(calls) == 1:  # only the first attempt times out
+            raise httpx.ReadTimeout("no answer in 30 s", request=request)
+        return httpx.Response(200, json=GOOD)
+
+    calls = fake_ai(slow_once)
+    assert ask(client).status_code == 200
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(
     ("ai_status", "expected"),
     [
-        pytest.param(500, 503, id="it-crashed-500"),  # its failure: try later
-        pytest.param(503, 503, id="it-is-busy-503"),
-        pytest.param(422, 502, id="it-refused-our-request-422"),  # the sides disagree
+        pytest.param(429, 503, id="budget-429"),  # a retry would spend it again
+        pytest.param(502, 502, id="invalid-output-502"),  # the agent already retried
+        pytest.param(500, 503, id="crashed-500"),  # fail fast
+        pytest.param(422, 502, id="refused-our-request-422"),  # the sides disagree
         pytest.param(404, 502, id="no-such-path-404"),  # AI_SERVICE_URL is wrong
     ],
 )
-def test_an_error_status_from_the_ai(client, fake_ai, ai_status, expected):
-    fake_ai(lambda request: httpx.Response(ai_status, json={"detail": "inside"}))
+def test_not_retried(client, fake_ai, waits, ai_status, expected):
+    calls = fake_ai(lambda request: httpx.Response(ai_status, json={"detail": "x"}))
     r = ask(client)
     assert r.status_code == expected
     assert r.json() == (UNAVAILABLE if expected == 503 else INVALID)
+    assert len(calls) == 1  # one try: retries live in one layer only
+    assert waits == []
 
 
 @pytest.mark.parametrize(
@@ -157,10 +199,11 @@ def test_an_error_status_from_the_ai(client, fake_ai, ai_status, expected):
     ],
 )
 def test_a_reply_that_breaks_the_contract_is_502(client, fake_ai, reply):
-    fake_ai(lambda request: httpx.Response(200, json=reply))
+    calls = fake_ai(lambda request: httpx.Response(200, json=reply))
     r = ask(client)
     assert r.status_code == 502
     assert r.json() == INVALID
+    assert len(calls) == 1  # the same answer would break the contract again
 
 
 @pytest.mark.parametrize(
@@ -197,6 +240,16 @@ def test_the_cause_goes_to_the_log_not_to_the_user(client, fake_ai, caplog):
         r = ask(client)
     assert "ai-internal" not in r.text
     assert "ai-internal.example:8001 refused" in caplog.text
+
+
+def test_each_retry_is_logged_without_the_description(client, fake_ai, caplog):
+    fake_ai(refused)
+    with caplog.at_level(logging.WARNING, logger="app.ai_client"):
+        ask(client, "my secret first-dance song")
+    retries = [r for r in caplog.records if r.name == "app.ai_client"]
+    assert len(retries) == 2  # before the 2nd and the 3rd attempt
+    assert "ConnectError" in retries[0].getMessage()
+    assert "secret" not in caplog.text
 
 
 def test_the_page_can_read_an_ai_error(client, fake_ai):
