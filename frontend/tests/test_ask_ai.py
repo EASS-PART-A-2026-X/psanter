@@ -136,6 +136,22 @@ def test_each_bad_answer_is_said_in_words_and_the_form_is_kept(app):
     expect(problem(app)).to_have_count(0)
 
 
+def test_a_proxy_error_page_is_not_blamed_on_the_ai(app):
+    # A 502 from the backend is JSON and means the AI's answer was unusable. An HTML
+    # 502 comes from a server in front of the backend (nginx in Docker).
+    app.page.route(
+        ASK,
+        lambda route: route.fulfill(
+            status=502, body="<html>Bad Gateway</html>", content_type="text/html"
+        ),
+    )
+    ask(app)
+    expect(problem(app)).to_have_text(
+        "The backend is not answering (error 502). Start it (uv run fastapi dev in "
+        "backend/) and reload this page."
+    )
+
+
 def test_only_spaces_are_not_sent(app):
     sent = []
     app.page.route(ASK, lambda route: sent.append(route))

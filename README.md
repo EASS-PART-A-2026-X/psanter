@@ -8,7 +8,7 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it.
+EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it.
 
 [Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
@@ -22,9 +22,51 @@ This is my design mockup, not the current page: the look I am building toward. E
 
 ## Run
 
-You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer, plus Docker if you want the backend image. I test with uv 0.13.1, Node 22.23, npm 10.9 and Docker 29.9 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
+### Run everything with Docker Compose
 
-Psanter is three services, each in its own terminal. The sections below explain each one.
+You need Git and Docker with Compose v2.24 or newer (Docker Desktop includes it). No `.env` file, no key and no settings are needed:
+
+```bash
+git clone https://github.com/EASS-PART-A-2026-X/psanter.git
+cd psanter
+docker compose up --build --wait   # ends with three "Healthy" lines
+```
+
+Open http://localhost:8080. The first build takes a few minutes; later starts take seconds.
+
+| Service | On your computer | Inside Compose's network |
+|---|---|---|
+| `frontend` | http://localhost:8080: the page; it forwards `/api/…` to the backend | `frontend:8080` |
+| `backend` | http://localhost:8000 and `/docs`, for `curl` and your own checks | `backend:8000` |
+| `ai-service` | not published: only the backend can call it | `ai-service:8001` |
+
+Both published ports listen on `127.0.0.1` only, so other computers on your network can't reach them. To look around:
+
+```bash
+docker compose ps                 # each service with "(healthy)"
+curl localhost:8080/health        # {"status":"ok"}  the page's own server
+curl localhost:8000/health        # {"status":"ok"}  the backend
+curl -sS localhost:8001/health    # curl: (7) Failed to connect: the AI service is not published
+docker compose logs -f backend    # the backend's log; Ctrl+C stops following, not the app
+```
+
+Presets live in the Docker volume `psanter_backend-data`. What each command keeps:
+
+| Command | What it does | Your presets |
+|---|---|---|
+| `docker compose stop` | stops the containers | kept |
+| `docker compose down` | removes the containers and their network | **kept** |
+| `docker compose down -v` | also deletes the volume | **deleted**: back to the three demo presets |
+
+The AI service uses `TestModel` unless you choose a model. To use a real one, copy `.env.example` to `.env` (Git ignores it), set `AI_MODEL` and, for a hosted model, its key, then run `docker compose up -d --wait` again. Only the AI service receives the keys in `.env`. If port 8000 or 8080 is taken, set `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
+
+Stop the development servers below before you start Compose: they use the same ports.
+
+### Run each service by hand, for development
+
+You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer. I test with uv 0.13.1, Node 22.23, npm 10.9, Docker 29.9 and Compose 5.7 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
+
+Each service runs in its own terminal, and the page calls the backend directly. The sections below explain each one.
 
 | Terminal | From | Command | Address |
 |---|---|---|---|
@@ -53,7 +95,7 @@ Presets are stored in `backend/data/app.db`, which Git ignores. To see one survi
 
 ### Run the backend in Docker
 
-Stop the local server first, because it holds port 8000. From `backend/`:
+The backend alone in one container, as in EX1; Compose above does this for all three services. Stop the local server first, because it holds port 8000. From `backend/`:
 
 ```bash
 docker build -t psanter-backend .
@@ -132,8 +174,10 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 | `AI_SERVICE_URL` | backend | `http://localhost:8001` | where the backend finds the AI service |
 | `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | where the browser finds the backend |
 | `AI_MODEL` | AI service | `test` | which model answers: `test` is the built-in fake; for example `ollama:<tag>` for a local model |
+| `BACKEND_PORT`, `FRONTEND_PORT` | Compose | `8000`, `8080` | the ports on your computer, if those are taken |
+| `BACKEND_URL` | the frontend's nginx, in Compose | `http://backend:8000` | where nginx forwards the page's `/api/…` calls |
 
-`backend/.env.example`, `frontend/.env.example` and `ai-service/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
+With Compose, `compose.yaml` sets the address settings for you (`DATABASE_URL`, `AI_SERVICE_URL`, `BACKEND_URL`, and `VITE_BACKEND_URL=/api` when the page is built), and the root `.env.example` lists the few you might change. For the services run by hand, `backend/.env.example`, `frontend/.env.example` and `ai-service/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
 
 ## Test
 
@@ -180,7 +224,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 139 passed, in 3 to 6 minutes
+uv run pytest                         # 146 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 13 files already formatted
 ```
@@ -189,14 +233,15 @@ If Google Chrome is installed, you can skip the download and add `--browser-chan
 
 `uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
 
-The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses, Ask AI with the AI service running, stopped or answering badly, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
+The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
 
 #### End-to-end test
 
 Start all three services first ([Run](#run)). Then, from `frontend/`:
 
 ```bash
-uv run pytest e2e --base-url http://localhost:5173   # 2 passed
+uv run pytest e2e --base-url http://localhost:5173   # 2 passed, against the servers run by hand
+uv run pytest e2e --base-url http://localhost:8080   # 2 passed, against docker compose
 ```
 
 The first test adds a preset with a random name, checks it is listed, reloads and checks it is still there, then deletes it through the page. The second asks the AI for a preset, checks that it fills the add form, and checks that nothing was saved. They use your real database and leave it as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
@@ -230,12 +275,13 @@ Where a rule is checked: the browser checks the inputs' `required`, `min` and `m
 
 ```mermaid
 flowchart LR
-    page["Browser page<br/>React + Vite, :5173"] -->|HTTP + JSON| api["Backend<br/>FastAPI, :8000"]
-    api --> db[("SQLite<br/>backend/data/app.db")]
-    api -->|HTTP + JSON| ai["AI service<br/>FastAPI + Pydantic AI, :8001"]
+    browser["Browser<br/>the React page"] -->|"localhost:8080<br/>/api/…"| web["frontend<br/>nginx"]
+    web -->|"backend:8000"| api["backend<br/>FastAPI"]
+    api --> db[("SQLite<br/>volume backend-data")]
+    api -->|"ai-service:8001"| ai["ai-service<br/>FastAPI + Pydantic AI"]
 ```
 
-Only the backend reads and writes the database, and only the backend calls the AI service. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
+In Docker Compose, nginx in the `frontend` container serves the built page and forwards each `/api/…` call to the backend, so the browser talks to one address and no CORS is involved. In each container, `localhost` is that container itself, so services call each other by service name. Only the backend reads and writes the database, and only the backend calls the AI service, which has no port on your computer. When the services run by hand, the page (from `npm run dev`) calls the backend directly at http://localhost:8000; that is what the backend's CORS setting is for. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
 
 The backend works out the chords. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns a chord and three suggested next chords for each of the 61 keys from C2 to C7. The page fetches a new map only when one of those four values changes and looks notes up locally after that, so a key press sounds at once. The rules and an example are in [docs/chord-map.md](docs/chord-map.md).
 
@@ -255,14 +301,16 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 <details>
 <summary>Known limits</summary>
 
-- There is no login, so the Docker command publishes the API only on your own computer (`127.0.0.1`).
+- There is no login, so Docker publishes the ports only on your own computer (`127.0.0.1`).
+- Startup is all or nothing: if the AI service never becomes healthy, Compose doesn't start the backend either, so the presets are unavailable too. Once everything is up, an AI service that stops only breaks Ask AI.
+- No container restarts by itself: one that stops stays stopped until `docker compose up`.
 - The sound is a simple synth built into the page, not piano samples.
 - A MIDI piano needs Chrome or Edge, and its keys below C2 or above C7 play nothing.
 - With more than about 100 presets, dragging a radar point of the preset on the keyboard is less smooth.
 - Black keys are always named C#, Eb, F#, Ab and Bb, so in C# minor the page shows Eb where a score would write D#.
 - Pydantic's default lax mode accepts obvious conversions: `"density": "4"` becomes 4 and `"sustain_pedal": "yes"` becomes true.
 - With no `AI_MODEL` set, the AI service uses `TestModel`, which suggests the same smallest preset for every description.
-- Ask AI tries once: no retries yet, and the backend waits at most 30 seconds for an answer.
+- Ask AI tries once: no retries yet, and the backend waits at most 30 seconds for an answer. In Compose, a stopped AI service takes about a second to report, while Docker's name lookup gives up.
 - A suggested Ring with more than one decimal place is rounded to one in the form, because the field steps by 0.1.
 
 </details>
@@ -315,6 +363,8 @@ The first version leaves out recording and MIDI file download, piano samples (it
 <summary>Repository layout</summary>
 
 ```text
+compose.yaml      the three services, their health checks, ports and the data volume
+.env.example      the Compose settings you might change (copy to .env)
 backend/
   app/            main.py (routes), models.py, db.py, seed.py, chords.py,
                   ai_client.py (the only code that calls the AI service)
@@ -326,11 +376,12 @@ frontend/
                   ErrorBoundary.tsx, index.css
   tests/          browser tests that start their own servers
   e2e/            browser tests against the servers you are running
-  .env.example, package.json, package-lock.json, pyproject.toml, uv.lock
+  Dockerfile (builds the page, then serves it with nginx), nginx.conf.template,
+  .dockerignore, .env.example, package.json, package-lock.json, pyproject.toml, uv.lock
 ai-service/
   app/            main.py (GET /health, POST /suggest), agent.py (the agent, its tools, its rule), schemas.py
   tests/          tests with fake models: no key, no network
-  .env.example, pyproject.toml, uv.lock
+  Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 docs/             detailed test results, the chord map, the full AI-use notes
 ```
 
@@ -424,6 +475,7 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 | EX3: an independent AI service with Pydantic AI | `ai-service/` | [Run the AI service](#run-the-ai-service), [Test the AI service](#test-the-ai-service) |
 | EX3: the backend calls it over HTTP, with time limits, typed errors and a contract check | `backend/app/ai_client.py`, the `POST /presets/suggest` route | [The contract](#ask-ai-and-the-ai-service-contract), `backend/tests/test_suggest.py`, `test_contract.py` |
 | EX3: Ask AI in the browser, with its loading and error states | `frontend/src/AskAI.tsx`, `api.ts` | `frontend/tests/test_ask_ai.py`, the end-to-end test |
+| EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
 
@@ -449,6 +501,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | EX2 review | checked the tracked files, known vulnerabilities, browser console errors, control names and contrast, and the production build; updated `dnspython` and `opentelemetry-api` to their patched versions | `uv run --with pip-audit pip-audit` in `backend/` found no known vulnerabilities; 70 passed in `backend/` and 131 in `frontend/` |
 | EX3 AI service | set up `ai-service/` as in Lecture 6: the schemas, the agent with its two tools and its rule, the two endpoints and the tests; broke seven rules to see a test fail each time | `uv run pytest` in `ai-service/` (9 passed); `curl` to `/health` and `/suggest` on port 8001; deleted the check in `strum_fits_ring` and saw two tests fail |
 | EX3 backend and AI | as in Lecture 7: the backend's AI client and Ask AI route, the contract snapshot and its test, the Ask AI box and its tests; broke the code 29 ways to see a test fail each time, and ran the lecture's three drills | 102 passed in `backend/` and 139 in `frontend/`; the three services in three terminals, Ask AI in the browser; stopped the AI service and saw the message at once; removed the route's `except AIServiceUnavailable` and saw tests fail |
+| EX3 Docker Compose | as in Lecture 8: the AI service's and the frontend's Dockerfiles, nginx in front of the page, `compose.yaml` and `.env.example`, page messages for a backend behind nginx and their tests; ran the lecture's four drills and broke the new page code five ways | `docker compose up --build --wait` from a fresh clone with no `.env`: three healthy services; Ask AI in the browser; presets kept after `down` and reset by `down -v`; `curl localhost:8001/health` failed |
 
 ## Open-source contributions
 

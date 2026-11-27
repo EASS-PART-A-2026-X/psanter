@@ -9,6 +9,17 @@ export const BACKEND_URL: string = (
   import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
 
+/** True when the page's own server forwards the calls, as in Docker, where the page
+ * is built with VITE_BACKEND_URL=/api. The browser then sees one origin: no CORS. */
+const BEHIND_PROXY = (() => {
+  try {
+    const backend = new URL(BACKEND_URL, window.location.href);
+    return backend.origin === window.location.origin;
+  } catch {
+    return false; // not an address at all: the first call says so
+  }
+})();
+
 const TIMEOUT_MS = 10_000; // without a limit, a hung backend leaves the page waiting
 // Ask AI waits for a model. The backend gives up on the AI service after 30 seconds
 // and says so; the page waits longer, so it hears that answer instead of guessing.
@@ -106,13 +117,19 @@ export type ChordMap = {
 export class ApiError extends Error {}
 
 // One sentence for each way a call can fail. Each says what happened and what to do.
+const START_IT = BEHIND_PROXY
+  ? "Start it (docker compose up)"
+  : "Start it (uv run fastapi dev in backend/)";
 // To a browser, http://127.0.0.1:5173 and http://localhost:5173 are two different
-// pages, and the backend only lets the localhost one read its replies.
+// pages, and the backend only lets the localhost one read its replies. Behind the
+// page's own server there is only one origin, so either address works.
 const WRONG_ADDRESS = `Can't read the backend's replies from this address. Open this page at http://localhost:${window.location.port || "5173"} instead.`;
 const CANT_REACH =
-  window.location.hostname === "127.0.0.1"
+  window.location.hostname === "127.0.0.1" && !BEHIND_PROXY
     ? WRONG_ADDRESS
-    : `Can't reach the backend at ${BACKEND_URL}. Start it (uv run fastapi dev in backend/) and reload this page.`;
+    : `Can't reach the backend at ${BACKEND_URL}. ${START_IT} and reload this page.`;
+const notAnswering = (status: number) =>
+  `The backend is not answering (error ${status}). ${START_IT} and reload this page.`;
 const TOO_SLOW =
   "The backend took too long to answer. Reload this page to try again.";
 const mayHaveHappened = (what: string) =>
@@ -133,6 +150,13 @@ async function describeError(
   response: Response,
   path: string,
 ): Promise<string> {
+  // The backend always answers in JSON. A 502, 503 or 504 that is not JSON comes from
+  // a server in front of it, such as the page's own nginx in Docker, when the backend
+  // itself did not answer. It must not be taken for the backend's AI errors below.
+  const isJson = response.headers.get("content-type")?.includes("json");
+  if ([502, 503, 504].includes(response.status) && !isJson) {
+    return notAnswering(response.status);
+  }
   // The backend's own words for an AI problem. Only Ask AI calls the AI service.
   if (path === ASK_AI && response.status === 503) return AI_UNAVAILABLE;
   if (path === ASK_AI && response.status === 502) return AI_UNUSABLE;

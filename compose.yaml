@@ -1,0 +1,80 @@
+# The whole of Psanter with one command, from this folder:
+#   docker compose up --build --wait
+# then open http://localhost:8080. No .env file and no key are needed.
+name: psanter
+
+services:
+  ai-service:
+    build: ./ai-service
+    # No ports: only the backend reaches it, as http://ai-service:8001 on Compose's
+    # network. Nothing on your computer can call it at localhost:8001.
+    env_file:
+      - path: .env # your own model settings and keys (Git ignores this file)
+        required: false # a fresh clone has no .env and still starts
+    environment:
+      AI_MODEL: ${AI_MODEL:-test} # "test": the built-in fake model, no key, no cost
+      PYDANTIC_AI_NO_BANNER: "1"
+    healthcheck:
+      # The slim Python image has no curl, so Python's standard library asks.
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen("http://localhost:8001/health", timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000" # for curl and /docs on this computer only
+    environment:
+      DATABASE_URL: sqlite:////app/data/app.db # four slashes: an absolute path
+      AI_SERVICE_URL: http://ai-service:8001 # the service's name is its address
+    volumes:
+      - backend-data:/app/data # outlives "down"; "down -v" deletes it
+    # With the AI service stopped, its name stops resolving, and the lookup would wait
+    # 4 seconds for outside name servers. Give up after 1, so Ask AI says so quickly.
+    dns_opt:
+      - timeout:1
+      - attempts:1
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen("http://localhost:8000/health", timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+    environment:
+      # nginx forwards the page's /api/... requests here. The browser never sees it.
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # The nginx image has no Python; its BusyBox wget asks instead.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  backend-data:
