@@ -1,6 +1,7 @@
 # What a good suggestion looks like for each description. The descriptions are
-# messy on purpose, and every expected answer below is a judgment written by hand
-# from the mood list (MOODS in app/agent.py). They are never shown to the model.
+# messy on purpose, and every expected answer below is a judgment based on the
+# mood list (MOODS in app/agent.py), checked by hand. They are never shown to the
+# model.
 #
 # metadata:
 #   slice        ordinary, ambiguous, effects or injection: scored separately
