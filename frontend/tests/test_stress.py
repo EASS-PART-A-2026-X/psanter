@@ -1,6 +1,6 @@
 """Trying to break the keyboard: odd key presses, bad values, overload."""
 
-from conftest import hz, peak_for
+from conftest import hz, peak_for, started_after_the_first
 from playwright.sync_api import expect
 
 ONE_NOTE = {"mode": "bright", "key": "C", "density": 1, "spread": 1, "velocity": 80}
@@ -90,8 +90,8 @@ def test_values_no_form_should_send_never_reach_the_speakers(app):
     app.page.wait_for_timeout(100)
     oscs = app.oscs()
     assert max(app.peaks()) <= peak_for(127, notes=6) + 1e-9  # no louder than 127
-    delays = sorted({round(o["start"] - o["now"], 2) for o in oscs})
-    assert delays == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]  # strum held to 200 ms a note
+    # Strum held to 200 ms a note.
+    assert started_after_the_first(app) == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
     # Each oscillator is told to stop within attack 2 s + ring 10 s of its start.
     assert max(o["lastStop"] - (o["start"] - o["now"]) for o in oscs) < 12.5
     app.page.keyboard.up("a")

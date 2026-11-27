@@ -19,7 +19,7 @@ def frontend_with():
     def start(backend_url: str):
         make_sure_free(5184)
         process = start_server(
-            [str(VITE), "--port", "5184"],
+            [str(VITE), "--host", "127.0.0.1", "--port", "5184"],
             cwd=VITE.parents[2],
             env={**os.environ, "VITE_BACKEND_URL": backend_url},
             stdout=subprocess.DEVNULL,

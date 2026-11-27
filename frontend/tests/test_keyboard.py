@@ -1,7 +1,7 @@
 """The keyboard: which notes sound, what lights up, and which form it plays."""
 
 import pytest
-from conftest import App, hz
+from conftest import App, hz, started_after_the_first
 from playwright.sync_api import expect
 
 C_MAJOR = {"mode": "bright", "key": "C", "density": 3, "spread": 1}
@@ -71,12 +71,6 @@ def test_a_change_in_the_playing_form_is_heard_at_once(app):
     app.press("a")
     expect(app.readout).to_have_text("C4: chord I in C Major, notes C4 E4 G4 C5")
     assert len(app.oscs()) == 12
-
-
-def started_after_the_first(app) -> list[float]:
-    """When each note of the chord starts, in seconds after the first one."""
-    starts = [o["start"] for o in app.oscs()]
-    return sorted({round(start - min(starts), 6) for start in starts})
 
 
 def test_strum_starts_the_notes_apart(app):

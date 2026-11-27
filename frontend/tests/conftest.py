@@ -284,7 +284,9 @@ def frontend_server():
     make_sure_free(5183)
     env = {**os.environ, "VITE_BACKEND_URL": API}
     process = start_server(
-        [str(VITE), "--port", "5183"],
+        # 127.0.0.1, not "localhost": on some machines (GitHub's Ubuntu) localhost
+        # means IPv6 ::1 first, and Vite would listen there only.
+        [str(VITE), "--host", "127.0.0.1", "--port", "5183"],
         cwd=REPO / "frontend",
         env=env,
         stdout=subprocess.DEVNULL,
@@ -500,6 +502,14 @@ class App:
             self.send(0x80, note, 0)
         self.page.wait_for_timeout(wait_ms)
         return self.loudest()
+
+
+def started_after_the_first(app) -> list[float]:
+    """When each note of the chord starts, in seconds after the first one. Measured
+    from the chord's own first note, so a busy computer, whose clock moves on
+    while the page builds the chord, can't shift the numbers."""
+    starts = [o["start"] for o in app.oscs()]
+    return sorted({round(start - min(starts), 6) for start in starts})
 
 
 def hz(note: int) -> float:
