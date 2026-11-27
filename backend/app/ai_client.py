@@ -1,6 +1,7 @@
 """The backend's only way to reach the AI service: explicit timeouts, typed errors,
-and a check of every reply. No retries yet (Lecture 9)."""
+a check of every reply, and bounded retries at this one layer."""
 
+import logging
 import os
 from collections.abc import Iterator
 from typing import Annotated
@@ -8,13 +9,39 @@ from typing import Annotated
 import httpx
 from fastapi import Depends
 from pydantic import BaseModel, Field, ValidationError
+from tenacity import (
+    before_sleep_log,
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 from app.models import Key, Mode, PresetCreate
 
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://localhost:8001")
+logger = logging.getLogger(__name__)
 
 # Every call gets a limit per phase. Connect fast; give the model time to think.
 TIMEOUT = httpx.Timeout(connect=2.0, read=30.0, write=5.0, pool=2.0)
+
+# Retry at ONE layer. The agent already retries invalid output (its 502), and the
+# model provider's SDK retries its own hiccups (500), so only "busy" (503) and
+# "timed out" (504) are worth another try here. A spent budget (429) is not: the
+# same description would most likely spend a fresh budget again.
+TRANSIENT_STATUS = {503, 504}
+
+
+def _is_transient(exc: BaseException) -> bool:
+    # Not delivered (refused, unknown name, connect timeout) or no answer in time.
+    # Safe to repeat, because asking for a suggestion stores nothing; but a repeat
+    # after a read timeout is paid model work, and may overlap the first attempt.
+    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)):
+        return True
+    return (
+        isinstance(exc, httpx.HTTPStatusError)
+        and exc.response.status_code in TRANSIENT_STATUS
+    )
 
 
 class PresetSuggestion(BaseModel):
@@ -57,15 +84,30 @@ class AIClient:
     def close(self) -> None:
         self._http.close()
 
+    @retry(
+        retry=retry_if_exception(_is_transient),
+        stop=stop_after_attempt(3),  # bounded: 1 try + 2 retries
+        wait=wait_exponential(multiplier=0.5, max=4),  # 0.5 s, then 1 s
+        reraise=True,  # give up with the real httpx error, not tenacity's RetryError
+        # Each retry gets a log line with the error and the wait: never the text.
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+    )
+    def _post_suggest(self, description: str) -> httpx.Response:
+        response = self._http.post("/suggest", json={"description": description})
+        response.raise_for_status()
+        return response
+
     def suggest_preset(self, description: str) -> PresetCreate:
         try:
-            response = self._http.post("/suggest", json={"description": description})
-            response.raise_for_status()
+            response = self._post_suggest(description)
         # HTTPStatusError is a kind of HTTPError, so it must be caught first.
         except httpx.HTTPStatusError as exc:  # it answered, with an error status
             code = exc.response.status_code
-            if code < 500:  # it refused what we sent: the two sides disagree
+            # 502: still invalid after the agent's retries. Another 4xx: the two
+            # sides disagree about the contract (our bug).
+            if code == 502 or (code < 500 and code != 429):
                 raise AIServiceBadOutput(f"AI service returned {code}") from exc
+            # 429 (AI budget spent), 500, or 503/504 after our retries.
             raise AIServiceUnavailable(f"AI service returned {code}") from exc
         except httpx.HTTPError as exc:  # refused, timed out, unknown host
             raise AIServiceUnavailable(f"AI service unreachable: {exc!r}") from exc

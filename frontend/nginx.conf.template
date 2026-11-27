@@ -12,9 +12,11 @@ server {
         set $backend ${BACKEND_URL};
         rewrite ^/api/(.*)$ /$1 break;  # /api/presets -> /presets
         proxy_pass $backend;
-        # Time budget: the backend waits 30 s for the AI service, nginx 60 s for the
-        # backend, the page 100 s for nginx. The one nearest the problem reports it.
-        proxy_read_timeout 60s;
+        # Time budget, inside out: the AI service caps a model run at 25 s; the
+        # backend tries it at most 3 times, 30 s each, plus 1.5 s of backoff (91.5 s);
+        # nginx waits 95 s; the page 100 s. Each outwaits the worst case inside it,
+        # so the layer nearest the problem is the one that reports it.
+        proxy_read_timeout 95s;
     }
 
     location = /health {

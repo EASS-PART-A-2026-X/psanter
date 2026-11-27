@@ -2,7 +2,7 @@ import os
 from dataclasses import dataclass, field
 from typing import get_args
 
-from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 
 from app.schemas import Key, PresetSuggestion
 
@@ -45,6 +45,13 @@ SPELLINGS = {
     "CB": "B",
 }
 KEYS = get_args(Key)  # the 12 keys as Psanter spells them, from C
+
+
+# Stopping rules for one run, sized by design, never from a fake model's counts.
+# Requests: list_moods (1) + standard_key (1) + the answer (1) + 2 output retries
+# = 5. Tool calls: the two tools, called again after a retry at most. Tokens: a
+# safety threshold, checked after each response, so a run can pass it once.
+LIMITS = UsageLimits(request_limit=5, tool_calls_limit=5, total_tokens_limit=20_000)
 
 
 @dataclass

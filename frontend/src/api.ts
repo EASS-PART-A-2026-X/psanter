@@ -21,8 +21,9 @@ const BEHIND_PROXY = (() => {
 })();
 
 const TIMEOUT_MS = 10_000; // without a limit, a hung backend leaves the page waiting
-// Ask AI waits for a model. The backend gives up on the AI service after 30 seconds
-// and says so; the page waits longer, so it hears that answer instead of guessing.
+// Ask AI waits for a model. The backend gives up on the AI service after at most
+// 91.5 seconds (3 tries of 30 s, plus 1.5 s between them) and says so; the page
+// waits longer, so it hears that answer instead of guessing.
 const AI_TIMEOUT_MS = 100_000;
 /** The one request that waits for the AI. It stores nothing. */
 const ASK_AI = "/presets/suggest";
