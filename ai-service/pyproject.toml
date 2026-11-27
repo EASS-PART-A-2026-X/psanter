@@ -1,0 +1,28 @@
+[project]
+name = "ai-service"
+version = "0.1.0"
+description = "Psanter AI service: a described feeling becomes a preset"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+    "pydantic-ai-slim[anthropic,google,openai]>=2.57,<3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error"]
+
+[tool.fastapi]
+entrypoint = "app.main:app"
+
+[tool.ruff.lint]
+extend-select = ["I", "FAST"]
