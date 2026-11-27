@@ -8,7 +8,7 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-EX1 (the backend) and EX2 (the frontend) are complete; the AI service is planned for EX3.
+EX1 (the backend) and EX2 (the frontend) are complete. EX3 has begun: the AI service runs and is tested on its own, and the backend starts calling it in the next step.
 
 [Run](#run) · [Test](#test) · [How it works](#how-it-works) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
@@ -87,6 +87,23 @@ Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only a
 
 If the letter keys stop playing, the cursor is in a form field; click the page title. If you stop the backend and reload, the page says it can't reach the backend and how to start it.
 
+### Run the AI service
+
+The AI service turns a description of a feeling into a full preset. The backend does not call it yet; that is the next step, so for now it runs on its own. From `ai-service/`:
+
+```bash
+uv run fastapi dev --port 8001
+```
+
+In a second terminal:
+
+```bash
+curl localhost:8001/health   # {"status":"ok"}
+curl -s localhost:8001/suggest -H "content-type: application/json" -d '{"description": "rainy night, a bit sad"}'
+```
+
+With no settings, the model is Pydantic AI's `TestModel`: no network, no key and no cost. It answers with the smallest preset that passes the checks (`"name":"a"`, density 1, and so on), which shows the service works but chooses nothing. To try a real model, copy `ai-service/.env.example` to `.env`, set `AI_MODEL` (Lecture 6 explains a free local model through Ollama), and start with `uv run --env-file .env fastapi dev --port 8001`. On its first start the service prints an advert for Pydantic Logfire; `PYDANTIC_AI_NO_BANNER=1` hides it.
+
 ### Settings
 
 | Setting | Read by | Default | Meaning |
@@ -94,8 +111,9 @@ If the letter keys stop playing, the cursor is in a form field; click the page t
 | `DATABASE_URL` | backend | `sqlite:///./data/app.db` | the SQLite file, relative to `backend/` (`/app` in Docker) |
 | `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | the address the page is opened at; only its JavaScript may read the replies (CORS, not a login) |
 | `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | where the browser finds the backend |
+| `AI_MODEL` | AI service | `test` | which model answers: `test` is the built-in fake; for example `ollama:<tag>` for a local model |
 
-`backend/.env.example` and `frontend/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
+`backend/.env.example`, `frontend/.env.example` and `ai-service/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
 
 ## Test
 
@@ -110,6 +128,18 @@ uv run ruff format --check .   # 15 files already formatted
 ```
 
 The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return.
+
+### Test the AI service
+
+From `ai-service/`:
+
+```bash
+uv run pytest                  # 9 passed
+uv run ruff check .            # All checks passed!
+uv run ruff format --check .   # 6 files already formatted
+```
+
+The tests need no key and no network. `tests/conftest.py` sets `ALLOW_MODEL_REQUESTS = False`, so a real model call fails the test instead of costing money, and each test swaps in a fake model: `TestModel`, or a `FunctionModel` that plays a script. They cover the 422s, both of the agent's tools, and the rule the model must follow that no single field can express: a strummed chord's last note must start before its first note has died away, so `strum_ms × (density − 1)` must be at most `ring_s × 1000`. One test has the model break that rule once and then correct itself; in another it never does, and the service gives up after its retries.
 
 ### Test the frontend
 
@@ -172,7 +202,7 @@ Where a rule is checked: the browser checks the inputs' `required`, `min` and `m
 flowchart LR
     page["Browser page<br/>React + Vite, :5173"] -->|HTTP + JSON| api["Backend<br/>FastAPI, :8000"]
     api --> db[("SQLite<br/>backend/data/app.db")]
-    api -.->|planned for EX3| ai["AI service<br/>FastAPI + Pydantic AI, :8001"]
+    api -.->|next step| ai["AI service<br/>FastAPI + Pydantic AI, :8001"]
 ```
 
 Only the backend reads and writes the database, and only the backend will call the AI service. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
@@ -205,7 +235,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 </details>
 
 <details>
-<summary>Product sketch: user stories, the Preset record, and the planned AI service</summary>
+<summary>Product sketch: user stories, the Preset record, and the AI service</summary>
 
 1. As a player, I can pick a mood and shape the sound by dragging points on a radar chart, so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
 2. As a player, I can describe a feeling in my own words and get a preset that sets the mood and all the sound settings for me, so that I can start playing without knowing the theory.
@@ -230,7 +260,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 
 The server sets the `id`. The user can create, list, read, edit and delete presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
-**The AI service (planned for EX3).** One job: turn a description of a feeling into a preset.
+**The AI service.** One job: turn a description of a feeling into a preset. It runs on its own for now ([Run the AI service](#run-the-ai-service)).
 
 **Input:** a description (text, 1-300 chars), for example "rainy night, a bit sad, like Debussy".
 
@@ -242,7 +272,7 @@ The backend will check the output before it uses it:
 - A suggestion is not saved until the user clicks **Save**.
 - The description is treated as data, and any instructions inside it are ignored.
 
-Tests will use Pydantic AI's `TestModel` and `FunctionModel`, so they will need no API key and no network. Real runs will be able to use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
+Its tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network ([Test the AI service](#test-the-ai-service)). Real runs will be able to use a free local model through Ollama. The evaluation set will hold descriptions with expected results. For example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
 
 The first version leaves out recording and MIDI file download, piano samples (it uses a simple synth built into the page), and chord progressions written by the AI.
 
@@ -262,6 +292,10 @@ frontend/
   tests/          browser tests that start their own servers
   e2e/            one browser test against the servers you are running
   .env.example, package.json, package-lock.json, pyproject.toml, uv.lock
+ai-service/
+  app/            main.py (GET /health, POST /suggest), agent.py (the agent, its tools, its rule), schemas.py
+  tests/          tests with fake models: no key, no network
+  .env.example, pyproject.toml, uv.lock
 docs/             detailed test results, the chord map, the full AI-use notes
 ```
 
@@ -317,6 +351,7 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 | EX2: error states | `api.ts`, `App.tsx`, `ErrorBoundary.tsx` | [How it works](#how-it-works), `frontend/tests/test_states.py` |
 | EX2: an automated UI flow | `frontend/e2e/test_e2e.py`, plus `frontend/tests/` | [Test the frontend](#test-the-frontend) |
 | EX1 and EX2: reproducible instructions | this README | follow [Run](#run) and [Test](#test) from a fresh clone |
+| EX3, begun: an independent AI service with Pydantic AI | `ai-service/` | [Run the AI service](#run-the-ai-service), [Test the AI service](#test-the-ai-service) |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
 
@@ -340,6 +375,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | README rewrite | this shorter README, with the details moved to `docs/` | read the new README and the `docs/` pages on GitHub and opened their links |
 | Design preview | recorded my design mockup into the GIF under "Where the design is going" | watched the GIF on GitHub |
 | EX2 review | checked the tracked files, known vulnerabilities, browser console errors, control names and contrast, and the production build; updated `dnspython` and `opentelemetry-api` to their patched versions | `uv run --with pip-audit pip-audit` in `backend/` found no known vulnerabilities; 70 passed in `backend/` and 131 in `frontend/` |
+| EX3 AI service | set up `ai-service/` as in Lecture 6: the schemas, the agent with its two tools and its rule, the two endpoints and the tests; broke seven rules to see a test fail each time | `uv run pytest` in `ai-service/` (9 passed); `curl` to `/health` and `/suggest` on port 8001; deleted the check in `strum_fits_ring` and saw two tests fail |
 
 ## Open-source contributions
 
