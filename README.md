@@ -8,9 +8,9 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, and a small evaluation scores the suggestions.
+EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, a small evaluation scores the suggestions, and CI checks every push.
 
-[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
+[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Troubleshooting](#troubleshooting) · [Security](#security-review) · [Releases](#releases) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
 ## Where the design is going
 
@@ -58,7 +58,31 @@ Presets live in the Docker volume `psanter_backend-data`. What each command keep
 | `docker compose down` | removes the containers and their network | **kept** |
 | `docker compose down -v` | also deletes the volume | **deleted**: back to the three demo presets |
 
+To keep a copy of the presets, while nobody is saving one:
+
+```bash
+docker compose cp backend:/app/data/app.db backup.db
+```
+
+To put that copy back, for example after `down -v`, write it as the backend's own user (a plain `docker compose cp` back in would leave a file the backend can't write to):
+
+```bash
+docker compose stop backend
+docker compose run --rm --no-deps -v "$PWD/backup.db:/backup.db:ro" backend \
+  python -c "import shutil; shutil.copyfile('/backup.db', '/app/data/app.db')"
+docker compose start backend
+```
+
 The AI service uses `TestModel` unless you choose a model. To use a real one, copy `.env.example` to `.env` (Git ignores it), set `AI_MODEL` and, for a hosted model, its key, then run `docker compose up -d --wait` again. Only the AI service receives the keys in `.env`. If port 8000 or 8080 is taken, set `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
+
+For a free local model through [Ollama](https://ollama.com/download) running on your computer, pull it once (`ollama pull qwen2.5:7b`), then put these two lines in `.env`. Inside a container `localhost` is the container itself, so Docker reaches your computer as `host.docker.internal`:
+
+```text
+AI_MODEL=ollama:qwen2.5:7b
+OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+```
+
+Delete `.env` (and run `docker compose up -d --wait`) to go back to `TestModel`. Ollama unloads a model after about 5 idle minutes, and loading it again can take longer than the AI service's 25 seconds; the backend then retries, so the first answer is only slower.
 
 Stop the development servers below before you start Compose: they use the same ports.
 
@@ -180,6 +204,27 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 With Compose, `compose.yaml` sets the address settings for you (`DATABASE_URL`, `AI_SERVICE_URL`, `BACKEND_URL`, and `VITE_BACKEND_URL=/api` when the page is built), and the root `.env.example` lists the few you might change. For the services run by hand, `backend/.env.example`, `frontend/.env.example` and `ai-service/.env.example` list every setting, and you don't need a `.env` file. To change a backend setting, from `backend/`, copy `.env.example` to `.env`, edit it, and start with `uv run --env-file .env fastapi dev`, or add `--env-file .env` to `docker run`. To change the frontend setting, from `frontend/`, copy `.env.example` to `.env`, edit it, and start `npm run dev` again.
 
 ## Test
+
+Every push to `main` and every pull request runs these checks in GitHub Actions (`.github/workflows/ci.yml`), on a fresh machine with no key:
+
+| Check run | What it does |
+|---|---|
+| `test (backend)`, `test (ai-service)` | `uv sync --locked` (it fails if `uv.lock` is stale), ruff, and the tests with `AI_MODEL=test` |
+| `test (frontend)` | oxlint, Prettier and the production build, then ruff and the browser tests in a real Chromium |
+| `compose (the whole stack)` | after all three: `docker compose up --build --wait`, the health checks, Ask AI through nginx, a check that the AI service's port is closed, and the end-to-end browser tests against the stack; the logs if anything fails; always `down -v` |
+| `audit (known vulnerabilities)` | `uv audit` for each service and `npm audit`; advisory, because a new advisory can appear with no change to the code |
+
+Every action is pinned by its full commit SHA, the workflow can only read the repository, and checkout keeps no token on the machine. To see the results for one commit: `gh run list --commit <sha>`.
+
+### Test everything as a grader would
+
+From the repository root, with everything committed:
+
+```bash
+scripts/clean-checkout.sh   # ends with: Clean checkout OK: <sha>
+```
+
+It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from your copy), copies `.env.example` to `.env`, starts the stack with `docker compose up --build --wait`, checks the health of the page and the backend and that Ask AI answers through nginx, checks that nothing answers on port 8001, runs the end-to-end browser tests against the stack, then stops it and runs every service's tests. Finally it removes the containers, the volume, the images and the folder it made. It takes about 7 minutes. If ports 8000 or 8080 are taken, start it with `BACKEND_PORT=18000 FRONTEND_PORT=18080`; to clone GitHub instead of your folder, with `CLONE_FROM=origin`.
 
 ### Test the backend
 
@@ -365,6 +410,8 @@ The first version leaves out recording and MIDI file download, piano samples (it
 <summary>Repository layout</summary>
 
 ```text
+.github/workflows/ci.yml   the checks GitHub runs on every push and pull request
+scripts/clean-checkout.sh  the grader's path, on a fresh clone of one commit
 compose.yaml      the three services, their health checks, ports and the data volume
 .env.example      the Compose settings you might change (copy to .env)
 backend/
@@ -535,6 +582,65 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 
 </details>
 
+## Troubleshooting
+
+Problems I actually ran into, and what fixed them.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Cannot connect to the Docker daemon`, or `failed to connect to the docker API` | Docker Desktop is not running | start Docker Desktop, then wait until `docker info` answers |
+| `port is already allocated` or `address already in use` on 8000 or 8080 | the development servers, or another stack, hold the port | stop them, or set `BACKEND_PORT` or `FRONTEND_PORT` in `.env` |
+| `Failed to spawn: fastapi` | `uv run` was started outside the service's folder | `cd` into `backend/` or `ai-service/` first |
+| VS Code: `Import "pydantic_ai" could not be resolved` | VS Code uses another Python than the service's | **Python: Select Interpreter**, then the service's `.venv/bin/python` |
+| With a real model, Ask AI says the AI service is not available | Ollama is not running, the model is not pulled, or `OLLAMA_BASE_URL` says `localhost` inside Docker | start Ollama, `ollama pull <tag>`, and use `http://host.docker.internal:11434/v1` |
+| The first Ask AI after a pause is slow | Ollama unloaded the idle model and loads it again | ask once to warm it up |
+| "Can't read the backend's replies from this address" | the development page was opened at `127.0.0.1:5173` | open http://localhost:5173 |
+| The letter keys don't play | the cursor is in a form field | click the page title |
+| `Port 5183 is already in use, and the tests need it` | another program holds a port the browser tests use | `ss -ltnp \| grep :5183`, then stop that program |
+| `The lockfile at uv.lock needs to be updated` | `pyproject.toml` changed without `uv lock` | `uv lock` (or add packages with `uv add`), then commit `uv.lock` |
+| A Pydantic Logfire advert in the terminal | Pydantic AI's banner | set `PYDANTIC_AI_NO_BANNER=1` |
+| From WSL, `curl localhost:11434` fails although Ollama runs on Windows | WSL's own network can't see Windows' `localhost` | reach it from a container as `host.docker.internal` (see [Evaluation](#evaluation)) |
+
+## Security review
+
+What I protect, how harm could get in, and what blocks or limits it, with the file and line that does it. Checked on 27 Nov 2026.
+
+| What I protect | How harm could get in | What blocks or limits it |
+|---|---|---|
+| Model provider keys | a commit, a Docker image, a CI log | `.env` is ignored by Git (`.gitignore:1`) and kept out of every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:7`); only the AI service reads `.env` (`compose.yaml:16`); CI has no secrets and uses the fake model (`.github/workflows/ci.yml:64`); a fresh clone needs no key (`scripts/clean-checkout.sh`) |
+| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:126`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
+| The presets | the API | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py:48`); queries pass values as parameters, never pasted into SQL (`backend/app/main.py:100`); there is no login, so both ports listen on this computer only (`compose.yaml:39`, `:71`) |
+| The AI service | another program on the network | no published port (`compose.yaml:12`); only containers on Compose's network reach it, and the backend is the only one that calls it. There is no service token, because nothing else runs on that network |
+| Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (`frontend/src/App.tsx:165`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:151`) |
+| The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:118`); nothing is saved until the user clicks **Add preset** |
+| Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:120`); the cause goes to the log (`backend/app/main.py:118`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
+| The computer the containers run on | a bug or a compromised package in a container | every service runs as a normal user (`backend/Dockerfile:25`, `ai-service/Dockerfile:24`, `frontend/Dockerfile:16`), with no Linux capabilities and no way to gain privileges (`compose.yaml:10`, and the same two lines in each service) |
+| The repository | a moved action tag, or a token left on the CI machine | actions pinned by full SHA (`.github/workflows/ci.yml:34`); the workflow may only read (`ci.yml:12`); checkout keeps no token (`ci.yml:36`); zizmor finds nothing, even with `--persona=pedantic` |
+| The dependencies | a known vulnerability | `uv.lock` and `package-lock.json` pin every package, and `uv sync --locked` refuses a stale lock; the `audit` job checks them on every push. On 27 Nov 2026: no known vulnerabilities in 69 (backend), 88 (AI service) and 12 (frontend) Python packages, and 0 from `npm audit` |
+
+Not covered yet: there are no user accounts, so anyone who can reach the ports can change the presets, which is why they listen on this computer only; and nothing encrypts the traffic, which comes with HTTPS when the app is deployed.
+
+## Releases
+
+Every release tag points at a commit whose CI is green on `main`. Pushing a tag starts no CI run, so the check comes first. From `main`, with everything committed and pushed:
+
+```bash
+git switch main && git pull --ff-only
+gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" --json status,conclusion,headSha
+git tag -a v1.0.0-rc.1 -m "Release candidate 1: three services, CI, runbook"
+git push origin v1.0.0-rc.1
+gh release create v1.0.0-rc.1 --verify-tag --prerelease --generate-notes
+```
+
+Tag only when every run listed shows `"status": "completed"` and `"conclusion": "success"`, with a `headSha` equal to `git rev-parse HEAD`; an empty list means CI never ran on that commit. A fix after a release candidate makes a new commit, which needs its own green CI before it can be tagged `v1.0.0-rc.2`. The version I demo is `v1.0.0`.
+
+| Tag | What it is |
+|---|---|
+| `v0.2.0` to `v0.2.4` | EX2: the browser frontend and the backend; `v0.2.4` is the one I submitted |
+| `v1.0.0-rc.1` | EX3's first release candidate: three services in Docker Compose, CI, this runbook |
+
+Rolling back means running an older tag. That brings back the code, not the data: the presets volume keeps whatever the newer version wrote. So before trying a new version on presets you care about, take a backup ([Run everything with Docker Compose](#run-everything-with-docker-compose)).
+
 ## Course checkpoints
 
 | Requirement | Where it is | How to check it |
@@ -551,6 +657,9 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 | EX3: an independent AI service with Pydantic AI | `ai-service/` | [Run the AI service](#run-the-ai-service), [Test the AI service](#test-the-ai-service) |
 | EX3: the backend calls it over HTTP, with time limits, typed errors and a contract check | `backend/app/ai_client.py`, the `POST /presets/suggest` route | [The contract](#ask-ai-and-the-ai-service-contract), `backend/tests/test_suggest.py`, `test_contract.py` |
 | EX3: Ask AI in the browser, with its loading and error states | `frontend/src/AskAI.tsx`, `api.ts` | `frontend/tests/test_ask_ai.py`, the end-to-end test |
+| EX3: CI: each service's tests and the whole stack, on every push and pull request | `.github/workflows/ci.yml` | [Test](#test); `gh run list --commit <sha>` |
+| EX3: a runbook: setup, run, test, troubleshooting | this README: [Run](#run), [Test](#test), [When Ask AI fails](#when-ask-ai-fails), [Troubleshooting](#troubleshooting), [Security review](#security-review), [Releases](#releases) | follow it from a fresh clone |
+| EX3: a fresh clone starts with no real keys | `.env.example`; `.env` is never committed | `scripts/clean-checkout.sh` prints `Clean checkout OK: <sha>` |
 | EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
@@ -582,6 +691,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | EX3 Docker Compose | as in Lecture 8: the AI service's and the frontend's Dockerfiles, nginx in front of the page, `compose.yaml` and `.env.example`, page messages for a backend behind nginx and their tests; ran the lecture's four drills and broke the new page code five ways | `docker compose up --build --wait` from a fresh clone with no `.env`: three healthy services; Ask AI in the browser; presets kept after `down` and reset by `down -v`; `curl localhost:8001/health` failed |
 | EX3 failures and evaluation | as in Lecture 9: the AI service's time cap, usage limits, failure statuses and usage log, the backend's bounded retries, nginx's longer wait, the evaluation with its baseline and graders, and their tests; broke the code 25 ways to see a test fail each time, and ran the lecture's drills | 108 passed in `backend/` and 27 in `ai-service/`; `uv run python -m evals.run_evals` printed the table; read every case in `evals/cases.yaml` and agreed with each expected answer; stopped the AI service in Docker and got `503` in a few seconds |
 | EX3 local-model evaluation | pulled `qwen2.5:7b` into my Ollama, ran the evaluation on it 3 times per case from a container, ran Psanter in Docker on it, and wrote the results and what they show into the README | ran the README's container command myself and compared my table with the recorded row; asked for suggestions at http://localhost:8080 with the model running |
+| EX3 CI, security and release | as in Lecture 10: the CI workflow (three test jobs, the whole stack with the end-to-end tests, an advisory audit), the hardened containers, `scripts/clean-checkout.sh`, the backup and restore commands, and the Troubleshooting, Security review and Releases sections; ran zizmor and shellcheck, the capability check and the Lecture 9 drills on the hardened stack, and tested the backup and the restore | ran actionlint and zizmor on `ci.yml`; `scripts/clean-checkout.sh` printed `Clean checkout OK`; every check on the pull request was green; tagged `v1.0.0-rc.1` on a commit with green CI |
 
 ## Open-source contributions
 

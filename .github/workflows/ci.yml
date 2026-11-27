@@ -1,0 +1,126 @@
+# The same checks as on my computer, on a fresh machine, for every push to main and
+# every pull request. A pushed tag starts nothing: tag a commit that is already green.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the repository.
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run. Runs on main are never
+# cancelled, so every commit on main gets a result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false # show every failing service, not just the first
+      matrix:
+        service: [backend, ai-service, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      # Actions are pinned by full commit SHA: a tag can be moved, a SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.1" # pin the tool too, not just the libraries
+          enable-cache: true
+          working-directory: ${{ matrix.service }}
+
+      # The page: its own lint, format and type checks, and the production build.
+      - if: matrix.service == 'frontend'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - if: matrix.service == 'frontend'
+        run: |
+          npm ci
+          npm run lint
+          npm run format:check
+          npm run build
+
+      - run: uv sync --locked # fails if uv.lock is out of date
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - if: matrix.service == 'frontend' # the browser tests drive a real Chromium
+        run: uv run playwright install --with-deps chromium
+      - run: uv run pytest
+        env:
+          AI_MODEL: test # never a real model in CI
+
+  compose:
+    name: compose (the whole stack)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A fresh clone must start with zero secrets: there is no .env here.
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 180
+      - name: Smoke test
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/health
+          curl --fail --silent --show-error http://localhost:8080/health
+          # Ask AI through the page's own server: nginx, backend, AI service.
+          curl --fail --silent --show-error \
+            --json '{"description": "rainy night, a bit sad"}' \
+            http://localhost:8080/api/presets/suggest
+          if curl --silent http://localhost:8001/health; then
+            echo "The AI service must not be published on the host."
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          working-directory: frontend
+      - name: End-to-end browser tests against the stack
+        working-directory: frontend
+        run: |
+          uv sync --locked
+          uv run playwright install --with-deps chromium
+          uv run pytest e2e --base-url http://localhost:8080
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+
+  audit:
+    name: audit (known vulnerabilities)
+    # Advisory: a newly published advisory can turn this red with no code change.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.1"
+      - name: Locked Python and npm packages, against the advisory databases
+        run: |
+          status=0
+          for service in backend ai-service frontend; do
+            (cd "$service" && uv audit --locked --preview-features audit-command) || status=1
+          done
+          (cd frontend && npm audit) || status=1
+          exit "$status"
