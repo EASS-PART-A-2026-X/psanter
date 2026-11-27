@@ -114,6 +114,17 @@ export function rounded(value: number, field: NumberField): number {
   return Number(value.toFixed(field.step < 1 ? 1 : 0));
 }
 
+/** The same preset with every number written the way its field holds it. A model
+ * may suggest Ring 2.37; the field steps by 0.1, and the browser would refuse to
+ * save it until someone changed it. */
+export function onSteps(values: PresetInput): PresetInput {
+  const tidied = NUMBER_FIELDS.map((field) => [
+    field.name,
+    rounded(values[field.name], field),
+  ]);
+  return { ...values, ...Object.fromEntries(tidied) };
+}
+
 export function shapeOf(values: PresetInput): Shape {
   return Object.fromEntries(
     NUMBER_FIELDS.map((field) => [field.name, values[field.name]]),

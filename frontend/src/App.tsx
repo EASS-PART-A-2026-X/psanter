@@ -8,6 +8,8 @@ import {
   updatePreset,
 } from "./api.ts";
 import type { ChordMap, Preset, PresetInput } from "./api.ts";
+import AskAI from "./AskAI.tsx";
+import { onSteps } from "./fields.ts";
 import Keyboard from "./Keyboard.tsx";
 import PresetForm from "./PresetForm.tsx";
 
@@ -46,6 +48,8 @@ function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [addFormVersion, setAddFormVersion] = useState(0);
+  // What the add form starts with: the backend's defaults, or the AI's suggestion.
+  const [addStart, setAddStart] = useState<PresetInput>(NEW_PRESET);
   // null means nobody chose yet, or the chosen preset was deleted.
   const [chosen, setChosen] = useState<Playing | null>(null);
   const [chordMap, setChordMap] = useState<ChordMap | null>(null);
@@ -62,7 +66,7 @@ function App() {
     ? chosen
     : firstPreset
       ? { form: `edit-${firstPreset.id}`, values: firstPreset }
-      : { form: "add", values: NEW_PRESET };
+      : { form: "add", values: addStart };
   const saved = presets?.find((preset) => `edit-${preset.id}` === playing.form);
   const sound = playing.values;
   const isSaved =
@@ -126,9 +130,21 @@ function App() {
   async function add(values: PresetInput) {
     setNotice(null);
     const created = await createPreset(values);
+    setAddStart(NEW_PRESET);
     setAddFormVersion((version) => version + 1); // a new key: a fresh, empty form
     setChosen({ form: `edit-${created.id}`, values: created }); // play the new one
     await finish(`Added ${created.name}.`);
+  }
+
+  /** The AI's preset fills the add form and plays. It is saved only by Add preset. */
+  function suggested(suggestion: PresetInput) {
+    const preset = onSteps(suggestion);
+    setAddStart(preset);
+    setAddFormVersion((version) => version + 1); // a new key: a form with its values
+    setChosen({ form: "add", values: preset });
+    setNotice(
+      `Suggested ${preset.name} (${preset.mode}, ${preset.key}). It is on the keyboard; click Add preset to keep it.`,
+    );
   }
 
   async function save(id: number, values: PresetInput) {
@@ -220,12 +236,15 @@ function App() {
       {/* With no list, nothing else can work either: only the error is shown. */}
       <section aria-labelledby="add-heading" hidden={presets === null}>
         <h2 id="add-heading">Add a preset</h2>
+        <AskAI onSuggestion={suggested} />
         <PresetForm
           key={addFormVersion}
           idPrefix="add"
-          initial={NEW_PRESET}
+          initial={addStart}
           submitLabel="Add preset"
-          savedLabel="Starting values"
+          savedLabel={
+            addStart === NEW_PRESET ? "Starting values" : "AI suggestion"
+          }
           onSubmit={add}
           isPlaying={playing.form === "add"}
           onPlay={(values) => setChosen({ form: "add", values })}

@@ -1,13 +1,14 @@
-"""One end-to-end flow against the app you are running yourself: a real browser,
-the real frontend, the real backend and your real database.
+"""End-to-end flows against the app you are running yourself: a real browser, the
+real frontend, the real backend, the real AI service and your real database.
 
-Start the backend and the frontend first, then from frontend/:
+Start all three services first, then from frontend/:
 
     uv run pytest e2e --base-url http://localhost:5173
 
-The preset gets a new name on every run, and the test deletes it through the page
-at the end, so your own presets are left as they were. If the test fails halfway,
-a preset named "e2e" and 8 letters may stay: delete it in the page.
+The added preset gets a new name on every run, and the test deletes it through the
+page at the end, so your own presets are left as they were. If the test fails
+halfway, a preset named "e2e" and 8 letters may stay: delete it in the page.
+Ask AI saves nothing, so its test leaves nothing behind.
 """
 
 import uuid
@@ -70,3 +71,25 @@ def test_add_reload_and_delete_a_preset(page: Page, base_url: str | None):
     page.reload()
     expect(page.get_by_role("heading", name="Add a preset")).to_be_visible()
     expect(mine).to_have_count(0)
+
+
+def test_ask_ai_fills_the_add_form_and_saves_nothing(page: Page, base_url: str | None):
+    open_the_app(page, base_url)
+    add = page.get_by_role("region", name="Add a preset")
+    presets = page.get_by_role("region", name="Presets").get_by_role("listitem")
+    before = presets.count()
+
+    add.get_by_label("Describe a feeling").fill("rainy night, a bit sad")
+    add.get_by_role("button", name="Ask AI").click()
+    # The backend waits up to 30 seconds for the AI service, then says why not.
+    suggested = page.get_by_role("status").filter(has_text="Suggested ")
+    problem = add.get_by_role("alert")
+    expect(suggested.or_(problem).first).to_be_visible(timeout=40_000)
+    if problem.count():
+        pytest.fail(f"The page says: {problem.first.inner_text()}", pytrace=False)
+
+    # The suggestion is in the form and on the keyboard, and nowhere else.
+    expect(add.get_by_label("Name", exact=True)).not_to_have_value("")
+    expect(page.get_by_text(", not saved yet")).to_be_visible()
+    page.reload()
+    expect(presets).to_have_count(before)

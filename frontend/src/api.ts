@@ -10,6 +10,11 @@ export const BACKEND_URL: string = (
 ).replace(/\/+$/, "");
 
 const TIMEOUT_MS = 10_000; // without a limit, a hung backend leaves the page waiting
+// Ask AI waits for a model. The backend gives up on the AI service after 30 seconds
+// and says so; the page waits longer, so it hears that answer instead of guessing.
+const AI_TIMEOUT_MS = 100_000;
+/** The one request that waits for the AI. It stores nothing. */
+const ASK_AI = "/presets/suggest";
 
 export type Mode =
   | "dreamy"
@@ -113,6 +118,12 @@ const TOO_SLOW =
 const mayHaveHappened = (what: string) =>
   `No reply from the backend, so the preset may or may not have been ${what}. Check that the backend is running, then reload this page before you try again.`;
 const NOT_PSANTER = `The service at ${BACKEND_URL} did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env.`;
+const AI_UNAVAILABLE =
+  "The AI service is not available right now. Try again in a minute; everything else still works.";
+const AI_UNUSABLE =
+  "The AI answered with something Psanter can't use. Try again, or describe the feeling in other words.";
+const AI_NO_REPLY =
+  "The backend did not answer in time. Nothing was saved; try again.";
 
 /** One item of the `detail` list in the backend's 422 reply. */
 type ValidationProblem = { loc: (string | number)[]; msg: string };
@@ -122,6 +133,9 @@ async function describeError(
   response: Response,
   path: string,
 ): Promise<string> {
+  // The backend's own words for an AI problem. Only Ask AI calls the AI service.
+  if (path === ASK_AI && response.status === 503) return AI_UNAVAILABLE;
+  if (path === ASK_AI && response.status === 502) return AI_UNUSABLE;
   if (response.status === 404) {
     // Only an address with a preset's id can mean a preset is gone. A 404 on the
     // list itself means the address points somewhere else.
@@ -148,7 +162,8 @@ async function describeError(
 async function request(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
-  body?: PresetInput,
+  body?: object,
+  timeoutMs: number = TIMEOUT_MS,
 ): Promise<Response> {
   let response: Response;
   try {
@@ -156,22 +171,27 @@ async function request(
       method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (problem) {
-    // No reply arrived. For a write the browser does not say whether the request
-    // got there first, so the honest answer is "may have been saved": the frontend
-    // never sends it again by itself, because that could save it twice.
+    // No reply arrived. A timeout means the backend is running but did not answer
+    // in time. Anything else means it is stopped, at another address, or it did
+    // not allow this page's origin (CORS).
+    const timedOut =
+      problem instanceof DOMException && problem.name === "TimeoutError";
+    // Asking the AI stores nothing, so asking again is safe.
+    if (path === ASK_AI) {
+      throw new ApiError(timedOut ? AI_NO_REPLY : CANT_REACH);
+    }
+    // For a write the browser does not say whether the request got there first,
+    // so the honest answer is "may have been saved": the frontend never sends it
+    // again by itself, because that could save it twice.
     if (method !== "GET") {
       throw new ApiError(
         mayHaveHappened(method === "DELETE" ? "deleted" : "saved"),
       );
     }
-    // For a read, a timeout means the backend is running but did not answer in
-    // time. Anything else means it is stopped, at another address, or it did not
-    // allow this page's origin (CORS). Reading again is always safe.
-    const timedOut =
-      problem instanceof DOMException && problem.name === "TimeoutError";
+    // Reading again is always safe.
     throw new ApiError(timedOut ? TOO_SLOW : CANT_REACH);
   }
   if (!response.ok) throw new ApiError(await describeError(response, path));
@@ -202,6 +222,26 @@ const isPreset = (body: unknown) =>
   isObject(body) &&
   typeof body.id === "number" &&
   typeof body.name === "string";
+
+const NUMBERS = [
+  "density",
+  "spread",
+  "velocity",
+  "tone",
+  "space",
+  "strum_ms",
+  "attack_ms",
+  "ring_s",
+];
+
+/** Every field, with the right type: a suggestion fills the whole form. */
+const isPresetInput = (body: unknown) =>
+  isObject(body) &&
+  typeof body.name === "string" &&
+  MODES.includes(body.mode as Mode) &&
+  KEYS.includes(body.key as Key) &&
+  NUMBERS.every((field) => typeof body[field] === "number") &&
+  typeof body.sustain_pedal === "boolean";
 
 const PAGE_SIZE = 100; // the most the backend returns in one reply
 
@@ -237,6 +277,18 @@ export async function updatePreset(
 
 export async function deletePreset(id: number): Promise<void> {
   await request("DELETE", `/presets/${id}`);
+}
+
+/** A preset for a feeling described in words: the backend asks the AI service and
+ * checks its answer. Nothing is saved; the user decides whether to keep it. */
+export async function suggestPreset(description: string): Promise<PresetInput> {
+  const response = await request(
+    "POST",
+    ASK_AI,
+    { description },
+    AI_TIMEOUT_MS,
+  );
+  return readJson<PresetInput>(response, isPresetInput);
 }
 
 /** The chords for these four preset values. The backend works them out. */

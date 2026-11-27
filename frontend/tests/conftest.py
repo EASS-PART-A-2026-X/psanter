@@ -7,7 +7,9 @@ chromium:
 The tests start their own servers on ports 5183 and 8010 (and 5184 and 8011 for
 test_backend_address.py), so servers you run yourself on 5173 and 8000 are left
 alone, and each test gets a new, empty database with the three demo presets.
-Those four ports must be free: the run checks them first.
+Tests that need the AI service start it on port 8012 with the built-in fake model
+(no key, no network, no cost); in every other test nothing answers there, as if it
+were stopped. Those five ports must be free: the run checks them first.
 """
 
 import json
@@ -25,6 +27,7 @@ from playwright.sync_api import expect
 REPO = pathlib.Path(__file__).resolve().parents[2]  # frontend/tests/ -> the repo
 URL = "http://localhost:5183"
 API = "http://localhost:8010"
+AI_PORT = 8012
 
 # Runs in the page before the app. A script cannot hear, so it records what the app
 # asks the browser's audio system to do, listens in on what goes to the speakers,
@@ -129,7 +132,7 @@ def port_taken(port: int) -> bool:
 
 
 # The ports the tests start their servers on.
-PORTS = (5183, 8010, 5184, 8011)
+PORTS = (5183, 8010, 5184, 8011, AI_PORT)
 
 
 def port_in_use(port: int) -> str:
@@ -182,6 +185,7 @@ class Backend:
             **os.environ,
             "DATABASE_URL": f"sqlite:///{self.database}",
             "FRONTEND_ORIGIN": self.origin,
+            "AI_SERVICE_URL": f"http://localhost:{AI_PORT}",
         }
         # The server gets its own copy of the log file, so ours can close at once.
         with self.log.open("a") as log:
@@ -253,6 +257,7 @@ class Backend:
 
 
 BACKEND_PYTHON = REPO / "backend" / ".venv" / "bin" / "python"
+AI_SERVICE_FASTAPI = REPO / "ai-service" / ".venv" / "bin" / "fastapi"
 VITE = REPO / "frontend" / "node_modules" / ".bin" / "vite"
 
 
@@ -261,9 +266,10 @@ def tools_ready():
     """The backend's packages and the frontend's packages, before any test."""
     # uv sync creates backend/.venv from uv.lock if it is missing; quick if not.
     # --inexact: it adds what is missing and never removes a package you added.
-    subprocess.run(
-        ["uv", "sync", "--locked", "--inexact"], cwd=REPO / "backend", check=True
-    )
+    for service in ("backend", "ai-service"):
+        subprocess.run(
+            ["uv", "sync", "--locked", "--inexact"], cwd=REPO / service, check=True
+        )
     if not VITE.exists():
         pytest.exit(
             "The frontend's packages are missing: run npm ci in frontend/ first."
@@ -297,6 +303,40 @@ def backend(tmp_path_factory):
     server = Backend(tmp_path_factory.mktemp("backend"))
     yield server
     server.stop()
+
+
+@pytest.fixture
+def ai_service(tmp_path_factory):
+    """The real AI service, with Pydantic AI's TestModel: it always answers with
+    the smallest valid preset, named "a"."""
+    make_sure_free(AI_PORT)
+    env = {
+        **os.environ,
+        "AI_MODEL": "test",  # never a real model, whatever your shell has set
+        "PYDANTIC_AI_NO_BANNER": "1",
+    }
+    log = tmp_path_factory.mktemp("ai-service") / "ai-service.log"
+    with log.open("a") as output:
+        process = start_server(
+            [
+                str(AI_SERVICE_FASTAPI),
+                "run",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(AI_PORT),
+            ],
+            cwd=REPO / "ai-service",
+            env=env,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+    health = f"http://localhost:{AI_PORT}/health"
+    wait_until(lambda: answers(health), "the AI service to start", process=process)
+    yield
+    process.terminate()
+    process.wait(timeout=10)
+    wait_until(lambda: not answers(health), "the AI service to stop")
 
 
 # The browser comes from pytest-playwright's `browser` fixture: the Chromium that

@@ -114,3 +114,13 @@ class ChordMap(SQLModel):
     spread: int
     scale: str  # for example "D Lydian"
     chords: list[Chord]  # one per key from C2 to C7
+
+
+class SuggestRequest(SQLModel):
+    """POST /presets/suggest body: a feeling, in the user's words, for the AI."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Trimmed before the length check, so a description of only spaces is a 422
+    # and never costs a model call.
+    description: str = Field(min_length=1, max_length=300)
