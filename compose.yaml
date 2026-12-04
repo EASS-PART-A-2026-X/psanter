@@ -40,6 +40,8 @@ services:
     environment:
       DATABASE_URL: sqlite:////app/data/app.db # four slashes: an absolute path
       AI_SERVICE_URL: http://ai-service:8001 # the service's name is its address
+      # true behind HTTPS: the sign-in cookie then never travels over plain http.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     volumes:
       - backend-data:/app/data # outlives "down"; "down -v" deletes it
     # With the AI service stopped, its name stops resolving, and the lookup would wait

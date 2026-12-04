@@ -49,10 +49,17 @@ SEED: list[dict] = [
 
 
 def seed_if_empty(session: Session) -> int:
-    """Insert the demo rows only when the table is empty. Returns rows added."""
-    if session.exec(select(Preset).limit(1)).first() is not None:
+    """Insert the demo presets (no owner) only when there are none. Returns rows
+    added. Nobody can change or delete them, so this runs once per database."""
+    demo = select(Preset).where(Preset.owner_id.is_(None)).limit(1)
+    if session.exec(demo).first() is not None:
         return 0
     # Seeds are input too: model_validate checks the limits; Preset(**row) does not.
     session.add_all([Preset.model_validate(row) for row in SEED])
     session.commit()
     return len(SEED)
+
+
+def copies_of_the_demos(owner_id: int) -> list[Preset]:
+    """A new account starts with its own copies of the demo presets, to change."""
+    return [Preset.model_validate(row, update={"owner_id": owner_id}) for row in SEED]

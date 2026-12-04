@@ -67,3 +67,13 @@ def test_error_replies_can_be_read_by_the_frontend(client):
     missing = client.get("/presets/999", headers=headers)
     assert missing.status_code == 404
     assert missing.headers[ALLOW_ORIGIN] == FRONTEND_ORIGIN
+
+
+def test_only_the_frontend_may_send_the_sign_in_cookie(client):
+    # Development: the page (5173) and the API (8000) are two origins, so the browser
+    # sends the cookie only if the reply allows credentials, and for one origin.
+    r = client.get("/presets", headers={"Origin": FRONTEND_ORIGIN})
+    assert r.headers["access-control-allow-credentials"] == "true"
+    assert r.headers[ALLOW_ORIGIN] == FRONTEND_ORIGIN  # never "*" with credentials
+    r = client.get("/presets", headers={"Origin": OTHER_SITE})
+    assert ALLOW_ORIGIN not in r.headers

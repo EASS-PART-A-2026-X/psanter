@@ -66,6 +66,8 @@ type Props = {
   onSubmit: (values: PresetInput) => Promise<void>;
   /** Only the edit forms have a Delete button. */
   onDelete?: () => Promise<void>;
+  /** A guest can play a form but not save it: the buttons say how to. */
+  canSave: boolean;
   /** Is the keyboard playing this form's values right now? */
   isPlaying: boolean;
   /** Put this form's values on the keyboard. They need not be saved. */
@@ -80,6 +82,7 @@ function PresetForm({
   savedLabel,
   onSubmit,
   onDelete,
+  canSave,
   isPlaying,
   onPlay,
 }: Props) {
@@ -130,6 +133,7 @@ function PresetForm({
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault(); // stay on the page: the browser would reload it
+    if (!canSave) return; // no button to send it with, but Enter could
     const values = readForm(event.currentTarget);
     // The frontend's own check, before any request. The browser's "required" lets a
     // name of only spaces through, and the backend would answer it with a 422.
@@ -253,10 +257,14 @@ function PresetForm({
         >
           {isPlaying ? "On the keyboard now" : "Play on the keyboard"}
         </button>
-        <button type="submit" disabled={busy !== null}>
-          {busy === "saving" ? "Saving…" : submitLabel}
-        </button>
-        {onDelete && (
+        {canSave ? (
+          <button type="submit" disabled={busy !== null}>
+            {busy === "saving" ? "Saving…" : submitLabel}
+          </button>
+        ) : (
+          <small>Sign in to save your own presets.</small>
+        )}
+        {onDelete && canSave && (
           <button
             type="button"
             disabled={busy !== null}

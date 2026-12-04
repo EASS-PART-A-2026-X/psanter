@@ -53,7 +53,12 @@ docker compose -p "$project" up --build --wait --wait-timeout 180
 check() { curl --fail --silent --show-error --output /dev/null "$@"; }
 check "http://localhost:$BACKEND_PORT/health"
 check "http://localhost:$FRONTEND_PORT/health"
-check --json '{"description": "rainy night, a bit sad"}' \
+# Ask AI through nginx needs an account: sign one up, keep its cookie, then ask.
+check --cookie-jar "$work/cookies.txt" \
+  --json '{"username": "grader", "password": "grader-password"}' \
+  "http://localhost:$FRONTEND_PORT/api/auth/register"
+check --cookie "$work/cookies.txt" \
+  --json '{"description": "rainy night, a bit sad"}' \
   "http://localhost:$FRONTEND_PORT/api/presets/suggest"
 if curl --silent --output /dev/null http://localhost:8001/health; then
   echo "FAIL: something answers on localhost:8001; the AI service must not be published."

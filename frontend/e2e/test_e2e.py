@@ -5,10 +5,10 @@ Start all three services first, then from frontend/:
 
     uv run pytest e2e --base-url http://localhost:5173
 
-The added preset gets a new name on every run, and the test deletes it through the
-page at the end, so your own presets are left as they were. If the test fails
-halfway, a preset named "e2e" and 8 letters may stay: delete it in the page.
-Ask AI saves nothing, so its test leaves nothing behind.
+Each test creates its own account, named "e2e-" and 8 random letters, through the
+page, and deletes it through the page at the end, with its presets: your own
+accounts and presets are left as they were. If a test fails halfway, such an
+account may stay: sign in as it (password "e2e-password") and click Delete account.
 """
 
 import uuid
@@ -42,9 +42,35 @@ def open_the_app(page: Page, base_url: str | None) -> None:
         pytest.fail(f"The page says: {problem.first.inner_text()}", pytrace=False)
 
 
+PASSWORD = "e2e-password"
+
+
+def sign_up(page: Page) -> str:
+    """A new account through the page, as a person makes one."""
+    username = f"e2e-{uuid.uuid4().hex[:8]}"
+    account = page.get_by_role("region", name="Account")
+    account.get_by_label("Username").fill(username)
+    account.get_by_label("Password").fill(PASSWORD)
+    account.get_by_role("button", name="Create account").click()
+    # The welcome appears once the account's own list has arrived.
+    status = page.get_by_role("status").filter(has_text="Welcome")
+    expect(status).to_contain_text(f"Welcome, {username}.")
+    return username
+
+
+def delete_account(page: Page, username: str) -> None:
+    """Through the page too: the account and its presets are gone afterwards."""
+    account = page.get_by_role("region", name="Account")
+    account.get_by_role("button", name="Delete account").click()
+    account.get_by_role("button", name="Yes, delete it").click()
+    status = page.get_by_role("status").filter(has_text="Deleted the account")
+    expect(status).to_have_text(f"Deleted the account {username} and its presets.")
+
+
 def test_add_reload_and_delete_a_preset(page: Page, base_url: str | None):
     name = f"e2e {uuid.uuid4().hex[:8]}"
     open_the_app(page, base_url)
+    username = sign_up(page)  # saving needs an account
     # Found by role and label, as a person or a screen reader finds them.
     add = page.get_by_role("region", name="Add a preset")
     presets = page.get_by_role("region", name="Presets").get_by_role("listitem")
@@ -71,20 +97,23 @@ def test_add_reload_and_delete_a_preset(page: Page, base_url: str | None):
     page.reload()
     expect(page.get_by_role("heading", name="Add a preset")).to_be_visible()
     expect(mine).to_have_count(0)
+    delete_account(page, username)
 
 
 def test_ask_ai_fills_the_add_form_and_saves_nothing(page: Page, base_url: str | None):
     open_the_app(page, base_url)
+    username = sign_up(page)  # Ask AI needs an account
     add = page.get_by_role("region", name="Add a preset")
     presets = page.get_by_role("region", name="Presets").get_by_role("listitem")
     before = presets.count()
 
     add.get_by_label("Describe a feeling").fill("rainy night, a bit sad")
     add.get_by_role("button", name="Ask AI").click()
-    # The backend waits up to 30 seconds for the AI service, then says why not.
+    # The backend tries the AI service for up to 91.5 seconds, then says why not;
+    # the page itself waits 100.
     suggested = page.get_by_role("status").filter(has_text="Suggested ")
     problem = add.get_by_role("alert")
-    expect(suggested.or_(problem).first).to_be_visible(timeout=40_000)
+    expect(suggested.or_(problem).first).to_be_visible(timeout=100_000)
     if problem.count():
         pytest.fail(f"The page says: {problem.first.inner_text()}", pytrace=False)
 
@@ -93,3 +122,4 @@ def test_ask_ai_fills_the_add_form_and_saves_nothing(page: Page, base_url: str |
     expect(page.get_by_text(", not saved yet")).to_be_visible()
     page.reload()
     expect(presets).to_have_count(before)
+    delete_account(page, username)

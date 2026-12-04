@@ -79,8 +79,12 @@ jobs:
         run: |
           curl --fail --silent --show-error http://localhost:8000/health
           curl --fail --silent --show-error http://localhost:8080/health
-          # Ask AI through the page's own server: nginx, backend, AI service.
-          curl --fail --silent --show-error \
+          # Ask AI through the page's own server (nginx, backend, AI service).
+          # It needs an account: sign one up and keep its cookie, as a browser does.
+          curl --fail --silent --show-error --cookie-jar cookies.txt \
+            --json '{"username": "smoke", "password": "smoke-password"}' \
+            http://localhost:8080/api/auth/register
+          curl --fail --silent --show-error --cookie cookies.txt \
             --json '{"description": "rainy night, a bit sad"}' \
             http://localhost:8080/api/presets/suggest
           if curl --silent http://localhost:8001/health; then

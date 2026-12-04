@@ -141,7 +141,8 @@ def test_error_then_reload_recovers(new_page, backend):
 
 def test_saving_is_shown_while_the_write_is_on_its_way(app):
     held = []
-    app.page.route("**/presets/2", lambda route: held.append(route))
+    late_id = app.backend.preset_id("Late study session")
+    app.page.route(f"**/presets/{late_id}", lambda route: held.append(route))
     row = app.row("Late study session")
     row.get_by_role("button", name="Save changes").click()
     expect(row.get_by_role("button", name="Saving…")).to_be_disabled()
@@ -154,7 +155,8 @@ def test_saving_is_shown_while_the_write_is_on_its_way(app):
 
 def test_deleting_is_shown_while_the_delete_is_on_its_way(app):
     held = []
-    app.page.route("**/presets/3", lambda route: held.append(route))
+    storm_id = app.backend.preset_id("Storm warning")
+    app.page.route(f"**/presets/{storm_id}", lambda route: held.append(route))
     row = app.row("Storm warning")
     row.get_by_role("button", name="Delete").click()
     expect(row.get_by_role("button", name="Deleting…")).to_be_disabled()
@@ -256,21 +258,23 @@ def test_a_lost_reply_after_a_delete_says_deleted_not_saved(app):
         route.fetch()
         route.abort()
 
-    app.page.route("**/presets/3", delete_then_lose_the_reply)
+    storm_id = app.backend.preset_id("Storm warning")
+    app.page.route(f"**/presets/{storm_id}", delete_then_lose_the_reply)
     row = app.row("Storm warning")
     row.get_by_role("button", name="Delete").click()
     expect(row.get_by_role("alert")).to_have_text(
         "No reply from the backend, so the preset may or may not have been deleted. "
         "Check that the backend is running, then reload this page before you try again."
     )
-    assert all(p["id"] != 3 for p in app.backend.presets())  # it was deleted
-    app.page.unroute("**/presets/3")
+    assert all(p["id"] != storm_id for p in app.backend.presets())  # it was deleted
+    app.page.unroute(f"**/presets/{storm_id}")
     app.page.reload()
     expect(app.items).to_have_count(2)
 
 
 def test_a_save_that_hangs_ends_in_a_sentence_and_free_buttons(app):
-    app.page.route("**/presets/2", lambda route: None)  # never answered
+    late_id = app.backend.preset_id("Late study session")
+    app.page.route(f"**/presets/{late_id}", lambda route: None)  # never answered
     row = app.row("Late study session")
     row.get_by_role("button", name="Save changes").click()
     expect(row.get_by_role("button", name="Saving…")).to_be_disabled()

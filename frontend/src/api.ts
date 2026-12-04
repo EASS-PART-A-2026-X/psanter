@@ -133,8 +133,12 @@ const notAnswering = (status: number) =>
   `The backend is not answering (error ${status}). ${START_IT} and reload this page.`;
 const TOO_SLOW =
   "The backend took too long to answer. Reload this page to try again.";
-const mayHaveHappened = (what: string) =>
-  `No reply from the backend, so the preset may or may not have been ${what}. Check that the backend is running, then reload this page before you try again.`;
+const mayHaveHappened = (what: string, thing = "preset") =>
+  `No reply from the backend, so the ${thing} may or may not have been ${what}. Check that the backend is running, then reload this page before you try again.`;
+const WRONG_SIGN_IN = "Wrong username or password.";
+const TAKEN = "That username is taken. Choose another one.";
+const SIGNED_OUT =
+  "You're not signed in any more. Sign in again, then try once more.";
 const NOT_PSANTER = `The service at ${BACKEND_URL} did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env.`;
 const AI_UNAVAILABLE =
   "The AI service is not available right now. Try again in a minute; everything else still works.";
@@ -158,6 +162,11 @@ async function describeError(
   if ([502, 503, 504].includes(response.status) && !isJson) {
     return notAnswering(response.status);
   }
+  // 401 is "who are you?": a wrong sign-in, or a sign-in that has ended.
+  if (response.status === 401) {
+    return path === "/auth/login" ? WRONG_SIGN_IN : SIGNED_OUT;
+  }
+  if (path === "/auth/register" && response.status === 409) return TAKEN;
   // The backend's own words for an AI problem. Only Ask AI calls the AI service.
   if (path === ASK_AI && response.status === 503) return AI_UNAVAILABLE;
   if (path === ASK_AI && response.status === 502) return AI_UNUSABLE;
@@ -184,11 +193,14 @@ async function describeError(
   return `The backend refused the request (error ${response.status}).`;
 }
 
+/** `expected` lists error statuses that are an answer, not a failure: they come
+ * back as the response instead of being thrown. */
 async function request(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: object,
   timeoutMs: number = TIMEOUT_MS,
+  expected: number[] = [],
 ): Promise<Response> {
   let response: Response;
   try {
@@ -196,6 +208,9 @@ async function request(
       method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
+      // Send the sign-in cookie along. In development the API is another origin
+      // (another port), where the browser only sends it when asked to.
+      credentials: "include",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (problem) {
@@ -208,6 +223,17 @@ async function request(
     if (path === ASK_AI) {
       throw new ApiError(timedOut ? AI_NO_REPLY : CANT_REACH);
     }
+    // Signing in or out twice does no harm either.
+    if (path === "/auth/login" || path === "/auth/logout") {
+      throw new ApiError(timedOut ? TOO_SLOW : CANT_REACH);
+    }
+    // But an account, like a preset, may already exist, or be gone.
+    if (path === "/auth/register") {
+      throw new ApiError(mayHaveHappened("created", "account"));
+    }
+    if (path === "/auth/me" && method === "DELETE") {
+      throw new ApiError(mayHaveHappened("deleted", "account"));
+    }
     // For a write the browser does not say whether the request got there first,
     // so the honest answer is "may have been saved": the frontend never sends it
     // again by itself, because that could save it twice.
@@ -219,7 +245,9 @@ async function request(
     // Reading again is always safe.
     throw new ApiError(timedOut ? TOO_SLOW : CANT_REACH);
   }
-  if (!response.ok) throw new ApiError(await describeError(response, path));
+  if (!response.ok && !expected.includes(response.status)) {
+    throw new ApiError(await describeError(response, path));
+  }
   return response;
 }
 
@@ -302,6 +330,54 @@ export async function updatePreset(
 
 export async function deletePreset(id: number): Promise<void> {
   await request("DELETE", `/presets/${id}`);
+}
+
+/** Who is signed in. The cookie that proves it is out of this page's reach. */
+export type Account = { username: string };
+
+const isAccount = (body: unknown) =>
+  isObject(body) && typeof body.username === "string";
+
+/** The signed-in account, or null for a guest. */
+export async function getAccount(): Promise<Account | null> {
+  const response = await request(
+    "GET",
+    "/auth/me",
+    undefined,
+    TIMEOUT_MS,
+    [401],
+  );
+  if (response.status === 401) return null;
+  return readJson<Account>(response, isAccount);
+}
+
+/** A new account, signed in at once, with its own copies of the demo presets. */
+export async function signUp(
+  username: string,
+  password: string,
+): Promise<Account> {
+  const response = await request("POST", "/auth/register", {
+    username,
+    password,
+  });
+  return readJson<Account>(response, isAccount);
+}
+
+export async function signIn(
+  username: string,
+  password: string,
+): Promise<Account> {
+  const response = await request("POST", "/auth/login", { username, password });
+  return readJson<Account>(response, isAccount);
+}
+
+export async function signOut(): Promise<void> {
+  await request("POST", "/auth/logout");
+}
+
+/** The account, its presets and every sign-in. */
+export async function deleteAccount(): Promise<void> {
+  await request("DELETE", "/auth/me");
 }
 
 /** A preset for a feeling described in words: the backend asks the AI service and

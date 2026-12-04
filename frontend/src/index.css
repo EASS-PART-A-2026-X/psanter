@@ -376,3 +376,35 @@ button[aria-pressed="true"]:not(.key) {
     animation-duration: 3s;
   }
 }
+
+/* The account bar: the sign-in form, or who is signed in. */
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+}
+
+.account-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+
+.account-form .buttons {
+  margin-top: 0;
+}
+
+.account small {
+  opacity: 0.75;
+}
+
+.account p {
+  margin: 0;
+}
+
+.buttons small {
+  align-self: center;
+  opacity: 0.75;
+}
