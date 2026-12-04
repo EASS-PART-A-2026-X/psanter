@@ -17,6 +17,7 @@ All in `frontend/tests/`.
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
+| `test_accounts.py` | a guest plays the demos but can't save or ask; creating an account, signing out and in, a wrong password, a taken name, the page's own checks, a sign-in ended elsewhere, deleting an account |
 | `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; nothing is saved until Add preset |
 | `test_boundary.py` | only `api.ts` talks to the network, and only to the backend |
 
@@ -39,6 +40,12 @@ Every screen has four states: loading, empty, error and content. A failure is al
 | Error | the backend answered 500 | "The backend failed (error 500). Check the backend's terminal for the cause, then reload this page." |
 | Error | the page was opened at `127.0.0.1` instead of `localhost` | "Can't read the backend's replies from this address. Open this page at http://localhost:5173 instead." Only when the services run by hand: in Docker the page and the backend share one address, so `127.0.0.1` works |
 | Error | the address answers, but not like this backend (another program, a wrong path, or not JSON) | "The service at http://localhost:8000 did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env." |
+| Content | a guest | the three demo presets, read-only, and "These are the demo presets. Sign in to keep your own."; Save, Delete, Add preset and Ask AI are replaced by "Sign in to …" notes |
+| Content | after signing in, up or out | "Signed in as tester.", "Welcome, tester. Your account starts with its own copies of the demo presets." or "Signed out.", with the list that goes with it |
+| Error | a wrong username or password | "Wrong username or password." |
+| Error | a taken username | "That username is taken. Choose another one." |
+| Error | a username or password that breaks the rules | "A username has 3 to 30 letters, digits, _ or -, with no spaces." or "Choose a password of at least 8 characters.", before any request |
+| Error | the sign-in ended (signed out in another tab, or expired) | "You're not signed in any more. Sign in again, then try once more." |
 | Error | 422 or 404 | the field and the problem in words, or "That preset no longer exists. Reload this page to see the current list." |
 | Error | Ask AI, and the AI service is stopped, too slow or failing (the backend's 503) | "The AI service is not available right now. Try again in a minute; everything else still works." At once when it is stopped; after 30 seconds when it never answers |
 | Error | Ask AI, and the AI's answer breaks the contract (the backend's 502) | "The AI answered with something Psanter can't use. Try again, or describe the feeling in other words." |

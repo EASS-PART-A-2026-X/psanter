@@ -2,7 +2,7 @@
 field that can be dragged or moved with the keys. It writes into the same fields,
 so saving and the keyboard work exactly as when the numbers are typed."""
 
-from conftest import App
+from conftest import App, signed_in
 from playwright.sync_api import expect
 
 C_MAJOR = {"mode": "bright", "key": "C", "density": 3, "spread": 1}
@@ -171,7 +171,7 @@ def test_a_dragged_shape_is_saved_and_survives_a_reload(app):
     drag(app, row, "Density", "in")
     row.get_by_role("button", name="Save changes").click()
     expect(app.notice).to_have_text("Saved Late study session.")
-    stored = next(p for p in app.backend.presets() if p["id"] == 2)
+    stored = next(p for p in app.backend.presets() if p["name"] == "Late study session")
     assert (stored["velocity"], stored["density"]) == (127, 1)
     # The form now shows what was stored, so the two outlines agree again.
     row = app.row("Late study session")
@@ -322,7 +322,7 @@ def test_another_pointer_cannot_move_or_end_the_drag(new_page, backend):
 def test_on_a_phone_nothing_below_the_radar_moves(new_page, backend):
     page = new_page()
     page.set_viewport_size({"width": 375, "height": 740})
-    app = App(page, backend).open()
+    app = App(signed_in(page, backend), backend).open()
     button = app.add.get_by_role("button", name="Add preset")
     top = "b => b.getBoundingClientRect().top + window.scrollY"
     where = button.evaluate(top)

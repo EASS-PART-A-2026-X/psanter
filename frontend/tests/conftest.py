@@ -27,6 +27,7 @@ from playwright.sync_api import expect
 REPO = pathlib.Path(__file__).resolve().parents[2]  # frontend/tests/ -> the repo
 URL = "http://localhost:5183"
 API = "http://localhost:8010"
+COOKIE = "psanter_session"  # the backend's sign-in cookie (backend/app/auth.py)
 AI_PORT = 8012
 
 # Runs in the page before the app. A script cannot hear, so it records what the app
@@ -225,8 +226,30 @@ class Backend:
         # The server finishes requests that were under way: wait until it is gone.
         wait_until(lambda: not answers(f"{self.api}/health"), "the backend to stop")
 
+    # The account these helpers act as, once sign_up() made one; a guest before.
+    token: str | None = None
+
+    def call(self, method: str, path: str, body: dict | None = None):
+        """One request to the backend, with the account's cookie if there is one."""
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        if self.token:
+            headers["Cookie"] = f"{COOKIE}={self.token}"
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.api + path, data, headers, method=method)
+        return urllib.request.urlopen(request)
+
+    def sign_up(self, username: str = "tester", password: str = "tester-password"):
+        """A new account, which starts with its own copies of the 3 demo presets.
+        Returns its sign-in token, for the browser's cookie too."""
+        with self.call(
+            "POST", "/auth/register", {"username": username, "password": password}
+        ) as reply:
+            cookie = reply.headers["Set-Cookie"].split(";")[0]  # "name=value"
+        self.token = cookie.split("=", 1)[1]
+        return self.token
+
     def get(self, path: str = "/presets?limit=100"):
-        with urllib.request.urlopen(self.api + path) as reply:
+        with self.call("GET", path) as reply:
             return json.load(reply)
 
     def presets(self) -> list[dict]:
@@ -235,20 +258,17 @@ class Backend:
         )
 
     def post(self, body: dict) -> dict:
-        request = urllib.request.Request(
-            self.api + "/presets",
-            json.dumps(body).encode(),
-            {"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(request) as reply:
+        with self.call("POST", "/presets", body) as reply:
             return json.load(reply)
 
     def delete(self, preset_id: int) -> None:
-        request = urllib.request.Request(
-            f"{self.api}/presets/{preset_id}", method="DELETE"
-        )
-        with urllib.request.urlopen(request):
+        with self.call("DELETE", f"/presets/{preset_id}"):
             pass
+
+    def preset_id(self, name: str) -> int:
+        """The id of the account's preset with this name."""
+        [preset_id] = [p["id"] for p in self.presets() if p["name"] == name]
+        return preset_id
 
     def requests(self, containing: str) -> list[str]:
         return [
@@ -538,8 +558,17 @@ def new_page(browser, frontend_server):
         context.close()
 
 
+def signed_in(page, backend: Backend):
+    """Sign up through the API and give the browser the same cookie, so the page
+    opens signed in, with the account's own copies of the 3 demo presets."""
+    token = backend.sign_up()
+    page.context.add_cookies([{"name": COOKIE, "value": token, "url": backend.api}])
+    return page
+
+
 @pytest.fixture
 def app(new_page, backend):
-    opened = App(new_page(), backend).open()
+    """The page, signed in: most tests are about what an account does."""
+    opened = App(signed_in(new_page(), backend), backend).open()
     yield opened
     assert opened.errors == [], "the page raised an error"

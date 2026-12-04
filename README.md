@@ -6,11 +6,11 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
-**Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
+**Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they sign in and save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, a small evaluation scores the suggestions, and CI checks every push.
+EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, accounts keep each player's presets their own, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, a small evaluation scores the suggestions, and CI checks every push.
 
-[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Troubleshooting](#troubleshooting) · [Security](#security-review) · [Releases](#releases) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
+[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Accounts](#accounts) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Troubleshooting](#troubleshooting) · [Security](#security-review) · [Releases](#releases) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
 ## Where the design is going
 
@@ -50,15 +50,15 @@ curl -sS localhost:8001/health    # curl: (7) Failed to connect: the AI service 
 docker compose logs -f backend    # the backend's log; Ctrl+C stops following, not the app
 ```
 
-Presets live in the Docker volume `psanter_backend-data`. What each command keeps:
+Accounts and presets live in the Docker volume `psanter_backend-data`. What each command keeps:
 
-| Command | What it does | Your presets |
+| Command | What it does | Your accounts and presets |
 |---|---|---|
 | `docker compose stop` | stops the containers | kept |
 | `docker compose down` | removes the containers and their network | **kept** |
-| `docker compose down -v` | also deletes the volume | **deleted**: back to the three demo presets |
+| `docker compose down -v` | also deletes the volume | **deleted**: no accounts, and the three demo presets |
 
-To keep a copy of the presets, while nobody is saving one:
+To keep a copy of the accounts and presets, while nobody is saving one:
 
 ```bash
 docker compose cp backend:/app/data/app.db backup.db
@@ -86,6 +86,8 @@ Delete `.env` (and run `docker compose up -d --wait`) to go back to `TestModel`.
 
 Stop the development servers below before you start Compose: they use the same ports.
 
+A database made before accounts (by `v1.0.0-rc.1` or earlier) is upgraded the first time the new backend starts: it gets an owner column, and the presets already there become shared demo presets, which guests see and nobody can change. Take a backup first, as above: rolling back to the old code later brings back the old code, not the old data.
+
 ### Run each service by hand, for development
 
 You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer. I test with uv 0.13.1, Node 22.23, npm 10.9, Docker 29.9 and Compose 5.7 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
@@ -112,10 +114,13 @@ The API listens on http://localhost:8000, with interactive docs at http://localh
 
 ```bash
 curl localhost:8000/health   # {"status":"ok"}
-curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
+curl -sS localhost:8000/presets   # as a guest: the three demo presets
+# Saving needs an account. -c keeps its sign-in cookie in a file; -b sends it back.
+curl -sS -c cookies.txt --json '{"username": "sunday", "password": "sunday-password"}' localhost:8000/auth/register
+curl -sS -b cookies.txt --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
 ```
 
-Presets are stored in `backend/data/app.db`, which Git ignores. To see one survive a restart, stop the server with Ctrl+C, start it again with `uv run fastapi dev`, and run `curl -sS localhost:8000/presets`: "Sunday morning" is still listed. When the table is empty at startup, three demo presets are added. On curl older than 7.82, replace `--json '…'` with `-H 'Content-Type: application/json' -d '…'`.
+Accounts and presets are stored in `backend/data/app.db`, which Git ignores. To see them survive a restart, stop the server with Ctrl+C, start it again with `uv run fastapi dev`, and run `curl -sS -b cookies.txt localhost:8000/presets`: still signed in, and "Sunday morning" is still listed. When there are no demo presets at startup, the three are added. Postman keeps and sends the cookie by itself; in `/docs`, sign in with `POST /auth/login`, and the browser does the same. On curl older than 7.82, replace `--json '…'` with `-H 'Content-Type: application/json' -d '…'`.
 
 ### Run the backend in Docker
 
@@ -128,13 +133,14 @@ curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/health   #
 docker exec psanter-backend id   # uid=10001(appuser), not root
 ```
 
-A few `curl:` error lines are normal while the server starts. Presets are saved in the `psanter-data` volume, so they outlive the container:
+A few `curl:` error lines are normal while the server starts. Accounts and presets are saved in the `psanter-data` volume, so they outlive the container:
 
 ```bash
-curl -sS --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
+curl -sS -c cookies.txt --json '{"username": "sunday", "password": "sunday-password"}' localhost:8000/auth/register
+curl -sS -b cookies.txt --json '{"name": "Sunday morning", "mode": "hopeful", "key": "G"}' localhost:8000/presets
 docker rm -f psanter-backend
 docker run -d --name psanter-backend -p 127.0.0.1:8000:8000 -v psanter-data:/app/data psanter-backend
-curl -sS --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets   # the list still has "Sunday morning"
+curl -sS -b cookies.txt --retry 10 --retry-all-errors --retry-delay 1 localhost:8000/presets   # still has "Sunday morning"
 ```
 
 To clean up:
@@ -159,7 +165,8 @@ Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only a
 - Click low on a key for a hard press and high on it for a soft one. Letter keys always play at the preset's velocity.
 - To play a digital piano (Chrome or Edge), plug it in and click **Connect a MIDI piano**. Harder presses play louder and slightly brighter, and its sustain pedal works.
 - Click a preset to open it. Change its numbers or drag the points of its radar chart; you can also select a point and use the arrow keys. The dashed orange outline shows the saved values. **Play on the keyboard** puts a form on the keyboard, so you hear each change before you save.
-- Add, save and delete presets. The page says "Added …", "Saved …" or "Deleted …" once the backend has confirmed the change.
+- As a guest you can play the three demo presets. To save presets and use Ask AI, **Create account** at the top: a username (3 to 30 letters, digits, `_` or `-`) and a password of at least 8 characters, no email. A new account starts with its own copies of the demo presets.
+- Signed in, add, save and delete presets. The page says "Added …", "Saved …" or "Deleted …" once the backend has confirmed the change. **Sign out** shows the demos again; **Delete account** removes the account and its presets, after a second click to confirm.
 - Under **Add a preset**, describe a feeling ("rainy night, a bit sad") and click **Ask AI**. The button turns while the AI thinks; then the add form holds the suggestion and the keyboard plays it, so you can listen and change it before you click **Add preset**. Nothing is saved until then. Stop the AI service and ask again: within a few seconds the page says it is not available.
 
 If the letter keys stop playing, the cursor is in a form field; click the page title. If you stop the backend and reload, the page says it can't reach the backend and how to start it.
@@ -196,6 +203,7 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 | `DATABASE_URL` | backend | `sqlite:///./data/app.db` | the SQLite file, relative to `backend/` (`/app` in Docker) |
 | `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | the address the page is opened at; only its JavaScript may read the replies (CORS, not a login) |
 | `AI_SERVICE_URL` | backend | `http://localhost:8001` | where the backend finds the AI service |
+| `SESSION_COOKIE_SECURE` | backend | `false` | `true` behind HTTPS, so the sign-in cookie never travels over plain http |
 | `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | where the browser finds the backend |
 | `AI_MODEL` | AI service | `test` | which model answers: `test` is the built-in fake; for example `ollama:<tag>` for a local model |
 | `BACKEND_PORT`, `FRONTEND_PORT` | Compose | `8000`, `8080` | the ports on your computer, if those are taken |
@@ -231,12 +239,12 @@ It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from
 From `backend/`:
 
 ```bash
-uv run pytest                  # 108 passed
+uv run pytest                  # 142 passed
 uv run ruff check .            # All checks passed!
-uv run ruff format --check .   # 18 files already formatted
+uv run ruff format --check .   # 20 files already formatted
 ```
 
-The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return.
+The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return. Most run signed in; `tests/test_accounts.py` covers the [accounts](#accounts): signing up, in and out, what is stored, and that a guest changes nothing and an account touches only its own presets. `tests/test_restart.py` also upgrades a database made by `v1.0.0-rc.1`.
 
 `tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), descriptions that never reach the AI, and every row of the [failure table](#when-ask-ai-fails), including which failures are tried 3 times (and the waits between them) and which exactly once. The waits are recorded instead of slept, so the tests take about 2 seconds. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
 
@@ -269,16 +277,16 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 146 passed, in 3 to 6 minutes
+uv run pytest                         # 154 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
-uv run ruff format --check .          # 13 files already formatted
+uv run ruff format --check .          # 14 files already formatted
 ```
 
 If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands. On Linux or WSL, if the browser reports missing system libraries, run `uv run playwright install-deps chromium` once (it asks for your password).
 
 `uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
 
-The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
+The test files cover the preset screens, the four states, out-of-range numbers, the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
 
 #### End-to-end test
 
@@ -289,7 +297,7 @@ uv run pytest e2e --base-url http://localhost:5173   # 2 passed, against the ser
 uv run pytest e2e --base-url http://localhost:8080   # 2 passed, against docker compose
 ```
 
-The first test adds a preset with a random name, checks it is listed, reloads and checks it is still there, then deletes it through the page. The second asks the AI for a preset, checks that it fills the add form, and checks that nothing was saved. They use your real database and leave it as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
+Each test first creates an account named `e2e-` and 8 random letters, through the page. The first adds a preset, checks it is listed, reloads and checks it is still there, then deletes it. The second asks the AI for a preset, checks that it fills the add form, and checks that nothing was saved. Each ends by deleting its account through the page, so your real database is left as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
 
 <details>
 <summary>Checks by hand, with the sentences the page showed</summary>
@@ -346,7 +354,9 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 <details>
 <summary>Known limits</summary>
 
-- There is no login, so Docker publishes the ports only on your own computer (`127.0.0.1`).
+- Docker publishes the ports only on your own computer (`127.0.0.1`): nothing is served over HTTPS yet, so a password would cross a network unencrypted.
+- Signing in has no limit on attempts yet; argon2 makes each guess slow, but not impossible.
+- There is no email, so there is no password reset: a forgotten password means a new account.
 - Startup is all or nothing: if the AI service never becomes healthy, Compose doesn't start the backend either, so the presets are unavailable too. Once everything is up, an AI service that stops only breaks Ask AI.
 - No container restarts by itself: one that stops stays stopped until `docker compose up`.
 - The sound is a simple synth built into the page, not piano samples.
@@ -368,6 +378,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 1. As a player, I can pick a mood and shape the sound by dragging points on a radar chart, so that pressing one key plays a whole chord with that feeling, and I can see good chords to play next.
 2. As a player, I can describe a feeling in my own words and get a preset that sets the mood and all the sound settings for me, so that I can start playing without knowing the theory.
 3. As a player, I can save, list, edit and delete presets, so that the sounds I like are there next time.
+4. As a player, I can create an account with only a username and a password, so that my presets are mine: nobody else sees or changes them, and I can delete the account and everything in it.
 
 **Preset**, the main record. The backend owns all data in SQLite.
 
@@ -386,7 +397,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 | `ring_s` | number | 0.5-10 | 4 | how long a held note keeps sounding |
 | `sustain_pedal` | yes or no | | no | notes keep ringing after the key is released |
 
-The server sets the `id`. The user can create, list, read, edit and delete presets. A value outside its limits, or a field that isn't in this table, gets a 422.
+The server sets the `id` and the owner (the signed-in account; none for the demo presets). An account can create, list, read, edit and delete its own presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
 **The AI service.** One job: turn a description of a feeling into a preset. The backend calls it for **Ask AI** ([Run the AI service](#run-the-ai-service), [the contract](#ask-ai-and-the-ai-service-contract)).
 
@@ -416,11 +427,12 @@ compose.yaml      the three services, their health checks, ports and the data vo
 .env.example      the Compose settings you might change (copy to .env)
 backend/
   app/            main.py (routes), models.py, db.py, seed.py, chords.py,
-                  ai_client.py (the only code that calls the AI service)
+                  ai_client.py (the only code that calls the AI service),
+                  auth.py (accounts, passwords and sign-ins)
   tests/          backend tests; ai_openapi.json, the AI service's contract snapshot
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
-  src/            api.ts (the only file that calls the backend), App.tsx, AskAI.tsx,
+  src/            api.ts (the only file that calls the backend), App.tsx, AccountBar.tsx, AskAI.tsx,
                   PresetForm.tsx, Radar.tsx, fields.ts, Keyboard.tsx, sound.ts,
                   ErrorBoundary.tsx, index.css
   tests/          browser tests that start their own servers
@@ -437,6 +449,28 @@ docs/             detailed test results, the chord map, the full AI-use notes
 ```
 
 </details>
+
+## Accounts
+
+Playing needs no account; saving and Ask AI do. The rule for who sees what fits in one line (`owner_id` in `backend/app/main.py`):
+
+| Who | Sees | Can change | Ask AI |
+|---|---|---|---|
+| A guest (not signed in) | the three demo presets, which have no owner | nothing: every write is `401` | no: `401` |
+| An account | exactly its own presets; it starts with its own copies of the demos | its own presets | yes |
+
+Someone else's preset, or a demo preset to an account, is a `404`, not a `403`: a `403` would tell a stranger that the id exists. **401** means "who are you?" (sign in); the backend never needs **403**, because no one ever reaches a preset they may see but not change.
+
+**Signing in** (authentication, `backend/app/auth.py`):
+
+- An account is a username and a password: no email or other personal data. The password is stored only as an **argon2id** hash (pwdlib, the library FastAPI's documentation uses), which is deliberately slow and memory-hungry, so guessing from a stolen database is expensive.
+- Signing in gives the browser a long random token in a **cookie**, and the backend keeps only the token's SHA-256 with its expiry (30 days). The cookie is `HttpOnly` (no script in the page can read it), `SameSite=Lax` (requests started by other sites don't carry it), and `Secure` when `SESSION_COOKIE_SECURE=true`, behind HTTPS.
+- **Sign out** deletes the sign-in on the server, so a copied token stops working at once. **Delete account** removes the account, its presets and its sign-ins.
+- A wrong username and a wrong password get the same `401 Wrong username or password`, after the same work: an unknown username still checks a dummy hash, so the timing doesn't tell which accounts exist. (Signing up does say "That username is taken", which a sign-up form can't avoid.)
+
+**Why a cookie and not a JWT.** The course doesn't ask for accounts or for JWT ("optional exploration only"). Psanter's only client is its own page in a browser, where an `HttpOnly` cookie is the safest place for a sign-in: a token kept by the page's JavaScript could be stolen by injected script, and the evaluation shows the AI's text can carry instructions. A session can also be ended on the server, while a JWT stays valid until it expires, and the cookie needs no signing secret in the settings. Postman, curl (`-c`, `-b`) and `/docs` all keep and send cookies.
+
+In development the page (5173) and the API (8000) are two origins, so the page asks the browser to send the cookie (`credentials: "include"`, `frontend/src/api.ts`), and the backend allows that for the frontend's origin only (`allow_credentials` with `FRONTEND_ORIGIN`). In Docker, nginx serves both on one origin.
 
 ## Ask AI and the AI service contract
 
@@ -549,15 +583,20 @@ The baseline gets most moods from keywords but never shapes the sound: every lou
 | Request | What it does | Success | Errors |
 |---|---|---|---|
 | `GET /health` | Check that the server answers | 200 | |
-| `GET /presets?offset=0&limit=50` | List a page, oldest first (limit at most 100) | 200 | 422 |
-| `POST /presets` | Create a preset | 201 | 422 |
+| `POST /auth/register` | Create an account `{"username", "password"}`, sign it in, and give it copies of the demos | 201 | 409, 422 |
+| `POST /auth/login` | Sign in | 200 | 401, 422 |
+| `POST /auth/logout` | Sign out: the sign-in ends on the server too | 204, no body | |
+| `GET /auth/me` | Who is signed in | 200 | 401 |
+| `DELETE /auth/me` | Delete the account, its presets and its sign-ins | 204, no body | 401 |
+| `GET /presets?offset=0&limit=50` | List a page, oldest first (limit at most 100): your own presets, or the demos for a guest | 200 | 422 |
+| `POST /presets` | Create a preset | 201 | 401, 422 |
 | `GET /presets/{id}` | Read one | 200 | 404, 422 |
-| `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200 | 404, 422 |
-| `DELETE /presets/{id}` | Delete one | 204, no body | 404, 422 |
+| `PATCH /presets/{id}` | Change only the fields sent (`null` means unchanged) | 200 | 401, 404, 422 |
+| `DELETE /presets/{id}` | Delete one | 204, no body | 401, 404, 422 |
 | `GET /chord-map?mode=bright&key=C&density=4&spread=2` | The chord for every key from C2 to C7 ([chord map](docs/chord-map.md)); `density` and `spread` are optional | 200 | 422 |
-| `POST /presets/suggest` | Ask the AI service for a preset that fits `{"description": "…"}` (1 to 300 characters); nothing is saved | 200 | 422, 502, 503 |
+| `POST /presets/suggest` | Ask the AI service for a preset that fits `{"description": "…"}` (1 to 300 characters); nothing is saved | 200 | 401, 422, 502, 503 |
 
-A 404 means no preset has that id. A 503 means the AI service is stopped, too slow, failing or over its budget, after the backend's retries; a 502 means its answer was still unusable after the agent's own retries, or broke [the contract](#ask-ai-and-the-ai-service-contract) ([every case](#when-ask-ai-fails)). A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
+A 401 means "sign in first". A 404 means none of the presets you may see has that id: someone else's preset is a 404 too, so a stranger can't even tell it exists. A 503 means the AI service is stopped, too slow, failing or over its budget, after the backend's retries; a 502 means its answer was still unusable after the agent's own retries, or broke [the contract](#ask-ai-and-the-ai-service-contract) ([every case](#when-ask-ai-fails)). A 422 lists the `type`, `loc` and `msg` of each problem. An id is never used again, even after its preset is deleted.
 
 <details>
 <summary>Six requests with predicted and actual results</summary>
@@ -599,6 +638,7 @@ Problems I actually ran into, and what fixed them.
 | `Port 5183 is already in use, and the tests need it` | another program holds a port the browser tests use | `ss -ltnp \| grep :5183`, then stop that program |
 | `The lockfile at uv.lock needs to be updated` | `pyproject.toml` changed without `uv lock` | `uv lock` (or add packages with `uv add`), then commit `uv.lock` |
 | A Pydantic Logfire advert in the terminal | Pydantic AI's banner | set `PYDANTIC_AI_NO_BANNER=1` |
+| An account works in one stack but "Wrong username or password" in another | the Docker stack and the development servers each have their own database | sign up again in that stack, or use the one where the account was made |
 | From WSL, `curl localhost:11434` fails although Ollama runs on Windows | WSL's own network can't see Windows' `localhost` | reach it from a container as `host.docker.internal` (see [Evaluation](#evaluation)) |
 
 ## Security review
@@ -608,17 +648,18 @@ What I protect, how harm could get in, and what blocks or limits it, with the fi
 | What I protect | How harm could get in | What blocks or limits it |
 |---|---|---|
 | Model provider keys | a commit, a Docker image, a CI log | `.env` is ignored by Git (`.gitignore:1`) and kept out of every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:7`); only the AI service reads `.env` (`compose.yaml:16`); CI has no secrets and uses the fake model (`.github/workflows/ci.yml:64`); a fresh clone needs no key (`scripts/clean-checkout.sh`) |
-| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:126`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
-| The presets | the API | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py:48`); queries pass values as parameters, never pasted into SQL (`backend/app/main.py:100`); there is no login, so both ports listen on this computer only (`compose.yaml:39`, `:71`) |
+| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:146`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
+| The presets | the API, another account | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py`, `PresetCreate`); queries pass values as parameters, never pasted into SQL; every read and write of a preset checks its owner, and someone else's is a 404 (`backend/app/main.py`, `get_or_404`); a guest can write nothing (401, `backend/app/auth.py`, `require_user`) |
+| Accounts | a stolen database, a stolen cookie, guessed passwords | passwords stored only as argon2id hashes, and sign-in tokens only as SHA-256 (`backend/app/auth.py`); the cookie is `HttpOnly` (no script can read it) and `SameSite=Lax` (no other site's request carries it), and `Secure` behind HTTPS (`SESSION_COOKIE_SECURE`); sign-out deletes the sign-in on the server; a wrong username and a wrong password get the same answer after the same work (`DUMMY_HASH`); no email or other personal data is asked for |
 | The AI service | another program on the network | no published port (`compose.yaml:12`); only containers on Compose's network reach it, and the backend is the only one that calls it. There is no service token, because nothing else runs on that network |
-| Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (`frontend/src/App.tsx:165`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:151`) |
+| Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (`frontend/src/App.tsx:181`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:153`) |
 | The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:118`); nothing is saved until the user clicks **Add preset** |
-| Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:120`); the cause goes to the log (`backend/app/main.py:118`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
+| Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:212`); the cause goes to the log (`backend/app/main.py:210`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
 | The computer the containers run on | a bug or a compromised package in a container | every service runs as a normal user (`backend/Dockerfile:25`, `ai-service/Dockerfile:24`, `frontend/Dockerfile:16`), with no Linux capabilities and no way to gain privileges (`compose.yaml:10`, and the same two lines in each service) |
 | The repository | a moved action tag, or a token left on the CI machine | actions pinned by full SHA (`.github/workflows/ci.yml:34`); the workflow may only read (`ci.yml:12`); checkout keeps no token (`ci.yml:36`); zizmor finds nothing, even with `--persona=pedantic` |
 | The dependencies | a known vulnerability | `uv.lock` and `package-lock.json` pin every package, and `uv sync --locked` refuses a stale lock; the `audit` job checks them on every push. On 27 Nov 2026: no known vulnerabilities in 69 (backend), 88 (AI service) and 12 (frontend) Python packages, and 0 from `npm audit` |
 
-Not covered yet: there are no user accounts, so anyone who can reach the ports can change the presets, which is why they listen on this computer only; and nothing encrypts the traffic, which comes with HTTPS when the app is deployed.
+Not covered yet: nothing encrypts the traffic, so the ports listen on this computer only until the app is deployed behind HTTPS; and signing in has no limit on attempts.
 
 ## Releases
 
@@ -662,6 +703,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: a fresh clone starts with no real keys | `.env.example`; `.env` is never committed | `scripts/clean-checkout.sh` prints `Clean checkout OK: <sha>` |
 | EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
+| Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountBar.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
@@ -692,6 +734,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | EX3 failures and evaluation | as in Lecture 9: the AI service's time cap, usage limits, failure statuses and usage log, the backend's bounded retries, nginx's longer wait, the evaluation with its baseline and graders, and their tests; broke the code 25 ways to see a test fail each time, and ran the lecture's drills | 108 passed in `backend/` and 27 in `ai-service/`; `uv run python -m evals.run_evals` printed the table; read every case in `evals/cases.yaml` and agreed with each expected answer; stopped the AI service in Docker and got `503` in a few seconds |
 | EX3 local-model evaluation | pulled `qwen2.5:7b` into my Ollama, ran the evaluation on it 3 times per case from a container, ran Psanter in Docker on it, and wrote the results and what they show into the README | ran the README's container command myself and compared my table with the recorded row; asked for suggestions at http://localhost:8080 with the model running |
 | EX3 CI, security and release | as in Lecture 10: the CI workflow (three test jobs, the whole stack with the end-to-end tests, an advisory audit), the hardened containers, `scripts/clean-checkout.sh`, the backup and restore commands, and the Troubleshooting, Security review and Releases sections; ran zizmor and shellcheck, the capability check and the Lecture 9 drills on the hardened stack, and tested the backup and the restore; fixed three test problems the first CI runs found on GitHub's Ubuntu machine | ran actionlint and zizmor on `ci.yml`; `scripts/clean-checkout.sh` printed `Clean checkout OK`; every check on the pull request was green; tagged `v1.0.0-rc.1` on a commit with green CI |
+| Accounts | the accounts design (session cookie, argon2id passwords, owner-only presets, guest view), the startup migration from `v1.0.0-rc.1`, the account bar, the tests and the README section; broke the account code 29 ways to see a test fail each time, and upgraded a real `rc.1` database in Docker | 142 passed in `backend/` and 154 in `frontend/`; created an account in the page, signed out and in, and deleted it; checked that a guest sees only the demos |
 
 ## Open-source contributions
 

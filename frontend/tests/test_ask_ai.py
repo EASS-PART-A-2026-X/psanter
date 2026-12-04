@@ -4,7 +4,7 @@ for `ai_service`. Odd replies are made with page.route(), as in test_states.py."
 
 import json
 
-from conftest import App
+from conftest import App, signed_in
 from playwright.sync_api import expect
 
 ASK = "**/presets/suggest"
@@ -193,7 +193,7 @@ AbortSignal.timeout = (ms) => {
 def test_the_page_waits_longer_than_the_backend_then_says_so(new_page, backend):
     page = new_page()
     page.add_init_script(SHORTER_WAITS)
-    app = App(page, backend).open()
+    app = App(signed_in(page, backend), backend).open()
     page.route(ASK, lambda route: None)  # never answered
     app.js("window.__fast = true")
     ask(app)

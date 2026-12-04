@@ -85,6 +85,7 @@ def test_add_sends_exactly_the_form_values_as_json(app):
 
 
 def test_edit_survives_a_reload(app):
+    late_id = app.backend.preset_id("Late study session")
     row = app.row("Late study session")
     app.field(row, "Name").fill("  Late night  ")
     app.fill(row, "Density", 6)
@@ -100,17 +101,18 @@ def test_edit_survives_a_reload(app):
         True,
         "lofi",
     )
-    assert app.backend.requests('"PATCH /presets/2 HTTP/1.1" 200')
+    assert app.backend.requests(f'"PATCH /presets/{late_id} HTTP/1.1" 200')
 
 
 def test_delete_removes_it_from_the_backend_and_keys_follow_ids(app):
+    soft_rain_id = app.backend.preset_id("Soft rain")
     first = app.row("Soft rain")
     second_name = app.items.nth(1).locator("summary").inner_text()
     first.get_by_role("button", name="Delete").click()
     expect(app.notice).to_have_text("Deleted Soft rain.")
     expect(app.items).to_have_count(2)
     assert all(p["name"] != "Soft rain" for p in app.backend.presets())
-    assert app.backend.requests('"DELETE /presets/1 HTTP/1.1" 204')
+    assert app.backend.requests(f'"DELETE /presets/{soft_rain_id} HTTP/1.1" 204')
     # The preset that is now first did not inherit the deleted one's open form.
     now_first = app.items.nth(0)
     assert now_first.locator("details").get_attribute("open") is None
@@ -157,7 +159,7 @@ def test_user_text_is_shown_as_text(app):
 
 
 def test_a_preset_deleted_elsewhere_gives_a_sentence(app):
-    app.backend.delete(2)
+    app.backend.delete(app.backend.preset_id("Late study session"))
     row = app.row("Late study session")
     row.get_by_role("button", name="Save changes").click()
     expect(row.get_by_role("alert")).to_have_text(

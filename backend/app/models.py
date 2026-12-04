@@ -1,6 +1,7 @@
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, StringConstraints
 from sqlalchemy import String
 from sqlmodel import Field, SQLModel
 
@@ -36,6 +37,23 @@ class PresetBase(SQLModel):
     sustain_pedal: bool = False  # notes keep ringing after the key is released
 
 
+class User(SQLModel, table=True):
+    """An account. Only the password's argon2 hash is stored, never the password."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    username: str = Field(unique=True, index=True)  # always lower case
+    password_hash: str
+
+
+class UserSession(SQLModel, table=True):
+    """One sign-in. The browser holds a random token in a cookie; the database holds
+    only the token's SHA-256, so a copy of the database signs nobody in."""
+
+    token_hash: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    expires_at: datetime  # UTC
+
+
 class Preset(PresetBase, table=True):
     """The database table. Preset(...) skips validation: use model_validate."""
 
@@ -43,6 +61,8 @@ class Preset(PresetBase, table=True):
     __table_args__ = {"sqlite_autoincrement": True}
 
     id: int | None = Field(default=None, primary_key=True)
+    # Whose preset this is. None: a demo preset, the one guests see.
+    owner_id: int | None = Field(default=None, foreign_key="user.id", index=True)
 
 
 class PresetCreate(PresetBase):
@@ -124,3 +144,23 @@ class SuggestRequest(SQLModel):
     # Trimmed before the length check, so a description of only spaces is a 422
     # and never costs a model call.
     description: str = Field(min_length=1, max_length=300)
+
+
+class Credentials(SQLModel):
+    """Sign-up and sign-in body. No str_strip_whitespace: spaces in a password are
+    part of it. A username is a short name, not an email: we keep no personal data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # SQLModel's Field quietly ignores a pattern here, so Pydantic's own type says it.
+    username: Annotated[
+        str, StringConstraints(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_-]+$")
+    ]
+    # At least 8 (as NIST asks); at most 128, so hashing a huge one costs nothing.
+    password: str = Field(min_length=8, max_length=128)
+
+
+class Account(SQLModel):
+    """Who is signed in, as the page sees it."""
+
+    username: str

@@ -3,11 +3,13 @@ import {
   ApiError,
   createPreset,
   deletePreset,
+  getAccount,
   getChordMap,
   listPresets,
   updatePreset,
 } from "./api.ts";
-import type { ChordMap, Preset, PresetInput } from "./api.ts";
+import type { Account, ChordMap, Preset, PresetInput } from "./api.ts";
+import AccountBar from "./AccountBar.tsx";
 import AskAI from "./AskAI.tsx";
 import { onSteps } from "./fields.ts";
 import Keyboard from "./Keyboard.tsx";
@@ -45,6 +47,8 @@ async function loadPresets(): Promise<Preset[] | ApiError> {
 function App() {
   // null means the first reply has not arrived yet.
   const [presets, setPresets] = useState<Preset[] | null>(null);
+  // Who is signed in: null for a guest, undefined until the backend has said.
+  const [account, setAccount] = useState<Account | null | undefined>();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [addFormVersion, setAddFormVersion] = useState(0);
@@ -115,7 +119,19 @@ function App() {
 
   useEffect(() => {
     loadPresets().then(showList); // once, when the page opens
+    // A failure here also fails the list, which says why: treat it as a guest.
+    getAccount().then(setAccount, () => setAccount(null));
   }, []);
+
+  /** Signed in, out, or deleted: the list is another one now, so start afresh. */
+  async function accountChanged(next: Account | null, message: string) {
+    setNotice(null);
+    setAccount(next);
+    setChosen(null);
+    setAddStart(NEW_PRESET);
+    setAddFormVersion((version) => version + 1);
+    await finish(message);
+  }
 
   // After a write: fetch the list again so the page shows what the backend really
   // holds, and say that it worked. Without both, a user who sees no change tries
@@ -170,6 +186,7 @@ function App() {
       <p>
         Press one key and hear a whole chord that fits the feeling you picked.
       </p>
+      <AccountBar account={account} onChange={accountChanged} />
       <p role="status" className="notice">
         {notice}
       </p>
@@ -198,6 +215,9 @@ function App() {
 
       <section aria-labelledby="presets-heading">
         <h2 id="presets-heading">Presets</h2>
+        {account === null && presets && (
+          <p>These are the demo presets. Sign in to keep your own.</p>
+        )}
         {loadError && <p role="alert">{loadError}</p>}
         {presets === null && !loadError && <p>Loading presets…</p>}
         {presets?.length === 0 && (
@@ -222,6 +242,7 @@ function App() {
                   savedLabel="Saved"
                   onSubmit={(values) => save(preset.id, values)}
                   onDelete={() => remove(preset)}
+                  canSave={Boolean(account)}
                   isPlaying={playing.form === `edit-${preset.id}`}
                   onPlay={(values) =>
                     setChosen({ form: `edit-${preset.id}`, values })
@@ -236,7 +257,11 @@ function App() {
       {/* With no list, nothing else can work either: only the error is shown. */}
       <section aria-labelledby="add-heading" hidden={presets === null}>
         <h2 id="add-heading">Add a preset</h2>
-        <AskAI onSuggestion={suggested} />
+        {account ? (
+          <AskAI onSuggestion={suggested} />
+        ) : (
+          <p>Sign in to ask the AI for a preset that fits a feeling.</p>
+        )}
         <PresetForm
           key={addFormVersion}
           idPrefix="add"
@@ -246,6 +271,7 @@ function App() {
             addStart === NEW_PRESET ? "Starting values" : "AI suggestion"
           }
           onSubmit={add}
+          canSave={Boolean(account)}
           isPlaying={playing.form === "add"}
           onPlay={(values) => setChosen({ form: "add", values })}
         />
