@@ -9,11 +9,12 @@ import {
   updatePreset,
 } from "./api.ts";
 import type { Account, ChordMap, Preset, PresetInput } from "./api.ts";
-import AccountBar from "./AccountBar.tsx";
+import AccountMenu from "./AccountMenu.tsx";
 import AskAI from "./AskAI.tsx";
 import { onSteps } from "./fields.ts";
 import Keyboard from "./Keyboard.tsx";
 import PresetForm from "./PresetForm.tsx";
+import ThemeSwitch from "./ThemeSwitch.tsx";
 
 /** What the keyboard plays: one form's values. `form` is "add" or "edit-3". */
 type Playing = { form: string; values: PresetInput };
@@ -181,102 +182,169 @@ function App() {
   // React shows every {value} below as plain text, so a preset name is never run
   // as HTML or turned into a link, whatever the user typed.
   return (
-    <main>
-      <h1>Psanter</h1>
-      <p>
-        Press one key and hear a whole chord that fits the feeling you picked.
-      </p>
-      <AccountBar account={account} onChange={accountChanged} />
-      <p role="status" className="notice">
-        {notice}
-      </p>
+    <div className="wrap">
+      <header className="top">
+        <h1 className="brand">
+          <Logo />
+          Psanter
+        </h1>
+        <div className="top-right">
+          <AccountMenu account={account} onChange={accountChanged} />
+          <ThemeSwitch />
+        </div>
+      </header>
 
-      {listLoaded && (
-        <section aria-labelledby="keyboard-heading">
-          <h2 id="keyboard-heading">Keyboard</h2>
-          <p>
-            Playing: {sound.name.trim() || "a new sound"} ({sound.mode},{" "}
-            {sound.key}){isSaved ? "" : ", not saved yet"}
-          </p>
-          {chordMap === null && chordMapError && (
-            <p role="alert">{chordMapError}</p>
-          )}
-          {chordMap === null && !chordMapError && <p>Loading the chords…</p>}
-          {chordMap && (
-            <Keyboard
-              chordMap={chordMap}
-              settings={sound}
-              sustainPedal={sound.sustain_pedal}
-              problem={chordMapError}
-            />
-          )}
-        </section>
-      )}
+      <main className="main">
+        <p className="lead">
+          Press one key and hear a whole chord that fits the feeling you picked.
+        </p>
+        <p role="status" className="notice">
+          {notice}
+        </p>
 
-      <section aria-labelledby="presets-heading">
-        <h2 id="presets-heading">Presets</h2>
-        {account === null && presets && (
-          <p>These are the demo presets. Sign in to keep your own.</p>
-        )}
-        {loadError && <p role="alert">{loadError}</p>}
-        {presets === null && !loadError && <p>Loading presets…</p>}
-        {presets?.length === 0 && (
-          <p>No presets yet. Add your first one below.</p>
-        )}
-        <ul className="presets">
-          {presets?.map((preset) => (
-            // The key is the preset's id, never its position in the list: after a
-            // delete, a position would hand one preset's open form to the next.
-            <li key={preset.id}>
-              <details>
-                <summary>
-                  {preset.name} ({preset.mode}, {preset.key})
-                </summary>
-                <PresetForm
-                  // A new key when the saved values change: React builds a fresh
-                  // form, so the inputs show what the backend stored.
-                  key={JSON.stringify(preset)}
-                  idPrefix={`edit-${preset.id}`}
-                  initial={preset}
-                  submitLabel="Save changes"
-                  savedLabel="Saved"
-                  onSubmit={(values) => save(preset.id, values)}
-                  onDelete={() => remove(preset)}
-                  canSave={Boolean(account)}
-                  isPlaying={playing.form === `edit-${preset.id}`}
-                  onPlay={(values) =>
-                    setChosen({ form: `edit-${preset.id}`, values })
-                  }
+        {listLoaded && (
+          <section aria-labelledby="keyboard-heading" className="plate wide">
+            <div className="in">
+              <h2 id="keyboard-heading" className="tag">
+                <span>Keyboard</span>
+              </h2>
+              <p>
+                Playing: {sound.name.trim() || "a new sound"} ({sound.mode},{" "}
+                {sound.key}){isSaved ? "" : ", not saved yet"}
+              </p>
+              {chordMap === null && chordMapError && (
+                <p role="alert">{chordMapError}</p>
+              )}
+              {chordMap === null && !chordMapError && (
+                <p>Loading the chords…</p>
+              )}
+              {chordMap && (
+                <Keyboard
+                  chordMap={chordMap}
+                  settings={sound}
+                  sustainPedal={sound.sustain_pedal}
+                  problem={chordMapError}
                 />
-              </details>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* With no list, nothing else can work either: only the error is shown. */}
-      <section aria-labelledby="add-heading" hidden={presets === null}>
-        <h2 id="add-heading">Add a preset</h2>
-        {account ? (
-          <AskAI onSuggestion={suggested} />
-        ) : (
-          <p>Sign in to ask the AI for a preset that fits a feeling.</p>
+              )}
+            </div>
+          </section>
         )}
-        <PresetForm
-          key={addFormVersion}
-          idPrefix="add"
-          initial={addStart}
-          submitLabel="Add preset"
-          savedLabel={
-            addStart === NEW_PRESET ? "Starting values" : "AI suggestion"
-          }
-          onSubmit={add}
-          canSave={Boolean(account)}
-          isPlaying={playing.form === "add"}
-          onPlay={(values) => setChosen({ form: "add", values })}
-        />
-      </section>
-    </main>
+
+        <section aria-labelledby="presets-heading" className="plate">
+          <div className="in">
+            <h2 id="presets-heading" className="tag">
+              <span>Presets</span>
+            </h2>
+            {account === null && presets && (
+              <p>These are the demo presets. Sign in to keep your own.</p>
+            )}
+            {loadError && <p role="alert">{loadError}</p>}
+            {presets === null && !loadError && <p>Loading presets…</p>}
+            {presets?.length === 0 && (
+              <p>No presets yet. Add your first one below.</p>
+            )}
+            <ul className="presets">
+              {presets?.map((preset) => (
+                // The key is the preset's id, never its position in the list: after a
+                // delete, a position would hand one preset's open form to the next.
+                <li key={preset.id}>
+                  <details>
+                    <summary>
+                      {preset.name} ({preset.mode}, {preset.key})
+                    </summary>
+                    <PresetForm
+                      // A new key when the saved values change: React builds a fresh
+                      // form, so the inputs show what the backend stored.
+                      key={JSON.stringify(preset)}
+                      idPrefix={`edit-${preset.id}`}
+                      initial={preset}
+                      submitLabel="Save changes"
+                      savedLabel="Saved"
+                      onSubmit={(values) => save(preset.id, values)}
+                      onDelete={() => remove(preset)}
+                      canSave={Boolean(account)}
+                      isPlaying={playing.form === `edit-${preset.id}`}
+                      onPlay={(values) =>
+                        setChosen({ form: `edit-${preset.id}`, values })
+                      }
+                    />
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* With no list, nothing else can work either: only the error is shown. */}
+        <section
+          aria-labelledby="add-heading"
+          className="plate"
+          hidden={presets === null}
+        >
+          <div className="in">
+            <h2 id="add-heading" className="tag">
+              <span>Add a preset</span>
+            </h2>
+            {account ? (
+              <AskAI onSuggestion={suggested} />
+            ) : (
+              <p>Sign in to ask the AI for a preset that fits a feeling.</p>
+            )}
+            <PresetForm
+              key={addFormVersion}
+              idPrefix="add"
+              initial={addStart}
+              submitLabel="Add preset"
+              savedLabel={
+                addStart === NEW_PRESET ? "Starting values" : "AI suggestion"
+              }
+              onSubmit={add}
+              canSave={Boolean(account)}
+              isPlaying={playing.form === "add"}
+              onPlay={(values) => setChosen({ form: "add", values })}
+            />
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+/** The brand mark: a piano's keybed seen as a printed playbill, with two of its
+ * keys lit, one in the mood's ink. */
+function Logo() {
+  return (
+    <svg className="logo" viewBox="0 0 32 24" aria-hidden="true">
+      <path
+        d="M2 21 L9 3 H23 L30 21 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M4.6 18 H27.4 M5.6 15.5 H26.4 M6.6 13 H25.4 M7.5 10.5 H24.5 M8.5 8 H23.5"
+        stroke="currentColor"
+        strokeWidth="1"
+        opacity="0.5"
+      />
+      <rect
+        className="lit"
+        x="11"
+        y="11.5"
+        width="4"
+        height="4"
+        transform="rotate(45 13 13.5)"
+      />
+      <rect
+        x="18"
+        y="8.5"
+        width="4"
+        height="4"
+        fill="currentColor"
+        transform="rotate(45 20 10.5)"
+      />
+    </svg>
   );
 }
 

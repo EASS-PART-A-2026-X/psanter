@@ -1,5 +1,7 @@
 """The keyboard: which notes sound, what lights up, and which form it plays."""
 
+from itertools import pairwise
+
 import pytest
 from conftest import App, hz, started_after_the_first
 from playwright.sync_api import expect
@@ -29,10 +31,18 @@ def test_one_letter_key_plays_the_chord_from_the_backend(app):
     assert app.key("E4").get_attribute("data-sounding") == "true"
     assert app.key("G4").get_attribute("data-sounding") == "true"
     next_chords = app.kb.get_by_role("list", name="Good chords to play next")
-    assert next_chords.inner_text().split("\n") == [
-        "F4 (IV): lifts away from home",
-        "G3 (V): builds tension",
-        "A3 (vi): turns wistful",
+    # Each is written under its own key: its number, the computer key that plays
+    # it (or the note's name when no letter reaches it), what it does, and its
+    # chord numeral.
+    # The words in order, whatever the layout breaks between them.
+    words = [
+        " ".join(t.split())
+        for t in next_chords.get_by_role("listitem").all_text_contents()
+    ]
+    assert words == [
+        "1 press F lifts away from home IV",
+        "2 G3 builds tension V",
+        "3 A3 turns wistful vi",
     ]
     numbers = [
         app.key(k).locator(".next-number").inner_text() for k in ("F4", "G3", "A3")
@@ -153,12 +163,19 @@ def test_a_key_outside_the_scale_explains_itself(app):
 def test_octave_keys(app):
     app.play_draft(**C_MAJOR)
     app.page.keyboard.press("z")
-    expect(app.kb.get_by_text("The letter keys A to ; play C3 to E4.")).to_be_visible()
+    expect(app.key("C3").locator(".key-label")).to_have_text("a")  # printed on the key
+    # The same, said for a screen reader, which can't see the letters.
+    expect(app.kb.locator(".octave .sr-only")).to_have_text(
+        "The letter keys A to ; play C3 to E4."
+    )
     app.press("a")
     expect(app.readout).to_have_text("C3: chord I in C Major, notes C3 E3 G3")
     for _ in range(6):
         app.page.keyboard.press("x")  # stops at the highest octave
-    expect(app.kb.get_by_text("The letter keys A to ; play C5 to E6.")).to_be_visible()
+    expect(app.key("C5").locator(".key-label")).to_have_text("a")
+    expect(app.kb.locator(".octave .sr-only")).to_have_text(
+        "The letter keys A to ; play C5 to E6."
+    )
     assert app.kb.get_by_role("button", name="Octave up (X)").is_disabled()
 
 
@@ -258,3 +275,23 @@ def test_fast_changes_end_on_the_last_one(app):
     names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     notes = " ".join(names[n % 12] + str(n // 12 - 1) for n in want["notes"])
     expect(app.readout).to_have_text(f"C4: chord i in C Phrygian, notes {notes}")
+
+
+def test_each_next_chord_is_written_under_its_own_key(app):
+    app.play_draft(**C_MAJOR)
+    app.page.keyboard.down("a")
+    notes = app.kb.get_by_role("list", name="Good chords to play next")
+    items = notes.get_by_role("listitem")
+    expect(items).to_have_count(3)
+    keys = [app.key(name).bounding_box() for name in ("F4", "G3", "A3")]
+    boxes = [items.nth(i).bounding_box() for i in range(3)]
+    # All under the keyboard.
+    bottom = max(key["y"] + key["height"] for key in keys)
+    assert all(box["y"] > bottom for box in boxes)
+    # In the keys' own left-to-right order, and never on top of each other.
+    order = sorted(range(3), key=lambda i: keys[i]["x"])
+    for left, right in pairwise(order):
+        assert boxes[left]["x"] + boxes[left]["width"] <= boxes[right]["x"]
+    # A line joins each key to its note.
+    assert app.kb.locator(".next-lines polyline").count() == 3
+    app.page.keyboard.up("a")

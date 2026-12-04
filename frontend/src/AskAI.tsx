@@ -65,8 +65,7 @@ function AskAI({ onSuggestion }: Props) {
         </button>
       </div>
       <small id="ask-ai-hint">
-        The AI fills in the form below and puts it on the keyboard. Nothing is
-        saved until you click Add preset.
+        Nothing is saved until you click Add preset.
       </small>
       {error && <p role="alert">{error}</p>}
     </form>

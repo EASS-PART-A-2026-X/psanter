@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1c1f23" />
-  <rect x="5" y="6" width="6" height="20" rx="1" fill="#fcfbf8" />
-  <rect x="13" y="6" width="6" height="20" rx="1" fill="#d4951a" />
-  <rect x="21" y="6" width="6" height="20" rx="1" fill="#fcfbf8" />
-  <rect x="9.5" y="6" width="5" height="12" fill="#1c1f23" />
-  <rect x="17.5" y="6" width="5" height="12" fill="#1c1f23" />
+  <!-- The brand mark on paper: the keybed as a playbill, one key in the mood's ink. -->
+  <rect width="32" height="32" fill="#e6e2d8" />
+  <path d="M2 27 L9 7 H23 L30 27 Z" fill="none" stroke="#17150f" stroke-width="2.4" stroke-linejoin="miter" />
+  <rect x="11" y="15.5" width="4.5" height="4.5" fill="#5e4b9c" transform="rotate(45 13.25 17.75)" />
+  <rect x="17.5" y="12" width="4.5" height="4.5" fill="#17150f" transform="rotate(45 19.75 14.25)" />
 </svg>

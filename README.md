@@ -422,6 +422,8 @@ The first version leaves out recording and MIDI file download, piano samples (it
 
 ```text
 .github/workflows/ci.yml   the checks GitHub runs on every push and pull request
+PRODUCT.md        who Psanter is for and what it must do: the product facts the design follows
+.impeccable/      the design brief for the app page, kept by the Impeccable design tool
 scripts/clean-checkout.sh  the grader's path, on a fresh clone of one commit
 compose.yaml      the three services, their health checks, ports and the data volume
 .env.example      the Compose settings you might change (copy to .env)
@@ -432,9 +434,11 @@ backend/
   tests/          backend tests; ai_openapi.json, the AI service's contract snapshot
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
-  src/            api.ts (the only file that calls the backend), App.tsx, AccountBar.tsx, AskAI.tsx,
-                  PresetForm.tsx, Radar.tsx, fields.ts, Keyboard.tsx, sound.ts,
-                  ErrorBoundary.tsx, index.css
+  src/            api.ts (the only file that calls the backend), App.tsx, AccountMenu.tsx, AskAI.tsx,
+                  PresetForm.tsx, Hint.tsx (the "?" notes), Radar.tsx, fields.ts, Keyboard.tsx,
+                  NextChordNotes.tsx (the next chords under their keys), sound.ts, ThemeSwitch.tsx,
+                  theme.ts, ErrorBoundary.tsx, index.css (the paper-and-ink look);
+                  fonts/ (Barlow, served by the page itself, with its licence)
   tests/          browser tests that start their own servers
   e2e/            browser tests against the servers you are running
   Dockerfile (builds the page, then serves it with nginx), nginx.conf.template,
@@ -703,14 +707,14 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: a fresh clone starts with no real keys | `.env.example`; `.env` is never committed | `scripts/clean-checkout.sh` prints `Clean checkout OK: <sha>` |
 | EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
-| Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountBar.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
+| Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
 
 ## AI use
 
-Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, write most of the code, tests and documentation, and look for bugs. I read every change, ran the checks below myself, and can explain each part. The full note for each stage is in [docs/ai-use.md](docs/ai-use.md).
+Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impeccable design skill (no automatic hook, telemetry off). They helped me scope the product, write most of the code, tests and documentation, and look for bugs. I read every change, ran the checks below myself, and can explain each part. The full note for each stage is in [docs/ai-use.md](docs/ai-use.md).
 
 | Stage | Help received | Checks I ran |
 |---|---|---|
@@ -735,6 +739,7 @@ Tools: Claude (claude.ai) and Claude Code. They helped me scope the product, wri
 | EX3 local-model evaluation | pulled `qwen2.5:7b` into my Ollama, ran the evaluation on it 3 times per case from a container, ran Psanter in Docker on it, and wrote the results and what they show into the README | ran the README's container command myself and compared my table with the recorded row; asked for suggestions at http://localhost:8080 with the model running |
 | EX3 CI, security and release | as in Lecture 10: the CI workflow (three test jobs, the whole stack with the end-to-end tests, an advisory audit), the hardened containers, `scripts/clean-checkout.sh`, the backup and restore commands, and the Troubleshooting, Security review and Releases sections; ran zizmor and shellcheck, the capability check and the Lecture 9 drills on the hardened stack, and tested the backup and the restore; fixed three test problems the first CI runs found on GitHub's Ubuntu machine | ran actionlint and zizmor on `ci.yml`; `scripts/clean-checkout.sh` printed `Clean checkout OK`; every check on the pull request was green; tagged `v1.0.0-rc.1` on a commit with green CI |
 | Accounts | the accounts design (session cookie, argon2id passwords, owner-only presets, guest view), the startup migration from `v1.0.0-rc.1`, the account bar, the tests and the README section; broke the account code 29 ways to see a test fail each time, and upgraded a real `rc.1` database in Docker | 142 passed in `backend/` and 154 in `frontend/`; created an account in the page, signed out and in, and deleted it; checked that a guest sees only the demos |
+| Design, part 1 | set up Impeccable and wrote `PRODUCT.md` and the design brief from my answers; a clickable preview of my Lecture 1 mockup with the real app's parts, Impeccable's critique of it (24/40) and the fixes I chose; then the page's own fonts, the paper-and-ink colours, the theme switch, the account menu, and from my review of the page a larger keyboard, next chords written under their own keys, "?" notes in place of lines of text, and their tests; the tests caught the keyboard frame making the keys shorter, and the CSS was fixed | CHECKS-TO-FILL |
 
 ## Open-source contributions
 

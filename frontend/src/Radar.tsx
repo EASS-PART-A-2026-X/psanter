@@ -198,7 +198,8 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
         ref={drawing}
         viewBox="-16 0 432 360"
         role="group"
-        aria-label="Sound shape"
+        // No legend on screen: the name says what the dashed outline is.
+        aria-label={`Sound shape. Dashed outline: ${savedLabel}.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stopDragging}
@@ -285,14 +286,6 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
                 within(shape[shownField.name], shownField.min, shownField.max),
               )}, ${shownField.low} to ${shownField.high}`
             : "Drag a point, or pick one with Tab and use the arrow keys."}
-        </p>
-        <p className="radar-legend">
-          <span>
-            <i className="swatch swatch-shape" /> This form
-          </span>
-          <span>
-            <i className="swatch swatch-saved" /> {savedLabel}
-          </span>
         </p>
       </figcaption>
     </figure>

@@ -161,8 +161,13 @@ def test_the_dashed_outline_is_the_saved_shape(app):
     point(row, "Tone").focus()
     app.page.keyboard.press("End")
     assert shape.get_attribute("points") != saved.get_attribute("points")
-    expect(row.locator(".radar-legend")).to_contain_text("Saved")
-    expect(app.add.locator(".radar-legend")).to_contain_text("Starting values")
+    # No legend on screen: the radar's name says what its dashed outline is.
+    expect(row.get_by_role("group", name="Sound shape")).to_have_accessible_name(
+        "Sound shape. Dashed outline: Saved."
+    )
+    expect(app.add.get_by_role("group", name="Sound shape")).to_have_accessible_name(
+        "Sound shape. Dashed outline: Starting values."
+    )
 
 
 def test_a_dragged_shape_is_saved_and_survives_a_reload(app):

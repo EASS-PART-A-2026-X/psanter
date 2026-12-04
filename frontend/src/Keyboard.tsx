@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
+import NextChordNotes from "./NextChordNotes.tsx";
 import {
   NORMAL_STRENGTH,
   playChord,
@@ -73,6 +74,15 @@ const ALL_KEYS: number[] = [];
 for (let note = FIRST_KEY; note <= LAST_KEY; note++) ALL_KEYS.push(note);
 const WHITE_KEYS = ALL_KEYS.filter((note) => !isBlack(note));
 const WHITE_WIDTH = 100 / WHITE_KEYS.length; // in percent of the keyboard
+
+/** Where a key's middle is, in percent of the keyboard's width. A black key
+ * sits on the line between two white keys. */
+function centerOf(note: number): number {
+  const whitesBefore = WHITE_KEYS.filter((white) => white < note).length;
+  return isBlack(note)
+    ? whitesBefore * WHITE_WIDTH
+    : (whitesBefore + 0.5) * WHITE_WIDTH;
+}
 
 /** A click low on a key is a hard hit, and high on it a soft one. */
 function strengthOfClick(event: PointerEvent<HTMLButtonElement>): number {
@@ -287,18 +297,7 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
             `chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
       </p>
       {lastChord !== null && last !== null && !problem && (
-        <>
-          <p className="strength">
-            Pressed at strength {last.strength} of 127.
-          </p>
-          <ol className="next-chords" aria-label="Good chords to play next">
-            {lastChord.next_chords.map((next) => (
-              <li key={next.press}>
-                {noteName(next.press)} ({next.numeral}): {next.reason}
-              </li>
-            ))}
-          </ol>
-        </>
+        <p className="strength">Pressed at strength {last.strength} of 127.</p>
       )}
 
       <div
@@ -360,6 +359,16 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
         })}
       </div>
 
+      {/* Under the keys, each good next chord is written below its own key. */}
+      {lastChord !== null && !problem && (
+        <NextChordNotes
+          next={lastChord.next_chords}
+          centerOf={centerOf}
+          letterOf={(note) => letters.get(note)}
+          nameOf={noteName}
+        />
+      )}
+
       <div className="octave">
         <button
           type="button"
@@ -375,7 +384,8 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
         >
           Octave up (X)
         </button>
-        <span>
+        {/* The letters are printed on the keys; this says the same for a screen reader. */}
+        <span className="sr-only">
           The letter keys A to ; play {noteName(lowestLetterNote)} to{" "}
           {noteName(lowestLetterNote + 16)}.
         </span>
@@ -388,7 +398,7 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
         <span role="status">
           {midiNote ||
             (midiPianos === null
-              ? "A harder press on its keys plays louder."
+              ? "" // nothing to say until a piano is asked for
               : midiPianos.length > 0
                 ? `Connected: ${midiPianos.join(", ")}`
                 : "No MIDI piano found. Plug it in: it connects by itself.")}

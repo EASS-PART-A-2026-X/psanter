@@ -8,6 +8,7 @@ import {
   type NumberField,
   type NumberName,
 } from "./fields.ts";
+import Hint from "./Hint.tsx";
 import Radar from "./Radar.tsx";
 
 /** What a number field should hold after the cursor leaves it: the nearest allowed
@@ -209,7 +210,16 @@ function PresetForm({
           </div>
           {NUMBER_FIELDS.map((field) => (
             <div className="field" key={field.name}>
-              <label htmlFor={`${idPrefix}-${field.name}`}>{field.label}</label>
+              <div className="field-head">
+                <label htmlFor={`${idPrefix}-${field.name}`}>
+                  {field.label}
+                </label>
+                {/* What the number does, behind a "?": no line of text under
+                    every field. The field still reads it to a screen reader. */}
+                <Hint id={`${idPrefix}-${field.name}-hint`} label={field.label}>
+                  {field.min} to {field.max}, {field.hint}
+                </Hint>
+              </div>
               <input
                 id={`${idPrefix}-${field.name}`}
                 name={field.name}
@@ -221,14 +231,20 @@ function PresetForm({
                 required
                 aria-describedby={`${idPrefix}-${field.name}-hint`}
               />
-              <small id={`${idPrefix}-${field.name}-hint`}>
-                {field.min} to {field.max}, {field.hint}
-              </small>
-              {corrections[field.name] && (
-                <small className="corrected" role="status">
-                  {corrections[field.name]}
+              {/* The limits appear, in red, only while the value is outside
+                  them; after the cursor leaves, the correction takes their
+                  place. Two lines are kept for either, so the form never grows
+                  and moves the buttons away from a click already under way. */}
+              <div className="field-note">
+                <small className="limits" aria-hidden="true">
+                  {field.min} to {field.max}
                 </small>
-              )}
+                {corrections[field.name] && (
+                  <small className="corrected" role="status">
+                    {corrections[field.name]}
+                  </small>
+                )}
+              </div>
             </div>
           ))}
           <div className="field checkbox">

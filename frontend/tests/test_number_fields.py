@@ -3,7 +3,15 @@
 import pytest
 from playwright.sync_api import expect
 
-CRIMSON = "rgb(220, 20, 60)"
+# The theme's danger colour (--danger in index.css), as the browser computes it.
+DANGER = """() => {
+  const probe = document.createElement("i");
+  probe.style.color = "var(--danger)";
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}"""
 
 
 @pytest.mark.parametrize(
@@ -37,13 +45,19 @@ def test_a_number_is_brought_inside_its_limits(app, field, typed, becomes, note)
 def test_a_bad_number_is_marked_in_red_while_it_is_typed(app):
     row = app.row("Soft rain")
     box = app.field(row, "Space")
-    assert box.evaluate("e => getComputedStyle(e).outlineColor") != CRIMSON
+    red = app.js(DANGER)
+    edge = "e => getComputedStyle(e).borderTopColor"
+    limits = box.locator("xpath=..").locator("small.limits")
+    assert box.evaluate(edge) != red
+    expect(limits).to_be_hidden()  # no text under a good value
     box.fill("12312")
-    assert box.evaluate("e => getComputedStyle(e).outlineColor") == CRIMSON
-    hint = box.locator("xpath=..").locator("small").first
-    assert hint.evaluate("e => getComputedStyle(e).color") == CRIMSON
+    assert box.evaluate(edge) == red  # marked while it is still being typed
+    expect(limits).to_be_visible()
+    expect(limits).to_have_text("0 to 100")
+    assert limits.evaluate("e => getComputedStyle(e).color") == red
     app.field(row, "Name").focus()
-    assert box.evaluate("e => getComputedStyle(e).outlineColor") != CRIMSON
+    assert box.evaluate(edge) != red  # corrected to 100, so no longer marked
+    expect(limits).to_be_hidden()  # the correction note takes their place
 
 
 def test_a_good_value_afterwards_clears_the_note(app):
@@ -93,3 +107,25 @@ def test_the_reported_case_then_save(app):
     expect(app.notice).to_have_text("Saved Soft rain.")
     stored = next(p for p in app.backend.presets() if p["name"] == "Soft rain")
     assert stored["space"] == 100
+
+
+def test_a_numbers_description_is_behind_a_question_mark(app):
+    row = app.row("Soft rain")
+    box = app.field(row, "Density")
+    description = "1 to 6, notes per key press"
+    # No line of text under the field, but a screen reader still reads it.
+    expect(row.get_by_text(description)).to_be_hidden()
+    expect(box).to_have_accessible_description(description)
+    hint = row.get_by_role("button", name="About Density")
+    # The note next to that "?" (the inner locator is relative to each .hint).
+    about = app.page.get_by_role("button", name="About Density")
+    note = row.locator(".hint", has=about).locator(".hint-tip")
+    hint.hover()
+    expect(note).to_be_visible()
+    expect(note).to_have_text(description)
+    app.page.mouse.move(0, 0)  # the pointer leaves
+    expect(note).to_be_hidden()
+    hint.focus()  # from the keyboard too
+    expect(note).to_be_visible()
+    app.page.keyboard.press("Escape")
+    expect(note).to_be_hidden()

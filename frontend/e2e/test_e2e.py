@@ -11,6 +11,7 @@ accounts and presets are left as they were. If a test fails halfway, such an
 account may stay: sign in as it (password "e2e-password") and click Delete account.
 """
 
+import re
 import uuid
 
 import pytest
@@ -45,10 +46,20 @@ def open_the_app(page: Page, base_url: str | None) -> None:
 PASSWORD = "e2e-password"
 
 
+def account_panel(page: Page):
+    """The account panel under the header's account button, opened if closed."""
+    panel = page.get_by_role("region", name="Account")
+    if not panel.is_visible():
+        name = re.compile(r"^(Sign in or create an account|Account: .+)$")
+        page.get_by_role("banner").get_by_role("button", name=name).click()
+    expect(panel).to_be_visible()
+    return panel
+
+
 def sign_up(page: Page) -> str:
     """A new account through the page, as a person makes one."""
     username = f"e2e-{uuid.uuid4().hex[:8]}"
-    account = page.get_by_role("region", name="Account")
+    account = account_panel(page)
     account.get_by_label("Username").fill(username)
     account.get_by_label("Password").fill(PASSWORD)
     account.get_by_role("button", name="Create account").click()
@@ -60,7 +71,7 @@ def sign_up(page: Page) -> str:
 
 def delete_account(page: Page, username: str) -> None:
     """Through the page too: the account and its presets are gone afterwards."""
-    account = page.get_by_role("region", name="Account")
+    account = account_panel(page)
     account.get_by_role("button", name="Delete account").click()
     account.get_by_role("button", name="Yes, delete it").click()
     status = page.get_by_role("status").filter(has_text="Deleted the account")

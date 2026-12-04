@@ -53,7 +53,10 @@ def test_a_suggestion_fills_the_add_form_and_saves_nothing(app, ai_service):
     expect(app.field(app.add, "Density")).to_have_value("1")
     expect(app.field(app.add, "Ring (s)")).to_have_value("0.5")
     expect(app.field(app.add, "Sustain pedal")).not_to_be_checked()
-    expect(app.add.get_by_text("AI suggestion")).to_be_visible()  # the radar's key
+    # The radar says its dashed outline is now the AI's suggestion.
+    expect(app.add.get_by_role("group", name="Sound shape")).to_have_accessible_name(
+        "Sound shape. Dashed outline: AI suggestion."
+    )
     expect(app.kb.get_by_text("Playing: a (dreamy, C), not saved yet")).to_be_visible()
     assert len(app.backend.presets()) == 3  # nothing saved yet
     assert app.backend.requests('POST /presets/suggest HTTP/1.1" 200')
@@ -63,7 +66,9 @@ def test_a_suggestion_fills_the_add_form_and_saves_nothing(app, ai_service):
     expect(app.items).to_have_count(4)
     # The add form starts again from the backend's defaults.
     expect(app.field(app.add, "Name")).to_have_value("")
-    expect(app.add.get_by_text("Starting values")).to_be_visible()
+    expect(app.add.get_by_role("group", name="Sound shape")).to_have_accessible_name(
+        "Sound shape. Dashed outline: Starting values."
+    )
 
 
 def test_with_the_ai_service_stopped_the_page_says_so_and_still_works(app):

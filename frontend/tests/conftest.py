@@ -15,6 +15,7 @@ were stopped. Those five ports must be free: the run checks them first.
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import time
@@ -522,6 +523,19 @@ class App:
             self.send(0x80, note, 0)
         self.page.wait_for_timeout(wait_ms)
         return self.loudest()
+
+
+# The header's account button: "Sign in" for a guest, the username when signed in.
+ACCOUNT_BUTTON = re.compile(r"^(Sign in or create an account|Account: .+)$")
+
+
+def open_account(page):
+    """The account panel under the header's account button, opened if it is closed."""
+    panel = page.get_by_role("region", name="Account")
+    if not panel.is_visible():
+        page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON).click()
+    expect(panel).to_be_visible()
+    return panel
 
 
 def started_after_the_first(app) -> list[float]:

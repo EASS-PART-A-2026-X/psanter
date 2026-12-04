@@ -40,7 +40,7 @@ def test_a_click_low_on_a_key_is_harder_than_one_higher_up(app):
 
 
 def test_piano_plugged_in_after_connecting_is_found(app):
-    assert app.midi_status.inner_text() == "A harder press on its keys plays louder."
+    assert app.midi_status.inner_text() == ""  # nothing to say before MIDI is asked for
     app.kb.get_by_role("button", name="Connect a MIDI piano").click()
     expect(app.midi_status).to_have_text(
         "No MIDI piano found. Plug it in: it connects by itself."

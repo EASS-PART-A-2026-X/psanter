@@ -4,14 +4,15 @@ person sees and can do."""
 
 import urllib.error
 
-from conftest import COOKIE, App
+from conftest import ACCOUNT_BUTTON, COOKIE, App, open_account
 from playwright.sync_api import expect
 
 NEWBIE = ("newbie", "newbie-password")
 
 
 def account(app: App):
-    return app.page.get_by_role("region", name="Account")
+    """The account panel, opened from the header when it is closed."""
+    return open_account(app.page)
 
 
 def fill_account(app: App, username: str, password: str) -> None:
@@ -146,8 +147,41 @@ def test_delete_the_account(app):
     bar.get_by_role("button", name="Delete account").click()
     bar.get_by_role("button", name="Yes, delete it").click()
     expect(app.notice).to_have_text("Deleted the account tester and its presets.")
-    expect(bar.get_by_role("button", name="Sign in")).to_be_visible()
+    expect(account(app).get_by_role("button", name="Sign in")).to_be_visible()
     expect(app.items).to_have_count(3)  # back to the demos
     assert not can_sign_in(app.backend, "tester", "tester-password")
     cookies = app.page.context.cookies()
     assert [c for c in cookies if c["name"] == COOKIE] == []  # the browser forgot it
+
+
+def test_the_account_menu_opens_closes_and_gives_the_focus_back(new_page, backend):
+    app = App(new_page(), backend).open()
+    page = app.page
+    button = page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON)
+    panel = page.get_by_role("region", name="Account")
+    expect(button).to_have_text("Sign in")
+    expect(button).to_have_accessible_name("Sign in or create an account")
+    expect(panel).to_be_hidden()
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(panel.get_by_label("Username")).to_be_focused()  # ready to type
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    expect(button).to_be_focused()  # back where the player was
+    button.click()
+    page.get_by_role("heading", name="Presets").click()  # a click anywhere else
+    expect(panel).to_be_hidden()
+    assert app.errors == []
+
+
+def test_the_account_button_shows_who_is_signed_in(app):
+    button = app.page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON)
+    expect(button).to_have_text("tester")
+    expect(button).to_have_accessible_name("Account: tester")
+    button.click()
+    panel = app.page.get_by_role("region", name="Account")
+    expect(panel.get_by_role("button", name="Sign out")).to_be_focused()
+    panel.get_by_role("button", name="Delete account").click()
+    panel.get_by_role("button", name="Keep it").click()
+    # Keep it removes the question: the focus goes back to Delete account.
+    expect(panel.get_by_role("button", name="Delete account")).to_be_focused()
