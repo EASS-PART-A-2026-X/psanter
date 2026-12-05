@@ -1,71 +1,33 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import {
-  NUMBER_FIELDS,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import {
   rounded,
   type NumberField,
   type NumberName,
   type Shape,
 } from "./fields.ts";
-
-// The axes, clockwise from the top: first the chord's size, then how it sounds.
-const ORDER: NumberName[] = [
-  "density",
-  "spread",
-  "space",
-  "ring_s",
-  "attack_ms",
-  "strum_ms",
-  "velocity",
-  "tone",
-];
-const AXES: NumberField[] = ORDER.map((name) =>
-  NUMBER_FIELDS.find((field) => field.name === name)!,
-);
+import {
+  AXES,
+  angle,
+  outline,
+  pointAt,
+  ring,
+  share,
+  shortName,
+  within,
+} from "./radarGeometry.ts";
 
 // Sizes in the drawing's own units (its viewBox). The lowest value sits on a
 // small inner ring, not on the centre, so that every point can still be grabbed.
-const CENTER = { x: 200, y: 180 };
+const CX = 200;
+const CY = 180;
 const INNER = 26;
 const OUTER = 124;
-
-const within = (value: number, low: number, high: number) =>
-  Math.min(high, Math.max(low, value));
-/** "Density" for "Density", "Strum" for "Strum (ms)". */
-const shortName = (field: NumberField) => field.label.replace(/ \(.*\)$/, "");
-/** The angle of axis i: the first points up, then every 45 degrees clockwise. */
-const angle = (i: number) => ((-90 + i * 45) * Math.PI) / 180;
-/** How far along its range a value is: 0 at the lowest, 1 at the highest. */
-const share = (field: NumberField, value: number) =>
-  within((value - field.min) / (field.max - field.min), 0, 1);
-
-function pointAt(i: number, part: number): [number, number] {
-  const distance = INNER + part * (OUTER - INNER);
-  return [
-    CENTER.x + distance * Math.cos(angle(i)),
-    CENTER.y + distance * Math.sin(angle(i)),
-  ];
-}
-
-/** The corners of a shape, in the form an SVG polygon wants: "x,y x,y …". */
-function outline(shape: Shape): string {
-  return AXES.map((field, i) =>
-    pointAt(i, share(field, shape[field.name]))
-      .map((n) => n.toFixed(1))
-      .join(","),
-  ).join(" ");
-}
-
-/** A ring through all eight axes at one distance from the centre. */
-function ring(distance: number): string {
-  return AXES.map((_, i) =>
-    [
-      CENTER.x + distance * Math.cos(angle(i)),
-      CENTER.y + distance * Math.sin(angle(i)),
-    ]
-      .map((n) => n.toFixed(1))
-      .join(","),
-  ).join(" ");
-}
 
 /** Page Up and Page Down move a tenth of the range, in whole steps. */
 const bigStep = (field: NumberField) =>
@@ -75,34 +37,62 @@ const bigStep = (field: NumberField) =>
   );
 
 type Props = {
-  /** What the form's fields hold now. */
+  /** The sound on the table. */
   shape: Shape;
-  /** Drawn as a dashed outline, to compare with. */
-  saved: Shape;
-  /** What the dashed outline is: "Saved" or "Starting values". */
-  savedLabel: string;
-  /** A point was moved: the field should now hold this value. */
+  /** The mood's starting sound, drawn as a dashed outline to compare with. */
+  start: Shape;
+  /** What the dashed outline is, for screen readers: "Dreamy's starting sound". */
+  startLabel: string;
+  /** A point was moved: the sound should now hold this value. */
   onChange: (name: NumberName, value: number) => void;
+  /** Which axis the value box should show: the one hovered, dragged or focused. */
+  onShow: (axis: number | null) => void;
 };
 
-/** The eight number fields as one shape. Drag a point along its line, or pick it
+/** The sound's eight numbers as one shape. Drag a point along its line, or pick it
  * with Tab and use the arrow keys, Page Up, Page Down, Home and End. */
-function Radar({ shape, saved, savedLabel, onChange }: Props) {
+function Radar({ shape, start, startLabel, onChange, onShow }: Props) {
+  const dots = useId(); // the halftone pattern's id, unique on the page
   const drawing = useRef<SVGSVGElement>(null);
   const points = useRef<(SVGGElement | null)[]>([]);
   // Which pointer (mouse, finger or pen) is dragging, and which axis. A ref, not
   // state: the next pointer move may arrive before React draws again, and it must
   // already know.
-  const dragging = useRef<{ axis: number; pointer: number } | null>(null);
+  const dragging = useRef<{
+    axis: number;
+    pointer: number;
+    moved: boolean;
+  } | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
+  // A point that was just let go: a thin ring ripples out from it, once.
+  const [settled, setSettled] = useState<{
+    axis: number;
+    count: number;
+  } | null>(null);
   const shown = dragged ?? hovered ?? focused;
 
-  /** Put a value in the field, inside its limits and in the field's own format. */
+  function show(next: {
+    dragged?: number | null;
+    hovered?: number | null;
+    focused?: number | null;
+  }) {
+    const d = next.dragged !== undefined ? next.dragged : dragged;
+    const h = next.hovered !== undefined ? next.hovered : hovered;
+    const f = next.focused !== undefined ? next.focused : focused;
+    if (next.dragged !== undefined) setDragged(d);
+    if (next.hovered !== undefined) setHovered(h);
+    if (next.focused !== undefined) setFocused(f);
+    onShow(d ?? h ?? f);
+  }
+
+  /** Put a value in the sound, inside its limits and in the field's own format. */
   function set(field: NumberField, value: number) {
     const next = rounded(within(value, field.min, field.max), field);
-    if (next !== shape[field.name]) onChange(field.name, next);
+    if (next === shape[field.name]) return;
+    if (dragging.current) dragging.current.moved = true;
+    onChange(field.name, next);
   }
 
   /** Where the pointer is, in the drawing's own units. */
@@ -116,8 +106,8 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
 
   /** The axis whose line is closest in direction to a point, if it is on the chart. */
   function axisNear(at: DOMPoint): number | null {
-    const dx = at.x - CENTER.x;
-    const dy = at.y - CENTER.y;
+    const dx = at.x - CX;
+    const dy = at.y - CY;
     if (Math.hypot(dx, dy) > OUTER + 36) return null;
     const degrees = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
     return ((Math.round(degrees / 45) % 8) + 8) % 8;
@@ -127,8 +117,7 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
   function dragTo(i: number, at: DOMPoint) {
     const field = AXES[i];
     const along =
-      (at.x - CENTER.x) * Math.cos(angle(i)) +
-      (at.y - CENTER.y) * Math.sin(angle(i));
+      (at.x - CX) * Math.cos(angle(i)) + (at.y - CY) * Math.sin(angle(i));
     const part = within((along - INNER) / (OUTER - INNER), 0, 1);
     const steps = Math.round((part * (field.max - field.min)) / field.nudge);
     set(field, field.min + steps * field.nudge);
@@ -140,16 +129,18 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
     const at = pointer(event);
     if (!at) return;
     const handle = (event.target as Element).closest("[data-axis]");
-    // A press that is not on a point counts only on the chart itself: not on the
-    // centre, where it would pick an axis by chance, and not on a label.
-    const distance = Math.hypot(at.x - CENTER.x, at.y - CENTER.y);
+    // A finger moves a point only from its handle, so scrolling the page over the
+    // radar never changes the sound. A mouse may press anywhere on the chart, but
+    // not on the centre, where it would pick an axis by chance, nor on a label.
+    if (!handle && event.pointerType !== "mouse") return;
+    const distance = Math.hypot(at.x - CX, at.y - CY);
     if (!handle && (distance < INNER / 2 || distance > OUTER + 8)) return;
     const i = handle ? Number(handle.getAttribute("data-axis")) : axisNear(at);
     if (i === null) return;
     event.preventDefault(); // no text selection while dragging
     drawing.current?.setPointerCapture(event.pointerId);
-    dragging.current = { axis: i, pointer: event.pointerId };
-    setDragged(i);
+    dragging.current = { axis: i, pointer: event.pointerId, moved: false };
+    show({ dragged: i });
     points.current[i]?.focus({ preventScroll: true });
     dragTo(i, at);
   }
@@ -159,7 +150,7 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
     if (!at) return;
     const drag = dragging.current;
     if (drag === null) {
-      if (event.pointerType === "mouse") setHovered(axisNear(at));
+      if (event.pointerType === "mouse") show({ hovered: axisNear(at) });
     } else if (event.pointerId === drag.pointer) {
       // No button held any more: it was let go where the radar could not hear it,
       // outside the window for example. The drag is over.
@@ -169,9 +160,16 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
   }
 
   function stopDragging(event: PointerEvent<SVGSVGElement>) {
-    if (dragging.current?.pointer !== event.pointerId) return; // another finger
+    const drag = dragging.current;
+    if (drag?.pointer !== event.pointerId) return; // another finger
     dragging.current = null;
-    setDragged(null);
+    if (drag.moved) {
+      setSettled((before) => ({
+        axis: drag.axis,
+        count: (before?.count ?? 0) + 1,
+      }));
+    }
+    show({ dragged: null });
   }
 
   function onKeyDown(event: KeyboardEvent<SVGGElement>, field: NumberField) {
@@ -191,31 +189,36 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
     set(field, moves[event.key]);
   }
 
-  const shownField = shown === null ? null : AXES[shown];
   return (
     <figure className={dragged === null ? "radar" : "radar dragging"}>
       <svg
         ref={drawing}
         viewBox="-16 0 432 360"
         role="group"
-        // No legend on screen: the name says what the dashed outline is.
-        aria-label={`Sound shape. Dashed outline: ${savedLabel}.`}
+        aria-label={`Sound shape. Dashed outline: ${startLabel}.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stopDragging}
         onPointerCancel={stopDragging}
-        onPointerLeave={() => setHovered(null)}
+        onPointerLeave={() => show({ hovered: null })}
       >
+        <defs>
+          {/* Halftone dots in the mood's ink: the shape looks printed. */}
+          <pattern id={dots} width="6" height="6" patternUnits="userSpaceOnUse">
+            <circle className="dot" cx="3" cy="3" r="1.35" />
+          </pattern>
+        </defs>
         {[0, 1 / 3, 2 / 3, 1].map((part) => (
           <polygon
             key={part}
             className="ring"
-            points={ring(INNER + part * (OUTER - INNER))}
+            points={ring(INNER + part * (OUTER - INNER), CX, CY)}
           />
         ))}
+        <polygon className="ring-deco" points={ring(OUTER + 7, CX, CY)} />
         {AXES.map((field, i) => {
-          const [x1, y1] = pointAt(i, 0);
-          const [x2, y2] = pointAt(i, 1);
+          const [x1, y1] = pointAt(i, 0, INNER, OUTER, CX, CY);
+          const [x2, y2] = pointAt(i, 1, INNER, OUTER, CX, CY);
           return (
             <line
               key={field.name}
@@ -227,9 +230,20 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
             />
           );
         })}
-        <polygon className="saved" points={outline(saved)} />
-        <polygon className="shape" points={outline(shape)} />
-        <circle className="hub" cx={CENTER.x} cy={CENTER.y} r={3} />
+        <polygon
+          className="saved"
+          points={outline(start, INNER, OUTER, CX, CY)}
+        />
+        <polygon
+          key={settled ? `fill-${settled.count}` : "fill"}
+          className={settled ? "shape settle" : "shape"}
+          points={outline(shape, INNER, OUTER, CX, CY)}
+        />
+        <polygon
+          className="shape-dots"
+          points={outline(shape, INNER, OUTER, CX, CY)}
+          fill={`url(#${dots})`}
+        />
         {AXES.map((field, i) => {
           const cos = Math.cos(angle(i));
           const sin = Math.sin(angle(i));
@@ -238,12 +252,8 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
             <text
               key={field.name}
               className={i === shown ? "label on" : "label"}
-              x={CENTER.x + distance * cos}
-              y={
-                CENTER.y +
-                distance * sin +
-                (sin < -0.3 ? -2 : sin > 0.3 ? 12 : 5)
-              }
+              x={CX + distance * cos}
+              y={CY + distance * sin + (sin < -0.3 ? -2 : sin > 0.3 ? 12 : 5)}
               textAnchor={cos > 0.3 ? "start" : cos < -0.3 ? "end" : "middle"}
             >
               {shortName(field)}
@@ -252,7 +262,7 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
         })}
         {AXES.map((field, i) => {
           const value = within(shape[field.name], field.min, field.max);
-          const [x, y] = pointAt(i, share(field, value));
+          const [x, y] = pointAt(i, share(field, value), INNER, OUTER, CX, CY);
           return (
             <g
               key={field.name}
@@ -270,24 +280,18 @@ function Radar({ shape, saved, savedLabel, onChange }: Props) {
               aria-valuenow={value}
               aria-valuetext={field.shown(value)}
               onKeyDown={(event) => onKeyDown(event, field)}
-              onFocus={() => setFocused(i)}
-              onBlur={() => setFocused(null)}
+              onFocus={() => show({ focused: i })}
+              onBlur={() => show({ focused: null })}
             >
+              {settled?.axis === i && (
+                <circle key={settled.count} className="ripple" r={8} />
+              )}
               <circle className="hit" r={16} />
-              <circle className="knob" r={8} />
+              <circle className="knob" r={7} />
             </g>
           );
         })}
       </svg>
-      <figcaption>
-        <p className="radar-readout">
-          {shownField
-            ? `${shortName(shownField)}: ${shownField.shown(
-                within(shape[shownField.name], shownField.min, shownField.max),
-              )}, ${shownField.low} to ${shownField.high}`
-            : "Drag a point, or pick one with Tab and use the arrow keys."}
-        </p>
-      </figcaption>
     </figure>
   );
 }

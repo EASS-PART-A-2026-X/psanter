@@ -31,7 +31,7 @@ export const NUMBER_FIELDS = [
   },
   {
     name: "velocity",
-    label: "Velocity",
+    label: "Loudness", // the field is "velocity", as in MIDI; the page says it plainly
     hint: "soft to loud",
     min: 1,
     max: 127,

@@ -43,7 +43,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 ## Brand Commitments
 
 - **Name:** Psanter.
-- **Binding visual reference:** the Lecture 1 mockup "Psanter" (https://claude.ai/artifact/BfDhb8zMyPdEm81UMVmM7w), the poster look the owner chose as the target for the app. The README's `docs/images/design-preview.gif` shows it cycling through the moods.
+- **Binding visual reference:** the Lecture 1 mockup "Psanter" (https://claude.ai/artifact/BfDhb8zMyPdEm81UMVmM7w), the poster look the owner chose as the target for the app. `docs/images/design-preview.gif` shows it cycling through the moods.
 - **Voice:**
   - Plain words in short sentences, with no theory jargon in the controls.
   - Each number says in words what its two ends sound like (thin to full, warm to bright, room to hall).
@@ -52,7 +52,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 ## Evidence on Hand
 
 - **Screenshots:**
-  - `docs/images/psanter.png` shows the current page;
+  - `docs/images/psanter.jpg` shows the current page;
   - `docs/images/design-preview.gif` shows the mockup.
 - **Demo presets:** Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
 - **AI evaluation:** results are in the README's Evaluation section. TestModel baseline 27/30; qwen2.5:7b 83/90 and 82/90.

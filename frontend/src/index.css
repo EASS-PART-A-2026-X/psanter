@@ -14,7 +14,8 @@
   --brass: #86672f; /* double rules, the saved shape */
   --danger: #a3261a;
   --ok: #2f6b3c;
-  --accent: #5e4b9c; /* the mood's ink (dreamy until moods colour the page) */
+  /* The playing mood's ink, set on the root by moods.ts (dreamy's until then). */
+  --accent: var(--acc-lt, #5e4b9c);
   --on-accent: #f4f0e6;
   /* The keyboard is ivory and ebony in both themes. */
   --kb-frame: #17150f;
@@ -29,6 +30,9 @@
   --font-ui: "Barlow", "Segoe UI", system-ui, sans-serif;
   --font-cond: "Barlow Condensed", "Arial Narrow", sans-serif;
   --cut: 16px; /* the panels' chamfered corners */
+  /* Paper grain: faint specks of ink, drawn by the browser from a few lines of
+     SVG noise, so the paper is never one flat colour. */
+  --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.09 0 0 0 0 0.08 0 0 0 0 0.06 3 0 0 0 -1.5'/></filter><rect width='160' height='160' filter='url(%23g)' opacity='0.16'/></svg>");
 }
 
 /* Dark: the same paper and ink at night. */
@@ -44,15 +48,17 @@
     --brass: #b8945a;
     --danger: #e07462;
     --ok: #7cc08a;
-    --accent: #a897d9;
+    --accent: var(--acc-dk, #a897d9);
     --on-accent: #14120e;
     --kb-frame: #0a0908;
     --key-w: #e9e3d3;
     --key-w-lip: #b8af9c;
+    --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.9 0 0 0 0 0.83 3 0 0 0 -1.5'/></filter><rect width='160' height='160' filter='url(%23g)' opacity='0.07'/></svg>");
   }
 }
 
 :root[data-theme="dark"] {
+  --grain: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.93 0 0 0 0 0.9 0 0 0 0 0.83 3 0 0 0 -1.5'/></filter><rect width='160' height='160' filter='url(%23g)' opacity='0.07'/></svg>");
   color-scheme: dark;
   --bg: #12110e;
   --panel: #1b1915;
@@ -63,7 +69,7 @@
   --brass: #b8945a;
   --danger: #e07462;
   --ok: #7cc08a;
-  --accent: #a897d9;
+  --accent: var(--acc-dk, #a897d9);
   --on-accent: #14120e;
   --kb-frame: #0a0908;
   --key-w: #e9e3d3;
@@ -76,7 +82,7 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--grain), var(--bg);
   color: var(--ink);
   font: 15px/1.45 var(--font-ui);
   -webkit-font-smoothing: antialiased;
@@ -183,10 +189,6 @@ select {
   margin-left: auto;
 }
 
-.lead {
-  color: var(--muted);
-}
-
 /* Buttons. :where() keeps these at zero specificity, so a component's own class
    always wins. Sending a form is the main action: ink, with the mood's shadow. */
 :where(button:not(.key)) {
@@ -237,6 +239,26 @@ select {
   color: var(--bg);
 }
 
+/* Pressing a button is pressing a printing block onto paper: it goes down for
+   as long as it is held, at once, like a key. A button with a hard shadow sinks
+   all the way into it; any other moves 1px. */
+button:not(.key):not(:disabled):active {
+  translate: var(--sink, 1px 1px);
+}
+
+:where(button[type="submit"]:not(.secondary), button.primary),
+.mm-trigger,
+.pedal[aria-pressed="true"] {
+  --sink: 3px 3px;
+}
+
+button[type="submit"]:not(.secondary):not(:disabled):active,
+button.primary:not(:disabled):active,
+.mm-trigger:active,
+.pedal[aria-pressed="true"]:active {
+  box-shadow: none;
+}
+
 /* Fields: printed boxes with a visible edge (3:1 or more against the panel). */
 :where(input:not([type="checkbox"]), select) {
   min-height: 38px;
@@ -283,7 +305,7 @@ input[type="checkbox"] {
   align-content: start;
   min-width: 0;
   padding: 18px 20px 20px;
-  background: var(--panel);
+  background: var(--grain), var(--panel);
   clip-path: polygon(
     var(--c) 0,
     100% 0,
@@ -308,6 +330,27 @@ input[type="checkbox"] {
 
 .tag > span {
   transform: skewX(12deg);
+}
+
+/* The plate for the player's next step (Play, then Shape, then Save): its outline
+   and its tag take the mood's ink. */
+.plate {
+  transition: background-color 400ms ease;
+}
+
+.plate .tag {
+  transition:
+    background-color 400ms ease,
+    color 400ms ease;
+}
+
+.plate.lit {
+  background: var(--accent);
+}
+
+.plate.lit .sec-head .tag {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* The success message. Always on the page, so screen readers hear it change. */
@@ -340,54 +383,6 @@ input[type="checkbox"] {
   color: var(--ink);
 }
 
-/* The preset list. */
-.presets {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.presets li {
-  border: 1.5px solid var(--rule-soft);
-  background: var(--bg);
-  padding: 8px 12px;
-}
-
-.presets li:has(details[open]) {
-  border-color: var(--ink);
-}
-
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.preset-form {
-  margin-top: 12px;
-}
-
-/* The fields, with the radar beside them; one above the other on a narrow screen. */
-.form-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-  gap: 16px;
-  align-items: start;
-}
-
-@media (max-width: 40rem) {
-  .form-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 12px 16px;
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -400,50 +395,6 @@ summary {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.field.checkbox {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.field-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* Under each number: nothing, until the value is outside its limits (then the
-   limits, in red) or the cursor left and it was corrected (then why). Two lines
-   are kept for either, so the form keeps its size when a note appears. If it
-   grew, it would move the buttons away from a click that has already begun. */
-.field-note {
-  min-height: 2lh;
-  font-size: 12px;
-}
-
-.field-note .limits {
-  display: none;
-  color: var(--danger);
-}
-
-.field input:invalid + .field-note .limits {
-  display: block;
-}
-
-.field-note:has(.corrected) .limits {
-  display: none;
-}
-
-/* A number outside its limits is marked while it is being typed. */
-.field input[type="number"]:invalid {
-  border-color: var(--danger);
-  box-shadow: 0 0 0 1px var(--danger);
-}
-
-.field small.corrected {
-  color: var(--brass);
 }
 
 .buttons {
@@ -495,15 +446,19 @@ summary {
   cursor: pointer;
 }
 
+/* Real ivory ages unevenly: each white key has its own, barely different tint
+   (--age, from Keyboard.tsx). The letters are a shade darker than the label
+   colour, so they keep their contrast on the most aged key. */
 .key.white {
+  --ivory: color-mix(in oklab, var(--key-w), #c2ae7e calc(var(--age, 0) * 14%));
   height: 100%;
   background: linear-gradient(
     to bottom,
     var(--key-w-lip) 0,
-    var(--key-w) 9px,
-    var(--key-w)
+    var(--ivory) 9px,
+    var(--ivory)
   );
-  color: var(--key-label);
+  color: color-mix(in oklab, var(--key-label), var(--key-ink) 25%);
   border-right: 2px solid var(--kb-frame);
   border-radius: 0 0 4px 4px;
   box-shadow: inset 0 -6px 0 var(--key-w-lip);
@@ -546,7 +501,20 @@ summary {
 .key.black.pressed {
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: none;
+}
+
+/* A pressed key goes down: it sinks 2px into the frame, and the lip at its front
+   edge gets thinner, as on a real piano. */
+.key.white.pressed {
+  translate: 0 2px;
+  box-shadow: inset 0 -3px 0 color-mix(in oklab, var(--accent), #000 30%);
+}
+
+.key.black.pressed {
+  translate: 0 2px;
+  box-shadow:
+    inset 0 -2px 0 color-mix(in oklab, var(--accent), #000 35%),
+    0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 .next-number {
@@ -565,15 +533,113 @@ summary {
   color: var(--key-ink);
 }
 
-.readout {
-  min-height: 3em;
+/* The chord readout: its line kept free from the start, and while it is hidden. */
+.kb-say {
+  display: grid;
+  align-content: start;
+  min-height: 38px;
   font-size: 15px;
 }
 
-.strength {
+.kb-say p {
+  line-height: 1.5;
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+}
+
+.idle-hint {
   color: var(--muted);
 }
 
+.idle-hint .on-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .idle-hint .on-keys {
+    display: none;
+  }
+
+  .idle-hint .on-touch {
+    display: inline;
+  }
+}
+
+/* What is playing: what the chord does, big in the mood's ink, then its numeral
+   and its notes. Each new chord gives it a small pop. */
+.now {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+
+.now .role {
+  font: 800 30px/1 var(--font-cond);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.now .numeral {
+  font: 700 14px var(--font-cond);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.now .notes {
+  font: 600 20px/1 var(--font-cond);
+  letter-spacing: 0.06em;
+  word-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.now .role,
+.now .notes {
+  display: inline-block;
+  animation: hit 240ms ease-out;
+}
+
+@keyframes hit {
+  from {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+/* A narrow screen wraps the line in two: room for both from the start, so the
+   keys stay put from one chord to the next. */
+@media (max-width: 640px) {
+  .readout {
+    min-height: 62px;
+  }
+
+  .kb-say {
+    min-height: 62px;
+  }
+
+  .now .role {
+    font-size: 26px;
+  }
+}
+
+/* The key pressed isn't in the scale: the nearest chord that fits played. */
+.now .snap {
+  align-self: center;
+  padding: 1px 6px;
+  border: 1px solid var(--brass);
+  color: var(--brass);
+  font: 700 11px var(--font-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Octave and MIDI share one row while there is room. */
+.kb-tools,
 .octave,
 .midi {
   display: flex;
@@ -617,7 +683,7 @@ summary {
 }
 
 .radar .shape {
-  fill: color-mix(in oklab, var(--accent) 16%, transparent);
+  fill: color-mix(in oklab, var(--accent) 12%, transparent);
   stroke: var(--ink);
   stroke-width: 2;
   stroke-linejoin: round;
@@ -669,41 +735,6 @@ summary {
 
 .radar figcaption {
   font-size: 14px;
-}
-
-/* Always two lines high, whatever it says, so nothing below it moves. */
-.radar-readout {
-  min-height: 2lh;
-  margin: 4px 0;
-}
-
-/* Ask AI: the description and its button on one line, above the add form. */
-.ask-ai {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.ask-ai label {
-  font: 700 13px var(--font-cond);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.ask-ai-row {
-  display: flex;
-  gap: 8px;
-}
-
-.ask-ai-row input {
-  flex: 1;
-  min-width: 0;
-}
-
-.ask-ai small {
-  color: var(--muted);
 }
 
 /* Turns while the AI thinks. Slower for people who asked for less motion. */
@@ -792,10 +823,6 @@ kbd {
   background: var(--ink); /* on the page, so ink in both themes */
   color: var(--bg);
   font: 800 12px var(--font-cond);
-}
-
-.note-press {
-  font-weight: 600;
 }
 
 .note-numeral {
@@ -944,4 +971,1448 @@ kbd {
   *::after {
     transition: none !important;
   }
+}
+
+/* ===== The one editor: Mood and Shape side by side, Play, then Save ===== */
+
+.top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 20px 24px;
+  align-items: stretch;
+}
+
+@media (max-width: 980px) {
+  .top-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* A brass double rule, as between the columns of a playbill. */
+.rule {
+  flex: 1;
+  min-width: 20px;
+  height: 5px;
+  border-top: 1px solid var(--brass);
+  border-bottom: 1px solid var(--brass);
+}
+
+.icon-btn {
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid var(--rule-soft);
+  box-shadow: none;
+}
+
+.icon-btn:hover {
+  border-color: var(--ink);
+}
+
+.icon-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* ----- The Mood hero ----- */
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hero-bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.ask-link {
+  min-height: 36px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: 600 14px var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.ask-link:hover {
+  background: transparent;
+  text-decoration-thickness: 3px;
+}
+
+.ask-link svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+/* The sunburst and the halftone dots behind the mood's name. */
+.hero-art {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px 0;
+  min-width: 0;
+}
+
+.hero-art::before {
+  content: "";
+  position: absolute;
+  inset: -60% -20% -20% -40%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from -90deg at 30% 100%,
+    color-mix(in oklab, var(--accent) 11%, transparent) 0deg 5deg,
+    transparent 5deg 12deg
+  );
+  mask-image: radial-gradient(circle at 30% 100%, #000 15%, transparent 72%);
+}
+
+.hero-art::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 60%;
+  height: 85%;
+  pointer-events: none;
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--accent) 34%, transparent) 1.2px,
+    transparent 1.7px
+  );
+  background-size: 7px 7px;
+  mask-image: linear-gradient(225deg, #000 10%, transparent 65%);
+}
+
+.wipe {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 70%;
+  z-index: 0;
+  background: var(--accent);
+  transform: translateX(-160%) skewX(-18deg);
+  pointer-events: none;
+  animation: wipe 560ms cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+
+@keyframes wipe {
+  to {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.title-box {
+  position: relative;
+  z-index: 1;
+  height: clamp(110px, 17vw, 210px);
+  display: flex;
+  align-items: center;
+  overflow-x: clip;
+  padding-left: 4px;
+}
+
+/* A laptop screen shows the keyboard too: a lower title there. */
+@media (min-width: 981px) and (max-height: 820px) {
+  .title-box {
+    height: clamp(96px, 12vw, 150px);
+  }
+}
+
+.scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font: 700 15px var(--font-cond);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.scale .theory {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.preset-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+/* The brass diamond belongs to the tag, so a narrow screen wraps them together. */
+.preset-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  transform: rotate(45deg);
+  background: var(--brass);
+}
+
+.edited {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hero-msg {
+  max-width: 60ch;
+  font-size: 14px;
+}
+
+/* The mood menu: its button, and the panel with the nine moods and Ask AI. */
+.mm {
+  position: relative;
+  margin-left: auto;
+}
+
+.mm-trigger {
+  min-height: 44px;
+  gap: 10px;
+  padding: 0 14px 0 12px;
+  background: var(--panel);
+  box-shadow: 3px 3px 0 var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mm-trigger:hover {
+  background: var(--panel);
+}
+
+.mm-dia {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  transform: rotate(45deg);
+  background: var(--accent);
+}
+
+.mm-name {
+  font-size: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chev {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.mm.open .chev {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.mm-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(340px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--accent);
+}
+
+.mm-list {
+  display: grid;
+  gap: 2px;
+}
+
+/* Each mood in its own ink: the light or the dark one, with the page. */
+.mm-item {
+  --ti: var(--tl);
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mm-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skewX(-10deg);
+}
+
+.mm-item:hover {
+  background: transparent;
+}
+
+.mm-item:hover::before {
+  background: var(--panel-2);
+}
+
+.mm-item[aria-checked="true"] {
+  color: var(--bg);
+}
+
+.mm-item[aria-checked="true"]::before {
+  background: var(--ink);
+  box-shadow: 4px 4px 0 var(--ti);
+}
+
+.mm-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.mm-item .nm {
+  font-size: 21px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.t-dia {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  transform: rotate(45deg);
+  background: var(--ti);
+}
+
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1.5px solid var(--muted);
+  background: var(--bg);
+}
+
+.ask:focus-within {
+  border-color: var(--ink);
+}
+
+.ask input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+}
+
+.ask input:focus-visible {
+  box-shadow: none;
+}
+
+.ask button[type="submit"] {
+  min-height: 34px;
+  padding: 0 12px;
+}
+
+:where(button[aria-disabled="true"]) {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ask-guest,
+.ai-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1.5px dashed var(--muted);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ai-wait {
+  border-style: solid;
+}
+
+.ai-wait b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.err {
+  font-size: 13px;
+}
+
+/* ----- The nine letterings of the mood's name ----- */
+
+.title {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  line-height: 1;
+  color: var(--accent);
+  font-family: var(--word-font);
+  font-style: var(--word-style);
+  font-weight: var(--word-wght);
+  text-transform: var(--word-case);
+}
+
+.ch {
+  display: inline-block;
+  transform: translateY(var(--y, 0em)) rotate(var(--r, 0deg)) scale(var(--s, 1));
+  /* The hover wave (MoodTitle.tsx) moves translate and scale, which add to the
+     transform above instead of replacing it. */
+  transition:
+    translate 520ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.title.enter .ch {
+  animation-duration: var(--ed, 600ms);
+  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+  animation-fill-mode: both;
+  animation-delay: calc(var(--i) * var(--st, 50ms) + 120ms);
+}
+
+/* Dreamy: a soft wave and a faint double exposure, gently floating. */
+.t-dreamy {
+  letter-spacing: 0.02em;
+}
+
+.t-dreamy .ch {
+  text-shadow: 0.07em -0.06em 0
+    color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.t-dreamy:not(.enter) .ch {
+  animation: float 6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.7s);
+}
+
+.t-dreamy.enter .ch {
+  animation-name: e-drift;
+  --ed: 1000ms;
+  --st: 70ms;
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(calc(var(--y, 0em) - 0.06em));
+  }
+}
+
+/* Bright: chunky sticker letters that bounce in. */
+.t-bright {
+  letter-spacing: -0.02em;
+}
+
+.t-bright .ch {
+  -webkit-text-stroke: 0.03em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.07em 0.07em 0 var(--ink);
+}
+
+.t-bright.enter .ch {
+  animation-name: e-pop;
+  --ed: 520ms;
+  --st: 45ms;
+  animation-timing-function: cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+/* Hopeful: letters climb along a rising horizon line. */
+.t-hopeful {
+  padding-bottom: 0.2em;
+}
+
+.t-hopeful::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -0.1em;
+  bottom: 0.06em;
+  height: 0.03em;
+  min-height: 2px;
+  background: var(--brass);
+  transform-origin: 0 50%;
+  transform: rotate(-4deg);
+}
+
+.t-hopeful.enter .ch {
+  animation-name: e-rise;
+  --ed: 760ms;
+  --st: 70ms;
+}
+
+/* Lo-fi: typed onto a strip of masking tape, printed slightly off register. */
+.t-lofi {
+  padding: 0.1em 0.4em 0.14em;
+  background: #e4d7ae;
+  color: #17150f;
+  transform: rotate(-2.5deg);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    98.5% 14%,
+    100% 28%,
+    98.5% 42%,
+    100% 57%,
+    98.5% 71%,
+    100% 86%,
+    98.5% 100%,
+    0 100%,
+    1.5% 86%,
+    0 71%,
+    1.5% 57%,
+    0 42%,
+    1.5% 28%,
+    0 14%
+  );
+}
+
+.t-lofi .ch {
+  text-shadow:
+    -0.045em 0 0 color-mix(in oklab, var(--acc-lt, #8c4e3d) 70%, transparent),
+    0.04em 0.025em 0 color-mix(in oklab, #3f7f7a 65%, transparent);
+}
+
+.t-lofi.enter .ch {
+  animation-name: e-type;
+  --ed: 1ms;
+  --st: 60ms;
+  animation-timing-function: step-end;
+}
+
+/* Jazzy: brass deco rules, letters swinging. */
+.t-jazzy {
+  padding: 0.14em 0.45em 0.18em;
+  border-block: 0.06em double var(--brass);
+}
+
+.t-jazzy::before,
+.t-jazzy::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0.11em;
+  height: 0.11em;
+  background: var(--brass);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.t-jazzy::before {
+  left: 0.1em;
+}
+
+.t-jazzy::after {
+  right: 0.1em;
+}
+
+.t-jazzy.enter .ch {
+  animation-name: e-swing;
+  --ed: 620ms;
+  --st: 50ms;
+}
+
+/* Dark: a heavy black slab, letters sinking. */
+.t-dark {
+  padding: 0.04em 0.32em 0.14em;
+  background: #17150f;
+  color: #efe8d8;
+  box-shadow:
+    0 0 0 1px var(--brass),
+    0 0.09em 0 var(--accent);
+}
+
+.t-dark.enter .ch {
+  animation-name: e-sink;
+  --ed: 1100ms;
+  --st: 80ms;
+}
+
+/* Mysterious: wide temple capitals drifting in and out of fog. */
+.t-mysterious {
+  padding-inline: 0.55em 0.4em;
+  letter-spacing: 0.14em;
+  mask-image: linear-gradient(100deg, #000 30%, rgb(0 0 0 / 0.2) 50%, #000 70%);
+  mask-size: 300% 100%;
+  animation: fog 9s linear infinite;
+}
+
+.t-mysterious::before,
+.t-mysterious::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0.13em;
+  height: 0.13em;
+  border: 0.02em solid var(--brass);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.t-mysterious::before {
+  left: 0.12em;
+}
+
+.t-mysterious::after {
+  right: 0.04em;
+}
+
+.t-mysterious.enter .ch {
+  animation-name: e-fade;
+  --ed: 1400ms;
+  animation-delay: calc(var(--d, 0ms) + 120ms);
+}
+
+@keyframes fog {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+/* Tense: cut-out ransom letters, slammed down. */
+.t-tense .ch {
+  margin-right: 0.035em;
+  padding: 0.05em 0.09em 0.03em;
+}
+
+.t-tense .rA {
+  font-family: var(--font-cond);
+  font-style: normal;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0.07em 0.07em 0 var(--accent);
+}
+
+.t-tense .rB {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.t-tense .rC {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.t-tense .rD {
+  color: var(--ink);
+  padding-inline: 0.03em;
+}
+
+.t-tense.enter .ch {
+  animation-name: e-slam;
+  --ed: 440ms;
+  --st: 45ms;
+  animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+/* Cinematic: very wide capitals between letterbox bars. */
+.t-cinematic {
+  padding: 0.5em 0.2em 0.5em 0.52em;
+  letter-spacing: 0.32em;
+}
+
+.t-cinematic::before,
+.t-cinematic::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0.16em;
+  background: var(--ink);
+}
+
+.t-cinematic::before {
+  top: 0;
+}
+
+.t-cinematic::after {
+  bottom: 0;
+}
+
+.t-cinematic.enter .ch {
+  animation-name: e-fade;
+  --ed: 1200ms;
+  --st: 0ms;
+}
+
+@keyframes e-drift {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(calc(var(--y, 0em) + 0.3em));
+  }
+}
+
+@keyframes e-pop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--y, 0em)) rotate(var(--r, 0deg)) scale(0.2);
+  }
+}
+
+@keyframes e-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--y, 0em) + 0.7em)) scale(var(--s, 1));
+  }
+}
+
+@keyframes e-type {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes e-swing {
+  from {
+    opacity: 0;
+    transform: translateX(-0.35em) skewX(-18deg) rotate(var(--r, 0deg));
+  }
+}
+
+@keyframes e-sink {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(calc(var(--y, 0em) - 0.35em));
+  }
+}
+
+@keyframes e-fade {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+
+@keyframes e-slam {
+  from {
+    opacity: 0;
+    transform: translateY(var(--y, 0em)) rotate(calc(var(--r, 0deg) * 4))
+      scale(1.9);
+  }
+}
+
+/* ----- The Shape panel ----- */
+
+.shape-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 280px);
+  gap: 16px 18px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .shape-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.radar svg {
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+/* A laptop screen shows the keyboard too: a smaller radar there. */
+@media (min-width: 981px) and (max-height: 820px) {
+  .radar svg {
+    max-width: 300px;
+  }
+}
+
+.radar .ring-deco {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1;
+}
+
+.radar .dot {
+  fill: var(--accent);
+}
+
+.radar .shape-dots {
+  pointer-events: none;
+}
+
+/* Let go of a point: a thin ring ripples out, and the shape settles once. */
+.radar .ripple {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+  animation: ripple 560ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+.radar .shape.settle {
+  animation: settle 460ms ease-out;
+}
+
+@keyframes settle {
+  35% {
+    stroke-width: 3.2;
+  }
+}
+
+/* A finger needs a bigger point to hold. */
+@media (pointer: coarse) {
+  .radar .hit {
+    r: 22px;
+  }
+}
+
+.shape-side {
+  display: grid;
+  gap: 18px;
+  align-content: center;
+  min-width: 0;
+}
+
+.axis-read {
+  display: grid;
+  gap: 4px;
+  min-height: 92px;
+  align-content: center;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-left: 4px solid var(--accent);
+}
+
+.ar-name {
+  font: 800 22px/1.1 var(--font-cond);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ar-val {
+  font: 700 15px var(--font-cond);
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ar-ends {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font: 600 11px var(--font-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ar-bar {
+  position: relative;
+  height: 4px;
+  background: var(--rule-soft);
+}
+
+.ar-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--t, 0.5) * 100%);
+  background: var(--accent);
+}
+
+.ar-idle {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.side-block {
+  display: grid;
+  gap: 8px;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-label {
+  font: 700 12px var(--font-cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The key: one octave of a small piano, ivory and ebony like the big one. */
+.key-piano {
+  position: relative;
+  height: 76px;
+}
+
+.key-piano button {
+  position: absolute;
+  top: 0;
+  min-height: 0;
+  padding: 0 0 6px;
+  border: 0;
+  align-items: flex-end;
+  font: 700 12px var(--font-cond);
+  letter-spacing: 0;
+  box-shadow: none;
+}
+
+.key-piano .w {
+  height: 100%;
+  background: var(--key-w);
+  color: var(--key-label);
+  box-shadow:
+    inset 0 0 0 1px var(--key-w-lip),
+    inset 0 -5px 0 var(--key-w-lip);
+}
+
+.key-piano .w:hover {
+  background: var(--key-w);
+}
+
+.key-piano .b {
+  height: 58%;
+  z-index: 1;
+  background: var(--key-b);
+  box-shadow: inset 0 0 0 1.5px var(--brass);
+}
+
+.key-piano .b:hover {
+  background: var(--key-b);
+}
+
+.key-piano button[aria-checked="true"].w {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 -5px 0 color-mix(in oklab, var(--accent) 70%, #000);
+}
+
+.key-piano button[aria-checked="true"].b {
+  background: var(--accent);
+}
+
+.key-piano button:focus-visible {
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+.pedal {
+  justify-self: start;
+  min-height: 42px;
+  gap: 10px;
+  padding: 0 14px 0 10px;
+}
+
+.pedal svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pedal .st {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pedal[aria-pressed="true"] {
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+.pedal[aria-pressed="true"] .st {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* ----- The Save panel ----- */
+
+.count {
+  font: 800 14px var(--font-cond);
+  padding: 1px 8px;
+  border: 1.5px solid var(--ink);
+}
+
+.guest-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.guest-note b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.save-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 620px;
+}
+
+.save-row input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.save-row button.primary,
+.save-row button[type="submit"]:not(.secondary) {
+  order: 1;
+}
+
+.save-row button {
+  order: 2;
+}
+
+:where(button.primary) {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+:where(button.primary:hover:not(:disabled)) {
+  background: var(--ink);
+}
+
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.loading,
+.empty {
+  color: var(--muted);
+}
+
+.empty {
+  padding: 14px 16px;
+  border: 1.5px dashed var(--rule-soft);
+  max-width: 520px;
+}
+
+.tickets {
+  list-style: none;
+  margin: 0;
+  padding: 4px 2px 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px 14px;
+}
+
+/* Each ticket in its mood's ink: the light or the dark one, with the page. */
+.ticket {
+  --pi: var(--pl);
+  position: relative;
+  display: flex;
+}
+
+/* The outline is drawn with four hard drop-shadows, so it follows each cut. */
+.p-shape {
+  --line: var(--rule-soft);
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  filter: drop-shadow(1.5px 0 0 var(--line)) drop-shadow(-1.5px 0 0 var(--line))
+    drop-shadow(0 1.5px 0 var(--line)) drop-shadow(0 -1.5px 0 var(--line));
+}
+
+.ticket:hover .p-shape {
+  --line: var(--ink);
+}
+
+.p-shape:has(.preset-load:focus-visible) {
+  --line: var(--accent);
+}
+
+.ticket.on .p-shape {
+  --line: var(--ink);
+  filter: drop-shadow(1.5px 0 0 var(--line)) drop-shadow(-1.5px 0 0 var(--line))
+    drop-shadow(0 1.5px 0 var(--line)) drop-shadow(0 -1.5px 0 var(--line))
+    drop-shadow(3px 3px 0 var(--pi));
+}
+
+.preset-load {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 52px 8px 40px; /* room on the left for the punched hole */
+  border: 0;
+  background: var(--bg);
+  text-align: left;
+  font: 400 15px var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.preset-load:hover {
+  background: var(--bg);
+}
+
+.preset-load:focus-visible {
+  outline: none;
+}
+
+.guest .preset-load,
+.tickets:not(:has(.preset-del)) .preset-load {
+  padding-right: 22px;
+}
+
+/* The loaded preset's ticket is punched, like a used ticket stub: a round hole
+   near its left end. The outline's drop-shadows draw round the hole too. */
+@property --hole {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.ticket.on .preset-load {
+  --hole: 7px;
+  mask: radial-gradient(
+    circle at 23px 50%,
+    transparent var(--hole),
+    #000 calc(var(--hole) + 0.5px)
+  );
+  animation: punch 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes punch {
+  from {
+    --hole: 0px;
+  }
+}
+
+.p-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.p-meta {
+  font: 600 13px var(--font-cond);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The ticket's emblem is the preset's own sound shape, in its mood's ink. */
+.p-emb {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  overflow: visible;
+}
+
+.p-emb .p-ring {
+  fill: none;
+  stroke: var(--rule-soft);
+  stroke-width: 1;
+}
+
+.p-emb .p-fill {
+  fill: color-mix(in oklab, var(--pi) 30%, transparent);
+  stroke: var(--pi);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* A confirmed save stamps the shape onto its ticket; then the wet ink settles. */
+.ticket.stamped .p-emb {
+  animation: stamp 340ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.ticket.stamped .p-fill {
+  animation: wet-ink 900ms ease-out both;
+}
+
+@keyframes stamp {
+  0% {
+    transform: scale(1.9) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.9) rotate(2deg);
+    opacity: 1;
+  }
+}
+
+@keyframes wet-ink {
+  from {
+    fill: var(--pi);
+  }
+}
+
+.ticket.busy {
+  opacity: 0.55;
+}
+
+/* The tickets' cut outlines: one per preset, always the same for it. */
+.sh-hex {
+  clip-path: polygon(
+    12px 0,
+    calc(100% - 12px) 0,
+    100% 50%,
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 50%
+  );
+}
+.sh-slant {
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.sh-arrow {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 50%,
+    calc(100% - 14px) 100%,
+    0 100%,
+    10px 50%
+  );
+}
+.sh-octa {
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+}
+.sh-trap {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 12px 100%);
+}
+.sh-tab {
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.sh-stub {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 8px) 0,
+    100% 12.5%,
+    calc(100% - 8px) 25%,
+    100% 37.5%,
+    calc(100% - 8px) 50%,
+    100% 62.5%,
+    calc(100% - 8px) 75%,
+    100% 87.5%,
+    calc(100% - 8px) 100%,
+    0 100%
+  );
+}
+.sh-bow {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    calc(100% - 10px) 50%,
+    100% 100%,
+    0 100%,
+    10px 50%
+  );
+}
+
+/* Delete sits in the ticket: faint until the ticket is pointed at or reached. */
+.preset-del {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  z-index: 2;
+  min-width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1.5px solid var(--ink);
+  background: var(--panel);
+  box-shadow: none;
+  transform: translateY(-50%);
+  opacity: 0.6;
+}
+
+.ticket:hover .preset-del,
+.preset-del:focus-visible,
+.preset-del.confirm {
+  opacity: 1;
+}
+
+.preset-del:hover,
+.preset-del.confirm {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--panel);
+}
+
+.preset-del.confirm {
+  font: 700 12px var(--font-cond);
+  letter-spacing: 0.08em;
+}
+
+@media (hover: none) {
+  .preset-del {
+    opacity: 1;
+  }
+}
+
+/* ----- The message at the bottom of the page ----- */
+
+.toast {
+  position: fixed;
+  /* Centred by its margins, so the entrance can move it without undoing that. */
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px 10px 14px;
+  background: var(--ink);
+  color: var(--bg);
+  border-left: 6px solid var(--accent);
+  box-shadow: 5px 5px 0 var(--accent);
+  animation: toast-in 220ms ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* On a wide screen the keyboard fills the bottom of the window: the message waits
+   in the corner, away from the middle keys. */
+@media (min-width: 981px) {
+  .toast {
+    left: auto;
+    right: 24px;
+    margin-inline: 0;
+  }
+}
+
+.t-msg {
+  max-width: 60ch;
+  font: 600 15px/1.4 var(--font-ui);
+}
+
+.t-undo {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1.5px solid var(--bg);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+.t-undo:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.t-undo:focus-visible {
+  outline-color: var(--bg);
+}
+
+/* For people who asked for less motion: no movement, the same information. */
+@media (prefers-reduced-motion: reduce) {
+  .title,
+  .title *,
+  .title::before,
+  .title::after,
+  .wipe,
+  .radar .ripple,
+  .radar .shape.settle,
+  .ticket .p-emb,
+  .ticket .p-fill,
+  .ticket .preset-load,
+  .now .role,
+  .now .notes,
+  .toast {
+    animation: none !important;
+  }
+
+  .plate,
+  .plate .tag {
+    transition: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ticket {
+    --pi: var(--pd);
+  }
+  :root:not([data-theme="light"]) .mm-item {
+    --ti: var(--td);
+  }
+}
+
+:root[data-theme="dark"] .ticket {
+  --pi: var(--pd);
+}
+
+:root[data-theme="dark"] .mm-item {
+  --ti: var(--td);
 }

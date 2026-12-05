@@ -11,9 +11,7 @@ type Props = {
   next: NextChord[];
   /** Where a key's middle is, in percent of the keyboard's width. */
   centerOf: (note: number) => number;
-  /** The computer key that plays a note, if any ("f"). */
-  letterOf: (note: number) => string | undefined;
-  /** A note's name ("F4"), for keys no computer key reaches. */
+  /** A note's name ("F4"), said to screen readers, which can't follow the lines. */
   nameOf: (note: number) => string;
 };
 
@@ -48,8 +46,8 @@ function placeNotes(
 }
 
 /** The good next chords, written under their own keys like pencil notes on a
- * score: the number on the key, which computer key plays it, and what it does. */
-function NextChordNotes({ next, centerOf, letterOf, nameOf }: Props) {
+ * score: the number that plays it (the key 1, 2 or 3) and what it does. */
+function NextChordNotes({ next, centerOf, nameOf }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const [width, setWidth] = useState(0);
   const [tallest, setTallest] = useState(0);
@@ -92,26 +90,17 @@ function NextChordNotes({ next, centerOf, letterOf, nameOf }: Props) {
         aria-label="Good chords to play next"
         style={{ height: TOP + tallest }}
       >
-        {next.map((chord, i) => {
-          const letter = letterOf(chord.press);
-          return (
-            <li
-              key={chord.press}
-              style={{ left: middles[i] - noteWidth / 2, width: noteWidth }}
-            >
-              <span className="note-number">{i + 1}</span>{" "}
-              {letter ? (
-                <span className="note-press">
-                  press <kbd>{letter.toUpperCase()}</kbd>
-                </span>
-              ) : (
-                <span className="note-press">{nameOf(chord.press)}</span>
-              )}{" "}
-              <span className="note-reason">{chord.reason}</span>{" "}
-              <span className="note-numeral">{chord.numeral}</span>
-            </li>
-          );
-        })}
+        {next.map((chord, i) => (
+          <li
+            key={chord.press}
+            style={{ left: middles[i] - noteWidth / 2, width: noteWidth }}
+          >
+            <span className="note-number">{i + 1}</span>{" "}
+            <span className="sr-only">{nameOf(chord.press)}: </span>
+            <span className="note-reason">{chord.reason}</span>{" "}
+            <span className="note-numeral">{chord.numeral}</span>
+          </li>
+        ))}
       </ol>
     </div>
   );

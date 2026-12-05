@@ -13,15 +13,24 @@ from playwright.sync_api import expect
 ONE_NOTE = {"mode": "bright", "key": "C", "density": 1, "spread": 1, "velocity": 80}
 
 
-def test_a_letter_key_plays_at_the_presets_own_velocity(app):
-    app.play_draft(**ONE_NOTE)
+def peaks_reach(app, count: int) -> None:
+    """Wait until the synth has been asked for `count` notes in all."""
+    app.page.wait_for_function("n => window.__audio.peaks.length >= n", arg=count)
+
+
+def test_a_letter_key_plays_at_the_sounds_own_velocity(app):
+    # Strength 100 is a letter key: velocity × 100 / 100, the sound's own.
+    app.play_sound(**ONE_NOTE)
     app.press("a")
-    expect(app.strength).to_have_text("Pressed at strength 100 of 127.")
-    assert app.peaks()[0] == pytest.approx(peak_for(80))
+    peaks_reach(app, 1)
+    assert app.peaks() == [pytest.approx(peak_for(80))]
+    # Nothing on the page says how hard: the sound does.
+    expect(app.kb.get_by_text("Pressed at strength")).to_have_count(0)
 
 
 def test_a_click_low_on_a_key_is_harder_than_one_higher_up(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
+    app.key("C4").scroll_into_view_if_needed()  # all of the key, top to bottom
 
     def click_at(part_of_height: float) -> None:
         box = app.key("C4").bounding_box()  # read again: the page may have scrolled
@@ -31,12 +40,15 @@ def test_a_click_low_on_a_key_is_harder_than_one_higher_up(app):
         app.page.mouse.down()
         app.page.mouse.up()
 
+    # The strength goes from 127 at the bottom of the key to 1 at the top, and
+    # scales the sound's velocity: 80 × 124 / 100, then 80 × 101 / 100.
     click_at(0.97)
-    expect(app.strength).to_have_text("Pressed at strength 124 of 127.")
+    peaks_reach(app, 1)
     click_at(0.70)
-    expect(app.strength).to_have_text("Pressed at strength 101 of 127.")
+    peaks_reach(app, 2)
     low_click, higher_click = app.peaks()
-    assert low_click > higher_click
+    assert low_click == pytest.approx(peak_for(80 * 124 / 100))
+    assert higher_click == pytest.approx(peak_for(80 * 101 / 100))
 
 
 def test_piano_plugged_in_after_connecting_is_found(app):
@@ -52,15 +64,17 @@ def test_piano_plugged_in_after_connecting_is_found(app):
 
 
 def test_a_harder_press_on_the_piano_is_louder(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
-    shown = []
-    for strength in (1, 20, 64, 100, 127):
+    strengths = (1, 20, 64, 100, 127)
+    for played, strength in enumerate(strengths, start=1):
         app.send(0x90, 60, strength)
-        expect(app.strength).to_have_text(f"Pressed at strength {strength} of 127.")
-        shown.append(strength)
+        peaks_reach(app, played)
         app.send(0x80, 60, 0)
     peaks = app.peaks()
+    # Each at the strength the piano sent: 80 × strength / 100, and never below
+    # velocity 1 (strength 1 would give 0.8).
+    assert peaks == [pytest.approx(peak_for(max(1, 80 * s / 100))) for s in strengths]
     assert all(a < b for a, b in itertools.pairwise(peaks)), peaks
     assert peaks[3] == pytest.approx(peak_for(80))  # strength 100 is a letter key
     assert peaks[4] <= peak_for(127)  # and nothing is louder than velocity 127
@@ -68,7 +82,7 @@ def test_a_harder_press_on_the_piano_is_louder(app):
 
 
 def test_both_ways_a_piano_says_released(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     app.send(0x90, 62, 90)
     expect(app.key("D4")).to_have_attribute("aria-pressed", "true")
@@ -82,7 +96,7 @@ def test_both_ways_a_piano_says_released(app):
 
 
 def test_the_pianos_sustain_pedal(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     app.send(0xB0, 64, 127)  # pedal down
     app.send(0x90, 60, 90)
@@ -93,7 +107,7 @@ def test_the_pianos_sustain_pedal(app):
 
 
 def test_keys_outside_the_chord_map_play_nothing_and_say_so(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     for note in (30, 100):
         app.send(0x90, note, 90)
@@ -108,7 +122,7 @@ def test_keys_outside_the_chord_map_play_nothing_and_say_so(app):
 
 
 def test_other_midi_messages_are_ignored(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     app.send(0xF8)  # clock
     app.send(0xFE)  # active sensing
@@ -118,7 +132,7 @@ def test_other_midi_messages_are_ignored(app):
 
 
 def test_the_same_key_from_three_places(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     app.page.keyboard.down("a")
     app.send(0x90, 60, 90)
@@ -136,7 +150,7 @@ def test_the_same_key_from_three_places(app):
 
 
 def test_unplugging_the_piano_lets_go_of_its_keys(app):
-    app.play_draft(**ONE_NOTE)
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
     app.send(0xB0, 64, 127)
     app.send(0x90, 65, 90)
@@ -154,15 +168,19 @@ def test_unplugging_the_piano_lets_go_of_its_keys(app):
     assert all(o["stops"] == 2 for o in app.oscs(before))
 
 
-def test_a_bad_value_in_the_playing_form_does_not_drop_the_piano(app):
-    app.play_draft(**ONE_NOTE)
+def test_chords_that_fail_to_load_do_not_drop_the_piano(app):
+    app.play_sound(**ONE_NOTE)
     app.connect_piano()
-    app.field(app.add, "Density").fill("9")  # still typing: the cursor is in the field
-    expect(app.kb.get_by_role("alert")).to_contain_text("Please fix: density")
+    app.page.route("**/chord-map*", lambda route: route.fulfill(status=500, body="x"))
+    app.set_number("density", 2)  # new chords are asked for, and fail
+    expect(app.kb.get_by_role("alert")).to_contain_text(
+        "The backend failed (error 500)"
+    )
     app.send(0x90, 60, 90)
     app.send(0x80, 60, 0)
     assert app.osc_count() == 0  # silent while the chords are out of date
-    app.fill(app.add, "Density", 1)
+    app.page.unroute("**/chord-map*")
+    app.set_number("density", 1)
     expect(app.keys).to_be_visible()
     app.send(0x90, 60, 90)
     app.send(0x80, 60, 0)

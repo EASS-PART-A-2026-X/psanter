@@ -1,35 +1,70 @@
-"""The preset screens: list, add, edit, delete, and what goes wrong."""
+"""The presets: the tickets in the Save panel, and saving, updating and deleting
+the sound on the table, with what goes wrong."""
+
+import json
+import re
 
 from conftest import API, URL
 from playwright.sync_api import expect
 
 
-def add_preset(app, name, **fields):
-    app.field(app.add, "Name").fill(name)
-    for label, value in fields.items():
-        app.field(app.add, label).select_option(value)
-    app.add.get_by_role("button", name="Add preset").click()
+def save_as_new(app, name: str) -> None:
+    app.name.fill(name)
+    app.save.get_by_role("button", name="Save as new").click()
 
 
 def test_list_shows_the_demo_presets(app):
-    assert app.items.locator("summary").all_inner_texts() == [
-        "Soft rain (dreamy, D)",
-        "Late study session (lofi, F)",
-        "Storm warning (tense, C#)",
+    assert app.tickets.locator(".p-name").all_inner_texts() == [
+        "Soft rain",
+        "Late study session",
+        "Storm warning",
     ]
-
-
-def test_add_shows_a_message_and_the_preset_at_once(app):
-    add_preset(app, "Sunday morning", Mode="hopeful", Key="G")
-    expect(app.notice).to_have_text("Added Sunday morning.")
-    expect(app.items).to_have_count(4)
-    assert app.field(app.add, "Name").input_value() == ""  # a fresh form
-    app.page.reload()
-    expect(app.items).to_have_count(4)
-    assert (
-        "Sunday morning (hopeful, G)" in app.items.locator("summary").all_inner_texts()
+    assert app.tickets.locator(".p-meta").all_text_contents() == [
+        "Dreamy · D",
+        "Lo-fi · F",
+        "Tense · C♯",
+    ]
+    # The page opens with the first one on the table.
+    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+        "aria-current", "true"
     )
+
+
+def test_each_ticket_shows_its_own_sound_shape(app):
+    """A ticket's emblem is its preset's eight numbers drawn small: two presets
+    look alike exactly when they sound alike."""
+    shapes = app.tickets.locator(".p-fill").evaluate_all(
+        "all => all.map(p => p.getAttribute('points'))"
+    )
+    assert len(set(shapes)) == 3  # the three demos sound different
+    soft = {k: v for k, v in app.backend.presets()[0].items() if k != "id"}
+    app.backend.post({**soft, "name": "Soft rain again"})  # the same sound
+    app.save.get_by_role("button", name="Reload presets").click()
+    copy = app.ticket("Soft rain again").locator(".p-fill").get_attribute("points")
+    assert copy == shapes[0]
+
+
+def test_save_as_new_shows_a_message_and_the_ticket_at_once(app):
+    app.choose_mood("Hopeful")
+    app.choose_key("G")
+    save_as_new(app, "Sunday morning")
+    expect(app.notice).to_have_text("Added Sunday morning.")
+    expect(app.tickets).to_have_count(4)
+    new = app.ticket("Sunday morning")
+    expect(new.locator(".preset-load")).to_have_attribute("aria-current", "true")
+    expect(new.locator(".p-meta")).to_have_text("Hopeful · G")
+    expect(app.origin).to_have_text("Sunday morning")
+    app.page.reload()
+    expect(app.tickets).to_have_count(4)
+    expect(app.ticket("Sunday morning").locator(".p-meta")).to_have_text("Hopeful · G")
     assert app.backend.requests('"POST /presets HTTP/1.1" 201')
+
+
+def test_a_confirmed_save_stamps_its_ticket(app):
+    save_as_new(app, "Stamped")
+    # The stamp comes after the backend's reply, on the new ticket, then goes.
+    expect(app.ticket("Stamped")).to_have_class(re.compile(r"\bstamped\b"))
+    expect(app.ticket("Stamped")).not_to_have_class(re.compile(r"\bstamped\b"))
 
 
 # Every field changed from its starting value, so a field the page forgot to send
@@ -50,7 +85,7 @@ EXACT = {
 }
 
 
-def test_add_sends_exactly_the_form_values_as_json(app):
+def test_save_sends_exactly_the_sound_on_the_table_as_json(app):
     sent = []
 
     def record(route):
@@ -58,22 +93,16 @@ def test_add_sends_exactly_the_form_values_as_json(app):
         route.continue_()
 
     app.page.route("**/presets", record)
-    app.field(app.add, "Name").fill("Exact JSON")
-    app.field(app.add, "Mode").select_option("jazzy")
-    app.field(app.add, "Key").select_option("Bb")
-    for label, value in [
-        ("Density", 5),
-        ("Spread", 3),
-        ("Velocity", 100),
-        ("Tone", 70),
-        ("Space", 25),
-        ("Strum (ms)", 30),
-        ("Attack (ms)", 120),
-        ("Ring (s)", 6.5),
-    ]:
-        app.fill(app.add, label, value)
-    app.field(app.add, "Sustain pedal").check()
-    app.add.get_by_role("button", name="Add preset").click()
+    app.choose_mood("Jazzy")
+    app.choose_key("Bb")
+    for field in ("density", "spread", "velocity", "tone", "space"):
+        app.set_number(field, EXACT[field])
+    app.set_number("strum_ms", 30)
+    app.set_number("attack_ms", 120)
+    app.set_number("ring_s", 6.5)
+    if app.pedal().get_attribute("aria-pressed") != "true":
+        app.pedal().click()
+    save_as_new(app, "Exact JSON")
     expect(app.notice).to_have_text("Added Exact JSON.")
 
     posts = [request for request in sent if request.method == "POST"]
@@ -84,117 +113,154 @@ def test_add_sends_exactly_the_form_values_as_json(app):
     assert stored == {**EXACT, "id": stored["id"]}
 
 
-def test_edit_survives_a_reload(app):
+def test_update_survives_a_reload(app):
     late_id = app.backend.preset_id("Late study session")
-    row = app.row("Late study session")
-    app.field(row, "Name").fill("  Late night  ")
-    app.fill(row, "Density", 6)
-    app.field(row, "Sustain pedal").check()
-    row.get_by_role("button", name="Save changes").click()
-    expect(app.notice).to_have_text("Saved Late night.")
-    row = app.items.filter(has_text="Late night")
-    assert app.field(row, "Name").input_value() == "Late night"  # trimmed, as stored
+    before = next(p for p in app.backend.presets() if p["id"] == late_id)
+    app.load("Late study session")
+    app.name.fill("  Late night  ")
+    app.set_number("density", 6)
+    app.pedal().click()
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text("Saved changes to Late night.")
+    expect(app.name).to_have_value("Late night")  # trimmed, as stored
+    expect(app.tickets).to_have_count(3)  # changed in place, not added
     app.page.reload()
     stored = next(p for p in app.backend.presets() if p["name"] == "Late night")
     assert (stored["density"], stored["sustain_pedal"], stored["mode"]) == (
         6,
-        True,
+        not before["sustain_pedal"],
         "lofi",
     )
     assert app.backend.requests(f'"PATCH /presets/{late_id} HTTP/1.1" 200')
 
 
-def test_delete_removes_it_from_the_backend_and_keys_follow_ids(app):
+def test_update_shows_only_for_a_changed_preset_and_leads_when_the_name_stays(app):
+    app.load("Late study session")
+    update = app.save.get_by_role("button", name="Update")
+    expect(update).to_have_count(0)  # nothing changed yet
+    app.set_number("density", 5)
+    # The same name: Update is the main action, and Enter does it. Save as new
+    # would make a second preset with the same name.
+    expect(update).to_have_class("primary")
+    app.name.press("Enter")
+    expect(app.notice).to_have_text("Saved changes to Late study session.")
+    expect(update).to_have_count(0)
+    expect(app.tickets).to_have_count(3)
+    # A new name: Save as new is the main action again.
+    app.name.fill("Late study, denser")
+    expect(update).to_have_class("secondary")
+    app.name.press("Enter")
+    expect(app.notice).to_have_text("Added Late study, denser.")
+    expect(app.tickets).to_have_count(4)
+
+
+def test_delete_asks_first_and_removes_it_from_the_backend(app):
     soft_rain_id = app.backend.preset_id("Soft rain")
-    first = app.row("Soft rain")
-    second_name = app.items.nth(1).locator("summary").inner_text()
-    first.get_by_role("button", name="Delete").click()
+    ticket = app.ticket("Soft rain")
+    ticket.get_by_role("button", name="Delete Soft rain").click()
+    # The same button now asks, with no time limit; Escape takes it back.
+    confirm = ticket.get_by_role("button", name="Confirm: delete Soft rain")
+    expect(confirm).to_be_focused()
+    app.page.keyboard.press("Escape")
+    expect(confirm).to_have_count(0)
+    assert len(app.backend.presets()) == 3
+    ticket.get_by_role("button", name="Delete Soft rain").click()
+    confirm.click()
     expect(app.notice).to_have_text("Deleted Soft rain.")
-    expect(app.items).to_have_count(2)
+    expect(app.tickets).to_have_count(2)
     assert all(p["name"] != "Soft rain" for p in app.backend.presets())
     assert app.backend.requests(f'"DELETE /presets/{soft_rain_id} HTTP/1.1" 204')
-    # The preset that is now first did not inherit the deleted one's open form.
-    now_first = app.items.nth(0)
-    assert now_first.locator("details").get_attribute("open") is None
-    assert now_first.locator("summary").inner_text() == second_name
+    # The ticket that is now first did not inherit the deleted one's question.
+    expect(app.tickets.nth(0).locator(".p-name")).to_have_text("Late study session")
+    expect(
+        app.tickets.nth(0).get_by_role("button", name="Delete Late study session")
+    ).to_be_visible()
 
 
-def test_a_name_of_only_spaces_is_stopped_before_any_request(app):
-    app.field(app.add, "Name").fill("   ")
-    app.add.get_by_role("button", name="Add preset").click()
-    expect(app.add.get_by_role("alert")).to_have_text(
-        "Give the preset a name before saving."
-    )
+def test_a_blank_name_is_stopped_before_any_request(app):
+    for blank in ("", "   "):
+        save_as_new(app, blank)
+        expect(app.save.get_by_role("alert")).to_have_text(
+            "Give the preset a name before saving."
+        )
+        expect(app.name).to_be_focused()
+        expect(app.name).to_have_attribute("aria-invalid", "true")
     assert len(app.backend.presets()) == 3
     assert not app.backend.requests('"POST /presets')
 
 
-def test_the_browser_blocks_an_empty_name(app):
-    app.add.get_by_role("button", name="Add preset").click()
-    assert app.field(app.add, "Name").evaluate("e => e.validity.valueMissing")
-    assert not app.backend.requests('"POST /presets')
-
-
 def test_a_422_from_the_backend_is_shown_in_words(app):
-    # Get past both frontend checks, as someone with the browser's dev tools could.
-    app.field(app.add, "Name").fill("Too dense")
-    app.field(app.add, "Density").evaluate(
-        "e => { e.removeAttribute('max'); e.value = '9'; }"
-    )
-    app.add.get_by_role("button", name="Add preset").click()
-    expect(app.add.get_by_role("alert")).to_have_text(
+    # Get past the page's own limits, as someone with the browser's dev tools could:
+    # the radar never goes past them, so the request is changed on its way out.
+    def too_dense(route):
+        body = {**route.request.post_data_json, "density": 9}
+        route.continue_(post_data=json.dumps(body))
+
+    app.page.route("**/presets", too_dense)
+    save_as_new(app, "Too dense")
+    expect(app.save.get_by_role("alert")).to_have_text(
         "Please fix: density: Input should be less than or equal to 6"
     )
-    assert app.field(app.add, "Name").input_value() == "Too dense"  # the form kept it
+    expect(app.name).to_have_value("Too dense")  # the page kept it
     assert len(app.backend.presets()) == 3
 
 
 def test_user_text_is_shown_as_text(app):
     nasty = "<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)"
-    add_preset(app, nasty)
+    save_as_new(app, nasty)
     expect(app.notice).to_have_text(f"Added {nasty}.")
-    row = app.items.filter(has_text="[prize]")
-    assert row.locator("summary b, summary img, summary a").count() == 0
-    assert nasty in row.locator("summary").inner_text()
+    ticket = app.tickets.filter(has_text="[prize]")
+    assert ticket.locator("b, img, a").count() == 0
+    assert nasty in ticket.locator(".p-name").inner_text()
+    assert (
+        app.hero.locator(".preset-tag b, .preset-tag img, .preset-tag a").count() == 0
+    )
+    expect(app.origin).to_have_text(nasty)
 
 
 def test_a_preset_deleted_elsewhere_gives_a_sentence(app):
+    app.load("Late study session")
     app.backend.delete(app.backend.preset_id("Late study session"))
-    row = app.row("Late study session")
-    row.get_by_role("button", name="Save changes").click()
-    expect(row.get_by_role("alert")).to_have_text(
+    app.set_number("density", 6)
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.save.get_by_role("alert")).to_have_text(
         "That preset no longer exists. Reload this page to see the current list."
     )
-    row.get_by_role("button", name="Delete").click()
-    expect(row.get_by_role("alert")).to_contain_text("no longer exists")
+    ticket = app.ticket("Late study session")
+    ticket.get_by_role("button", name="Delete Late study session").click()
+    ticket.get_by_role("button", name="Confirm: delete Late study session").click()
+    expect(app.save.get_by_role("alert")).to_contain_text("no longer exists")
 
 
 def test_backend_stopped(app):
-    row = app.row("Late study session")
+    app.load("Late study session")
+    app.set_number("density", 6)
     app.backend.stop()
-    row.get_by_role("button", name="Save changes").click()
-    expect(row.get_by_role("alert")).to_have_text(
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.save.get_by_role("alert")).to_have_text(
         "No reply from the backend, so the preset may or may not have been saved. "
         "Check that the backend is running, then reload this page before you try again."
     )
     app.page.reload()
-    expect(app.page.get_by_role("alert")).to_have_text(
+    alert = app.page.get_by_role("alert")
+    expect(alert).to_have_count(1)
+    expect(alert.locator("span")).to_have_text(
         f"Can't reach the backend at {API}. Start it (uv run fastapi dev in backend/) "
         "and reload this page."
     )
-    assert app.items.count() == 0
+    assert app.tickets.count() == 0
     assert app.page.get_by_text("Loading presets").count() == 0
     app.backend.start()
-    app.page.reload()
-    expect(app.items).to_have_count(3)  # it recovers
+    alert.get_by_role("button", name="Reload list").click()
+    expect(app.tickets).to_have_count(3)  # it recovers, without a page reload
 
 
 def test_fast_clicks_store_one_preset(app):
-    app.field(app.add, "Name").fill("Double click")
-    app.add.get_by_role("button", name="Add preset").dblclick()
+    app.name.fill("Double click")
+    app.save.get_by_role("button", name="Save as new").dblclick()
     expect(app.notice).to_have_text("Added Double click.")
-    app.field(app.add, "Name").fill("Triple click")
-    app.add.get_by_role("button", name="Add preset").evaluate(
+    app.name.fill("Triple click")
+    app.save.get_by_role("button", name="Save as new").evaluate(
         "b => { b.click(); b.click(); b.click(); }"
     )
     expect(app.notice).to_have_text("Added Triple click.")
@@ -203,45 +269,45 @@ def test_fast_clicks_store_one_preset(app):
     assert names.count("Double click") == 1 and names.count("Triple click") == 1
 
 
-def test_enter_submits_and_other_alphabets_work(app):
-    name = app.field(app.add, "Name")
-    name.fill("Enter key")
-    name.press("Enter")
+def test_enter_saves_and_other_alphabets_work(app):
+    app.name.fill("Enter key")
+    app.name.press("Enter")
     expect(app.notice).to_have_text("Added Enter key.")
     hebrew = "לילה גשום 🌧️"
-    add_preset(app, hebrew)
+    save_as_new(app, hebrew)
     expect(app.notice).to_have_text(f"Added {hebrew}.")
     assert any(p["name"] == hebrew for p in app.backend.presets())
-    name.fill("x" * 61)
-    assert len(name.input_value()) == 60  # the input cuts a longer name
+    app.name.fill("x" * 61)
+    assert len(app.name.input_value()) == 60  # the field cuts a longer name
 
 
-def test_typing_in_one_preset_survives_saving_another(app):
-    one, other = app.row("Soft rain"), app.row("Late study session")
-    app.field(one, "Name").fill("Half typed")
-    app.fill(other, "Density", 2)
-    other.get_by_role("button", name="Save changes").click()
-    expect(app.notice).to_have_text("Saved Late study session.")
-    assert app.field(one, "Name").input_value() == "Half typed"
+def test_a_half_typed_name_survives_a_list_reload(app):
+    app.name.fill("Half typed")
+    app.backend.post({"name": "Added elsewhere", "mode": "dark", "key": "A"})
+    app.save.get_by_role("button", name="Reload presets").click()
+    expect(app.tickets).to_have_count(4)
+    expect(app.name).to_have_value("Half typed")
+    expect(app.origin).to_have_text("Soft rain, edited")
 
 
 def test_more_than_100_presets_are_all_listed(app):
     for i in range(100):
         app.backend.post({"name": f"Bulk {i:03}", "mode": "dark", "key": "A"})
     app.page.reload()
-    expect(app.items).to_have_count(103)
-    add_preset(app, "Number 104")
+    expect(app.tickets).to_have_count(103)
+    save_as_new(app, "Number 104")
     expect(app.notice).to_have_text("Added Number 104.")
     # The message and the list arrive together: no waiting is needed here.
-    assert app.items.filter(has_text="Number 104 (dreamy, C)").count() == 1
-    assert app.items.count() == 104
+    assert app.ticket("Number 104").count() == 1
+    assert app.ticket("Number 104").locator(".p-meta").text_content() == "Dreamy · D"
+    assert app.tickets.count() == 104
 
 
 def test_page_opened_at_another_origin_is_refused_by_the_browser(new_page, backend):
     page = new_page()
     page.goto(URL.replace("localhost", "127.0.0.1"))
     # The backend is running: the page must not tell the user to start it.
-    expect(page.get_by_role("alert")).to_have_text(
+    expect(page.get_by_role("alert").locator("span")).to_have_text(
         "Can't read the backend's replies from this address. "
         "Open this page at http://localhost:5183 instead."
     )

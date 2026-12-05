@@ -1,28 +1,34 @@
-"""The keyboard: which notes sound, what lights up, and which form it plays."""
+"""The keyboard: which notes sound, what lights up, and the sound it plays."""
 
 from itertools import pairwise
 
 import pytest
-from conftest import App, hz, started_after_the_first
+from conftest import App, hz, signed_in, started_after_the_first
 from playwright.sync_api import expect
 
 C_MAJOR = {"mode": "bright", "key": "C", "density": 3, "spread": 1}
 
 
 def test_starts_on_the_first_preset_and_makes_no_sound_yet(app):
-    expect(
-        app.kb.get_by_text("Playing: Soft rain (dreamy, D)", exact=True)
-    ).to_be_visible()
+    expect(app.origin).to_have_text("Soft rain")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
+    assert app.chosen_key() == "D"
     assert app.js("window.__audio.contexts.length") == 0
 
 
 def test_one_letter_key_plays_the_chord_from_the_backend(app):
-    app.play_draft(**C_MAJOR)
-    expect(
-        app.kb.get_by_text("Playing: a new sound (bright, C), not saved yet")
-    ).to_be_visible()
+    app.play_sound(**C_MAJOR)
+    expect(app.origin).to_have_text("Test sound 1")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Bright")
     app.page.keyboard.down("a")
-    expect(app.readout).to_have_text("C4: chord I in C Major, notes C4 E4 G4")
+    # Said for a screen reader: the key, what the chord does, its numeral and notes.
+    expect(app.readout).to_have_text("C4: home, chord I in C Major, notes C4 E4 G4")
+    # Shown for the eye: the same, big and short.
+    now = app.kb.locator(".now")
+    expect(now.locator(".role")).to_have_text("home")
+    expect(now.locator(".numeral")).to_have_text("I")
+    expect(now.locator(".notes")).to_have_text("C4 E4 G4")
+    expect(now.locator(".snap")).to_have_count(0)  # C4 is in the scale
     assert len(app.oscs()) == 9  # three oscillators for each of the three notes
     assert app.notes_hz() == [hz(60), hz(64), hz(67)]
     assert app.js("window.__audio.contexts.length") == 1
@@ -31,18 +37,18 @@ def test_one_letter_key_plays_the_chord_from_the_backend(app):
     assert app.key("E4").get_attribute("data-sounding") == "true"
     assert app.key("G4").get_attribute("data-sounding") == "true"
     next_chords = app.kb.get_by_role("list", name="Good chords to play next")
-    # Each is written under its own key: its number, the computer key that plays
-    # it (or the note's name when no letter reaches it), what it does, and its
-    # chord numeral.
+    # Each is written under its own key: its number (the key 1, 2 or 3 that plays
+    # it), what it does and its chord numeral. A screen reader, which can't follow
+    # the lines, also hears which piano key it is.
     # The words in order, whatever the layout breaks between them.
     words = [
         " ".join(t.split())
         for t in next_chords.get_by_role("listitem").all_text_contents()
     ]
     assert words == [
-        "1 press F lifts away from home IV",
-        "2 G3 builds tension V",
-        "3 A3 turns wistful vi",
+        "1 F4: lifts away from home IV",
+        "2 G3: builds tension V",
+        "3 A3: turns wistful vi",
     ]
     numbers = [
         app.key(k).locator(".next-number").inner_text() for k in ("F4", "G3", "A3")
@@ -54,7 +60,7 @@ def test_one_letter_key_plays_the_chord_from_the_backend(app):
 
 
 def test_a_held_key_sounds_once(app):
-    app.play_draft(**C_MAJOR)
+    app.play_sound(**C_MAJOR)
     for _ in range(3):
         app.page.keyboard.down("a")  # as key repeat does
     app.page.keyboard.up("a")
@@ -62,29 +68,28 @@ def test_a_held_key_sounds_once(app):
 
 
 def test_typing_in_a_field_never_plays(app):
-    app.play_draft(**C_MAJOR)
-    name = app.field(app.add, "Name")
-    name.click()
-    app.page.keyboard.type("salad days")
+    app.play_sound(**C_MAJOR)
+    app.name.click()
+    app.name.fill("")
+    app.page.keyboard.type("salad days 123")  # letters and the number keys
     assert app.osc_count() == 0
-    assert name.input_value() == "salad days"
-    expect(
-        app.kb.get_by_text("Playing: salad days (bright, C), not saved yet")
-    ).to_be_visible()
+    assert app.name.input_value() == "salad days 123"
+    # The name is part of the preset: the loaded one now shows as edited.
+    expect(app.origin).to_have_text("Test sound 1, edited")
 
 
-def test_a_change_in_the_playing_form_is_heard_at_once(app):
-    app.play_draft(**C_MAJOR)
-    app.fill(app.add, "Density", 4)
+def test_a_change_on_the_radar_is_heard_at_once(app):
+    app.play_sound(**C_MAJOR)
+    app.set_number("density", 4)
     app.page.wait_for_timeout(400)
     app.focus_page()
     app.press("a")
-    expect(app.readout).to_have_text("C4: chord I in C Major, notes C4 E4 G4 C5")
+    expect(app.readout).to_have_text("C4: home, chord I in C Major, notes C4 E4 G4 C5")
     assert len(app.oscs()) == 12
 
 
 def test_strum_starts_the_notes_apart(app):
-    app.play_draft(**{**C_MAJOR, "density": 4}, strum=100)
+    app.play_sound(**{**C_MAJOR, "density": 4}, strum=100)
     app.press("a")
     assert started_after_the_first(app) == [0.0, 0.1, 0.2, 0.3]
     # And the first note is not held back: it starts as soon as it is built.
@@ -94,7 +99,7 @@ def test_strum_starts_the_notes_apart(app):
 
 def test_a_note_struck_again_rings_until_its_new_start(app):
     # With a strum, the top note of the second chord starts 0.6 s after the key.
-    app.play_draft(**{**C_MAJOR, "density": 4}, strum=200, ring=10, pedal=True)
+    app.play_sound(**{**C_MAJOR, "density": 4}, strum=200, ring=10, pedal=True)
     app.press("a")
     app.page.wait_for_timeout(800)  # the whole first chord is ringing
     first = len(app.oscs())
@@ -124,15 +129,15 @@ def test_a_busy_computer_does_not_pull_the_chord_apart(
 ):
     page = new_page()
     page.add_init_script(SLOW_COMPUTER)
-    app = App(page, backend).open()
-    app.play_draft(**{**C_MAJOR, "density": 4}, strum=strum)
+    app = App(signed_in(page, backend), backend).open()
+    app.play_sound(**{**C_MAJOR, "density": 4}, strum=strum)
     app.press("a")
     assert len(app.oscs()) == 12
     assert started_after_the_first(app) == starts
 
 
 def test_a_quick_tap_still_plays_the_whole_strummed_chord(app):
-    app.play_draft(**{**C_MAJOR, "density": 6, "spread": 2}, strum=200)
+    app.play_sound(**{**C_MAJOR, "density": 6, "spread": 2}, strum=200)
     app.press("a", hold_ms=30)  # let go long before the second note starts
     oscs = app.oscs()
     assert len(oscs) == 18
@@ -143,94 +148,132 @@ def test_a_quick_tap_still_plays_the_whole_strummed_chord(app):
 
 
 def test_mouse_plays_and_releases(app):
-    app.play_draft(**C_MAJOR)
+    app.play_sound(**C_MAJOR)
     app.key("D4").hover()
     app.page.mouse.down()
-    expect(app.readout).to_have_text("D4: chord ii in C Major, notes D4 F4 A4")
+    expect(app.readout).to_have_text(
+        "D4: on the way, chord ii in C Major, notes D4 F4 A4"
+    )
     assert app.notes_hz() == [hz(62), hz(65), hz(69)]
     app.page.mouse.up()
     expect(app.key("D4")).to_have_attribute("aria-pressed", "false")
 
 
 def test_a_key_outside_the_scale_explains_itself(app):
-    app.play_draft(**C_MAJOR)
+    app.play_sound(**C_MAJOR)
     app.press("w")
     expect(app.readout).to_have_text(
-        "C#4 is not in C Major, so it plays the chord of C4: chord I in C Major, notes C4 E4 G4"
+        "C#4 is not in C Major, so it plays the chord of C4: home, chord I in C Major, notes C4 E4 G4"
     )
+    # Shown for the eye as a small chip next to the notes.
+    expect(app.kb.locator(".now .snap")).to_have_text("nearest chord")
 
 
-def test_octave_keys(app):
-    app.play_draft(**C_MAJOR)
-    app.page.keyboard.press("z")
+def test_octave_buttons_move_the_letter_keys(app):
+    app.play_sound(**C_MAJOR)
+    down = app.kb.get_by_role("button", name="Octave down", exact=True)
+    up = app.kb.get_by_role("button", name="Octave up", exact=True)
+    down.click()
     expect(app.key("C3").locator(".key-label")).to_have_text("a")  # printed on the key
     # The same, said for a screen reader, which can't see the letters.
     expect(app.kb.locator(".octave .sr-only")).to_have_text(
-        "The letter keys A to ; play C3 to E4."
+        "The letter keys A to ; play C3 to E4. The number keys 1, 2 and 3 play"
+        " the good next chords."
     )
+    app.focus_page()
     app.press("a")
-    expect(app.readout).to_have_text("C3: chord I in C Major, notes C3 E3 G3")
-    for _ in range(6):
-        app.page.keyboard.press("x")  # stops at the highest octave
+    expect(app.readout).to_have_text("C3: home, chord I in C Major, notes C3 E3 G3")
+    up.click()
+    up.click()  # octave 5, the highest: the button stops there
     expect(app.key("C5").locator(".key-label")).to_have_text("a")
-    expect(app.kb.locator(".octave .sr-only")).to_have_text(
-        "The letter keys A to ; play C5 to E6."
-    )
-    assert app.kb.get_by_role("button", name="Octave up (X)").is_disabled()
+    expect(up).to_be_disabled()
+    # Z and X no longer move the octave (the owner took those shortcuts away).
+    app.focus_page()
+    app.page.keyboard.press("z")
+    app.page.keyboard.press("x")
+    expect(app.key("C5").locator(".key-label")).to_have_text("a")
+    assert app.osc_count() == 9  # and they play nothing
+
+
+def test_the_number_keys_play_the_good_next_chords(app):
+    app.play_sound(**C_MAJOR)
+    app.page.keyboard.press("1")  # nothing played yet, so nothing to follow
+    assert app.osc_count() == 0
+    app.press("a")  # C: the next chords are 1 F4, 2 G3, 3 A3
+    app.page.keyboard.down("1")
+    expect(app.key("F4")).to_have_attribute("aria-pressed", "true")
+    expect(app.readout).to_have_text("F4: lift, chord IV in C Major, notes F4 A4 C5")
+    app.page.keyboard.up("1")
+    expect(app.held).to_have_count(0)
+    # The numbers now follow F's own next chords: 1 is G4, its first one.
+    app.page.keyboard.down("1")
+    expect(app.key("G4")).to_have_attribute("aria-pressed", "true")
+    app.page.keyboard.up("1")
+    # The number pad's 3 plays the third.
+    third = app.kb.locator(".key", has=app.page.locator(".next-number", has_text="3"))
+    want = third.get_attribute("aria-label")
+    app.page.keyboard.down("Numpad3")
+    expect(app.key(want)).to_have_attribute("aria-pressed", "true")
+    app.page.keyboard.up("Numpad3")
+    expect(app.held).to_have_count(0)
 
 
 def test_sustain_pedal_keeps_notes_after_the_key_is_released(app):
-    app.play_draft(**C_MAJOR, pedal=True)
+    app.play_sound(**C_MAJOR, pedal=True)
     app.press("a")
     assert all(o["stops"] == 1 for o in app.oscs())
 
 
-def test_adding_the_draft_moves_the_keyboard_to_the_saved_preset(app):
-    app.play_draft(**C_MAJOR)
-    app.field(app.add, "Name").fill("salad days")
-    app.add.get_by_role("button", name="Add preset").click()
+def test_saving_as_new_keeps_the_keyboard_on_the_saved_preset(app):
+    app.play_sound(**C_MAJOR)
+    app.name.fill("salad days")
+    app.save.get_by_role("button", name="Save as new").click()
     expect(app.notice).to_have_text("Added salad days.")
-    expect(
-        app.kb.get_by_text("Playing: salad days (bright, C)", exact=True)
-    ).to_be_visible()
-    row = app.row("salad days")
-    assert row.get_by_role("button", name="On the keyboard now").count() == 1
-    assert app.add.get_by_role("button", name="Play on the keyboard").count() == 1
+    expect(app.origin).to_have_text("salad days")
+    expect(app.ticket("salad days").locator(".preset-load")).to_have_attribute(
+        "aria-current", "true"
+    )
+    app.focus_page()
+    app.press("a")
+    expect(app.readout).to_have_text("C4: home, chord I in C Major, notes C4 E4 G4")
 
 
-def test_another_preset_can_be_played_edited_and_deleted(app):
-    storm = app.row("Storm warning")
-    storm.get_by_role("button", name="Play on the keyboard").click()
-    expect(
-        app.kb.get_by_text("Playing: Storm warning (tense, C#)", exact=True)
-    ).to_be_visible()
+def test_another_preset_can_be_played_changed_and_deleted(app):
+    app.load("Storm warning")
+    expect(app.origin).to_have_text("Storm warning")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Tense")
+    assert app.chosen_key() == "C♯"
     app.page.wait_for_timeout(400)
     app.focus_page()
     app.press("a")
     assert len(app.oscs()) == 18  # its density is 6
-    assert "C# Harmonic minor" in app.readout.inner_text()
-    app.field(storm, "Mode").select_option("dark")
-    expect(
-        app.kb.get_by_text("Playing: Storm warning (dark, C#), not saved yet")
-    ).to_be_visible()
-    storm.get_by_role("button", name="Delete").click()
+    expect(app.readout).to_contain_text("C# Harmonic minor")
+    # Not shaped yet: a new mood brings its own starting sound, in the same key.
+    app.choose_mood("Dark")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dark")
+    expect(app.origin).to_have_text("Storm warning, edited")
+    assert app.chosen_key() == "C♯"
+    ticket = app.ticket("Storm warning")
+    ticket.get_by_role("button", name="Delete Storm warning").click()
+    ticket.get_by_role("button", name="Confirm: delete Storm warning").click()
     expect(app.notice).to_have_text("Deleted Storm warning.")
-    expect(
-        app.kb.get_by_text("Playing: Soft rain (dreamy, D)", exact=True)
-    ).to_be_visible()
+    # The sound stays on the table, no longer saved anywhere.
+    expect(app.origin).to_have_text("Storm warning · not saved")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dark")
 
 
 def test_the_chord_map_is_asked_for_only_when_its_four_values_change(app):
-    app.play_draft(**C_MAJOR)  # mode, density and spread change: three requests at most
+    app.play_sound(**C_MAJOR)  # mode, key, density and spread change
     before = len(app.backend.requests("GET /chord-map"))
-    for label, value in (
-        ("Velocity", 100),
-        ("Tone", 10),
-        ("Space", 90),
-        ("Ring (s)", 2),
+    for field, value in (
+        ("velocity", 100),
+        ("tone", 10),
+        ("space", 90),
+        ("ring", 2),
     ):
-        app.fill(app.add, label, value)
-    app.field(app.add, "Name").fill("still the same notes")
+        app.set_number(field, value)
+    app.pedal().click()
+    app.name.fill("still the same notes")
     app.focus_page()
     for letter in "asdfgh":
         app.press(letter)
@@ -239,11 +282,11 @@ def test_the_chord_map_is_asked_for_only_when_its_four_values_change(app):
 
 
 def test_loaded_keyboard_keeps_playing_when_the_backend_stops(app):
-    app.play_draft(**C_MAJOR)
+    app.play_sound(**C_MAJOR)
     app.backend.stop()
     app.press("s")
     assert len(app.oscs()) == 9
-    app.field(app.add, "Mode").select_option("dark")
+    app.choose_mood("Dark")  # new chords are needed, and can't be fetched
     expect(app.kb.get_by_role("alert")).to_contain_text("Can't reach the backend")
     expect(app.keys).to_be_hidden()
     app.focus_page()
@@ -253,32 +296,34 @@ def test_loaded_keyboard_keeps_playing_when_the_backend_stops(app):
 
 
 def test_fast_changes_end_on_the_last_one(app):
-    app.play_draft(**C_MAJOR)
-    modes = [
-        "dark",
-        "tense",
-        "jazzy",
-        "dreamy",
-        "lofi",
-        "bright",
-        "cinematic",
-        "hopeful",
+    app.play_sound(**C_MAJOR)
+    moods = [
+        "Dark",
+        "Tense",
+        "Jazzy",
+        "Dreamy",
+        "Lo-fi",
+        "Bright",
+        "Cinematic",
+        "Hopeful",
     ]
-    for mode in modes * 2 + ["mysterious"]:
-        app.field(app.add, "Mode").select_option(mode)
+    for label in moods * 2 + ["Mysterious"]:
+        app.choose_mood(label)
     app.page.wait_for_timeout(600)
     app.focus_page()
     app.press("a")
-    want = app.backend.get("/chord-map?mode=mysterious&key=C&density=3&spread=1")[
-        "chords"
-    ][24]
+    # Mysterious brought its own starting density and spread; the key stayed C.
+    density, spread = int(app.value("density")), int(app.value("spread"))
+    want = app.backend.get(
+        f"/chord-map?mode=mysterious&key=C&density={density}&spread={spread}"
+    )["chords"][24]
     names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
     notes = " ".join(names[n % 12] + str(n // 12 - 1) for n in want["notes"])
-    expect(app.readout).to_have_text(f"C4: chord i in C Phrygian, notes {notes}")
+    expect(app.readout).to_have_text(f"C4: home, chord i in C Phrygian, notes {notes}")
 
 
 def test_each_next_chord_is_written_under_its_own_key(app):
-    app.play_draft(**C_MAJOR)
+    app.play_sound(**C_MAJOR)
     app.page.keyboard.down("a")
     notes = app.kb.get_by_role("list", name="Good chords to play next")
     items = notes.get_by_role("listitem")

@@ -7,6 +7,8 @@ type Props = {
   account: Account | null | undefined;
   /** Someone signed in, signed out or deleted the account: say so, reload the list. */
   onChange: (account: Account | null, message: string) => Promise<void>;
+  /** Goes up by one when another part of the page asks the menu to open. */
+  openRequest?: number;
 };
 
 // The backend's own rules, checked here first so a mistake costs no request.
@@ -15,7 +17,7 @@ const USERNAME = /^[A-Za-z0-9_-]{3,30}$/;
 /** The account menu at the top right: a button that opens a small panel with the
  * sign-in form, or with who is signed in. The password goes to the backend once
  * and is never kept. */
-function AccountMenu({ account, onChange }: Props) {
+function AccountMenu({ account, onChange, openRequest = 0 }: Props) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null); // what the button says
@@ -33,6 +35,14 @@ function AccountMenu({ account, onChange }: Props) {
     if (wasConfirming.current && !confirming) deleteButton.current?.focus();
     wasConfirming.current = confirming;
   }, [confirming]);
+
+  // Another part of the page asked for the menu: a guest's "Sign in". (Adjusted
+  // while drawing, as React suggests for a prop that changes.)
+  const [seenRequest, setSeenRequest] = useState(openRequest);
+  if (openRequest !== seenRequest) {
+    setSeenRequest(openRequest);
+    setOpen(true);
+  }
 
   // A press anywhere outside the menu closes it, as close(false) would.
   useEffect(() => {

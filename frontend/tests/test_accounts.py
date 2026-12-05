@@ -34,19 +34,18 @@ def can_sign_in(backend, username: str, password: str) -> bool:
 
 def test_a_guest_plays_the_demos_but_cannot_save_or_ask(new_page, backend):
     app = App(new_page(), backend).open()
-    expect(app.items).to_have_count(3)
+    expect(app.tickets).to_have_count(3)
     expect(
-        app.page.get_by_text("These are the demo presets. Sign in to keep your own.")
+        app.save.get_by_text("These are the demo presets. Sign in to keep your own.")
     ).to_be_visible()
-    row = app.row("Soft rain")
-    expect(row.get_by_role("button", name="Save changes")).to_have_count(0)
-    expect(row.get_by_role("button", name="Delete")).to_have_count(0)
-    expect(row.get_by_text("Sign in to save your own presets.")).to_be_visible()
-    expect(app.add.get_by_role("button", name="Add preset")).to_have_count(0)
-    expect(app.add.get_by_label("Describe a feeling")).to_have_count(0)
-    expect(
-        app.add.get_by_text("Sign in to ask the AI for a preset that fits a feeling.")
-    ).to_be_visible()
+    expect(app.name).to_have_count(0)
+    expect(app.save.get_by_role("button", name="Save", exact=True)).to_have_count(0)
+    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_have_count(0)
+    # A guest still loads and shapes the demos: they are only not kept.
+    app.load("Storm warning")
+    expect(app.origin).to_have_text("Storm warning")
+    app.pedal().click()
+    expect(app.pedal()).to_have_attribute("aria-pressed", "true")
     # Playing needs no account.
     app.focus_page()
     app.press("a")
@@ -63,28 +62,46 @@ def test_create_an_account_in_the_page(new_page, backend):
         "Welcome, newbie. Your account starts with its own copies of the demo presets."
     )
     expect(account(app).get_by_text("Signed in as newbie.")).to_be_visible()
-    expect(app.items).to_have_count(3)
-    row = app.row("Soft rain")
-    expect(row.get_by_role("button", name="Save changes")).to_be_visible()
-    expect(app.add.get_by_label("Describe a feeling")).to_be_visible()
+    expect(app.tickets).to_have_count(3)
+    expect(app.name).to_be_visible()
+    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_be_visible()
+    # The sound on the table stays, and it is now the account's own Soft rain.
+    expect(app.origin).to_have_text("Soft rain")
+    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+        "aria-current", "true"
+    )
     app.page.reload()  # the cookie keeps it signed in
     expect(account(app).get_by_text("Signed in as newbie.")).to_be_visible()
     assert can_sign_in(backend, *NEWBIE)
     assert app.errors == []
 
 
+def test_the_save_panels_sign_in_comes_back_to_the_name(new_page, backend):
+    app = App(new_page(), backend).open()
+    app.save.get_by_role("button", name="Sign in").click()
+    panel = app.page.get_by_role("region", name="Account")
+    expect(panel.get_by_label("Username")).to_be_focused()
+    fill_account(app, *NEWBIE)
+    panel.get_by_role("button", name="Create account").click()
+    expect(app.name).to_be_focused()  # ready to name the sound and save it
+    expect(app.name).to_have_value("Soft rain")
+
+
 def test_sign_out_and_back_in(app):
-    app.fill(app.add, "Name", "Mine")
-    app.add.get_by_role("button", name="Add preset").click()
+    app.name.fill("Mine")
+    app.save.get_by_role("button", name="Save as new").click()
     expect(app.notice).to_have_text("Added Mine.")
     account(app).get_by_role("button", name="Sign out").click()
     expect(app.notice).to_have_text("Signed out.")
-    expect(app.items).to_have_count(3)  # the demos
-    expect(app.items.filter(has_text="Mine")).to_have_count(0)
+    expect(app.tickets).to_have_count(3)  # the demos
+    expect(app.ticket("Mine")).to_have_count(0)
+    # The sound stays on the table, but a guest has no preset called Mine.
+    expect(app.origin).to_have_text("Mine · not saved")
     fill_account(app, "tester", "tester-password")
     account(app).get_by_role("button", name="Sign in").click()
     expect(app.notice).to_have_text("Signed in as tester.")
-    expect(app.items.filter(has_text="Mine")).to_have_count(1)
+    expect(app.ticket("Mine")).to_have_count(1)
+    expect(app.origin).to_have_text("Mine")
 
 
 def test_a_wrong_password_signs_nobody_in(new_page, backend):
@@ -128,14 +145,19 @@ def test_the_page_checks_before_it_sends(new_page, backend):
 
 
 def test_a_sign_in_ended_elsewhere_says_sign_in_again(app):
+    app.load("Late study session")
+    app.pedal().click()
     # Signed out in another tab: this page still shows the account.
     with app.backend.call("POST", "/auth/logout"):
         pass
-    row = app.row("Late study session")
-    row.get_by_role("button", name="Save changes").click()
-    expect(row.get_by_role("alert")).to_have_text(
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.save.get_by_role("alert")).to_have_text(
         "You're not signed in any more. Sign in again, then try once more."
     )
+    # The page shows the guest's view, and the changed sound is still there.
+    expect(app.save.get_by_text("These are the demo presets.")).to_be_visible()
+    expect(app.mood_button()).to_have_accessible_name("Mood: Lo-fi")
+    expect(app.pedal()).to_have_attribute("aria-pressed", "true")
 
 
 def test_delete_the_account(app):
@@ -148,7 +170,7 @@ def test_delete_the_account(app):
     bar.get_by_role("button", name="Yes, delete it").click()
     expect(app.notice).to_have_text("Deleted the account tester and its presets.")
     expect(account(app).get_by_role("button", name="Sign in")).to_be_visible()
-    expect(app.items).to_have_count(3)  # back to the demos
+    expect(app.tickets).to_have_count(3)  # back to the demos
     assert not can_sign_in(app.backend, "tester", "tester-password")
     cookies = app.page.context.cookies()
     assert [c for c in cookies if c["name"] == COOKIE] == []  # the browser forgot it
@@ -169,7 +191,7 @@ def test_the_account_menu_opens_closes_and_gives_the_focus_back(new_page, backen
     expect(panel).to_be_hidden()
     expect(button).to_be_focused()  # back where the player was
     button.click()
-    page.get_by_role("heading", name="Presets").click()  # a click anywhere else
+    app.save.get_by_role("heading", name="Save").click()  # a click anywhere else
     expect(panel).to_be_hidden()
     assert app.errors == []
 

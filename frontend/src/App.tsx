@@ -1,39 +1,64 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   createPreset,
   deletePreset,
   getAccount,
   getChordMap,
+  isSignedOut,
   listPresets,
   updatePreset,
 } from "./api.ts";
-import type { Account, ChordMap, Preset, PresetInput } from "./api.ts";
+import type {
+  Account,
+  ChordMap,
+  Key,
+  Mode,
+  Preset,
+  PresetInput,
+} from "./api.ts";
 import AccountMenu from "./AccountMenu.tsx";
-import AskAI from "./AskAI.tsx";
-import { onSteps } from "./fields.ts";
+import { onSteps, type NumberName } from "./fields.ts";
 import Keyboard from "./Keyboard.tsx";
-import PresetForm from "./PresetForm.tsx";
+import MoodHero from "./MoodHero.tsx";
+import { inkThePage, moodOf, prettyKey } from "./moods.ts";
+import SavePanel from "./SavePanel.tsx";
+import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
 
-/** What the keyboard plays: one form's values. `form` is "add" or "edit-3". */
-type Playing = { form: string; values: PresetInput };
-
-// What the add form starts with: the backend's own defaults.
-const NEW_PRESET: PresetInput = {
+// The sound on the table before any preset is loaded: dreamy's starting sound.
+const FIRST_SOUND: PresetInput = {
   name: "",
   mode: "dreamy",
   key: "C",
-  density: 4,
-  spread: 2,
-  velocity: 80,
-  tone: 50,
-  space: 40,
-  strum_ms: 0,
-  attack_ms: 0,
-  ring_s: 4,
-  sustain_pedal: false,
+  ...moodOf("dreamy").start,
 };
+
+// Everything that makes a preset sound the way it does, with its name.
+const FIELDS: (keyof PresetInput)[] = [
+  "name",
+  "mode",
+  "key",
+  "density",
+  "spread",
+  "velocity",
+  "tone",
+  "space",
+  "strum_ms",
+  "attack_ms",
+  "ring_s",
+  "sustain_pedal",
+];
+
+/** A preset's sound and name, without its id: what goes on the table. */
+function soundOf(preset: PresetInput): PresetInput {
+  return Object.fromEntries(
+    FIELDS.map((field) => [field, preset[field]]),
+  ) as PresetInput;
+}
+
+const sameSound = (a: PresetInput, b: PresetInput) =>
+  FIELDS.every((field) => a[field] === b[field]);
 
 /** Ask the backend for the list. A failure comes back as a value, not a throw. */
 async function loadPresets(): Promise<Preset[] | ApiError> {
@@ -45,45 +70,64 @@ async function loadPresets(): Promise<Preset[] | ApiError> {
   }
 }
 
+/** What "Back to my sound" restores. */
+type Snapshot = {
+  sound: PresetInput;
+  loadedId: number | null;
+  shaped: boolean;
+};
+
 function App() {
   // null means the first reply has not arrived yet.
   const [presets, setPresets] = useState<Preset[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Who is signed in: null for a guest, undefined until the backend has said.
   const [account, setAccount] = useState<Account | null | undefined>();
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [addFormVersion, setAddFormVersion] = useState(0);
-  // What the add form starts with: the backend's defaults, or the AI's suggestion.
-  const [addStart, setAddStart] = useState<PresetInput>(NEW_PRESET);
-  // null means nobody chose yet, or the chosen preset was deleted.
-  const [chosen, setChosen] = useState<Playing | null>(null);
+  // The one sound on the table: the Mood, Shape, Play and Save panels all show it.
+  const [sound, setSound] = useState<PresetInput>(FIRST_SOUND);
+  // The preset the sound came from, if any: Update writes to it.
+  const [loadedId, setLoadedId] = useState<number | null>(null);
+  // Has the player shaped this sound since it was loaded? A new mood then keeps it.
+  const [shaped, setShaped] = useState(false);
+  // Has the player done anything yet? Until then the first preset may be loaded.
+  const touched = useRef(false);
+  const [undo, setUndo] = useState<Snapshot | null>(null);
+  // A run of mood picks keeps the sound from before the first one.
+  const moodRun = useRef(false);
+  const [notice, setNotice] = useState<{
+    text: string;
+    canUndo: boolean;
+    at: number;
+  } | null>(null);
+  const [toastShown, setToastShown] = useState(false);
+  const toast = useRef<HTMLDivElement>(null);
+  const [stampId, setStampId] = useState<number | null>(null);
   const [chordMap, setChordMap] = useState<ChordMap | null>(null);
   const [chordMapError, setChordMapError] = useState<string | null>(null);
+  const [accountRequest, setAccountRequest] = useState(0);
+  const [askRequest, setAskRequest] = useState(0);
+  // Where a guest's "Sign in" came from, so signing in goes back there.
+  const signInFrom = useRef<"save" | "ask" | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
 
-  // The keyboard plays the chosen form if it still exists, else the first preset,
-  // else the add form's starting values.
-  const chosenExists =
-    chosen !== null &&
-    (chosen.form === "add" ||
-      presets?.some((preset) => `edit-${preset.id}` === chosen.form));
-  const firstPreset = presets?.[0];
-  const playing: Playing = chosenExists
-    ? chosen
-    : firstPreset
-      ? { form: `edit-${firstPreset.id}`, values: firstPreset }
-      : { form: "add", values: addStart };
-  const saved = presets?.find((preset) => `edit-${preset.id}` === playing.form);
-  const sound = playing.values;
-  const isSaved =
-    saved !== undefined &&
-    (Object.keys(sound) as (keyof PresetInput)[]).every(
-      (field) => sound[field] === saved[field],
-    );
+  const listLoaded = presets !== null;
+  const loaded = presets?.find((preset) => preset.id === loadedId);
+  const edited = loaded !== undefined && !sameSound(soundOf(loaded), sound);
+  // The player's next step lights its plate: play a chord first, then shape the
+  // sound, then keep it. A sound that is not saved as it is waits for Save.
+  const [played, setPlayed] = useState(false);
+  const nextStep = !played
+    ? "play"
+    : loadedId === null || edited
+      ? "save"
+      : "shape";
   const { mode, key, density, spread } = sound;
+
+  // The page's accent is the ink of the mood that is playing.
+  useEffect(() => inkThePage(mode), [mode]);
 
   // The notes depend on these four values only. Ask the backend again when one
   // changes, and keep the old map on screen until the new one arrives.
-  const listLoaded = presets !== null;
   useEffect(() => {
     if (!listLoaded) return;
     let outdated = false; // a newer request was sent: ignore this reply
@@ -109,29 +153,122 @@ function App() {
     };
   }, [listLoaded, mode, key, density, spread]);
 
-  function showList(result: Preset[] | ApiError) {
+  /** Show a new list. A preset that is gone is no longer the loaded one. */
+  function showList(result: Preset[] | ApiError): Preset[] | null {
     if (result instanceof ApiError) {
       setLoadError(result.message);
-    } else {
-      setPresets(result);
-      setLoadError(null);
+      return null;
     }
+    setPresets(result);
+    setLoadError(null);
+    setLoadedId((id) =>
+      result.some((preset) => preset.id === id) ? id : null,
+    );
+    return result;
   }
 
   useEffect(() => {
-    loadPresets().then(showList); // once, when the page opens
+    loadPresets().then((result) => {
+      const list = showList(result);
+      // The first preset goes on the table, unless the player has already begun.
+      if (list && list.length > 0 && !touched.current) {
+        setSound(soundOf(list[0]));
+        setLoadedId(list[0].id);
+      }
+    });
     // A failure here also fails the list, which says why: treat it as a guest.
     getAccount().then(setAccount, () => setAccount(null));
   }, []);
 
-  /** Signed in, out, or deleted: the list is another one now, so start afresh. */
-  async function accountChanged(next: Account | null, message: string) {
-    setNotice(null);
-    setAccount(next);
-    setChosen(null);
-    setAddStart(NEW_PRESET);
-    setAddFormVersion((version) => version + 1);
-    await finish(message);
+  // A message: read out at once, and shown for a while at the bottom of the page.
+  function say(text: string, canUndo = false) {
+    setNotice({ text, canUndo, at: Date.now() });
+    setToastShown(true);
+  }
+
+  useEffect(() => {
+    if (!notice) return;
+    const wait = notice.canUndo ? 10_000 : 2600 + notice.text.length * 45;
+    let timer = setTimeout(function hide() {
+      // Stays while the pointer or the keyboard is on it.
+      if (toast.current?.matches(":hover, :focus-within")) {
+        timer = setTimeout(hide, 1500);
+        return;
+      }
+      setToastShown(false);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  /** Something replaces the sound on the table: keep what was there, so "Back to
+   * my sound" can bring it back. */
+  function replace(
+    message: string,
+    next: PresetInput,
+    nextLoadedId: number | null,
+    fromMood = false,
+  ) {
+    if (!(fromMood && moodRun.current && undo)) {
+      setUndo({ sound, loadedId, shaped });
+    }
+    moodRun.current = fromMood;
+    touched.current = true;
+    setSound(next);
+    setLoadedId(nextLoadedId);
+    setShaped(false);
+    say(message, true);
+  }
+
+  function backToMySound() {
+    if (!undo) return;
+    setSound(undo.sound);
+    setLoadedId(undo.loadedId);
+    setShaped(undo.shaped);
+    setUndo(null);
+    moodRun.current = false;
+    say("Back to your sound.");
+  }
+
+  /** The player shaped the sound themselves. */
+  function shape(change: Partial<PresetInput>, isShape = true) {
+    touched.current = true;
+    moodRun.current = false;
+    setSound((before) => ({ ...before, ...change }));
+    if (isShape) setShaped(true);
+  }
+
+  function chooseMood(next: Mode) {
+    if (next === sound.mode) return;
+    const mood = moodOf(next);
+    if (shaped) {
+      shape({ mode: next }, false); // their own shape stays; only the chords change
+      return;
+    }
+    // Not shaped yet: the new mood brings its own starting sound. The key stays.
+    replace(
+      `${mood.label} brings its own starting sound.`,
+      { ...sound, mode: next, ...mood.start },
+      loadedId,
+      true,
+    );
+  }
+
+  function resetToMood() {
+    const mood = moodOf(sound.mode);
+    replace(
+      `Back to ${mood.label}'s starting sound.`,
+      { ...sound, ...mood.start },
+      loadedId,
+    );
+  }
+
+  function suggested(suggestion: PresetInput) {
+    const preset = onSteps(suggestion);
+    replace(
+      `Suggested ${preset.name} (${moodOf(preset.mode).label}, ${prettyKey(preset.key)}). It's on the keyboard; press Save to keep it.`,
+      preset,
+      null,
+    );
   }
 
   // After a write: fetch the list again so the page shows what the backend really
@@ -139,45 +276,81 @@ function App() {
   // again and saves a duplicate. The message waits for the list, so the two appear
   // together, never "Added" over a list that does not have the preset yet.
   async function finish(message: string) {
-    const result = await loadPresets();
-    setNotice(message);
-    showList(result);
+    showList(await loadPresets());
+    say(message);
   }
 
-  async function add(values: PresetInput) {
-    setNotice(null);
-    const created = await createPreset(values);
-    setAddStart(NEW_PRESET);
-    setAddFormVersion((version) => version + 1); // a new key: a fresh, empty form
-    setChosen({ form: `edit-${created.id}`, values: created }); // play the new one
+  /** The sign-in ended elsewhere: the guest's view again, with the sound kept. */
+  async function signedOutElsewhere() {
+    setAccount(null);
+    showList(await loadPresets());
+  }
+
+  /** A write that may find the sign-in gone: show the guest's view, then say why. */
+  async function write<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (problem) {
+      if (isSignedOut(problem)) await signedOutElsewhere();
+      throw problem;
+    }
+  }
+
+  function stamp(id: number) {
+    setStampId(id);
+    setTimeout(() => setStampId((now) => (now === id ? null : now)), 900);
+  }
+
+  async function saveNew() {
+    const created = await write(() => createPreset(sound));
+    setSound(soundOf(created)); // what the backend stored, its tidied name included
+    setLoadedId(created.id);
+    setShaped(false);
+    stamp(created.id);
     await finish(`Added ${created.name}.`);
   }
 
-  /** The AI's preset fills the add form and plays. It is saved only by Add preset. */
-  function suggested(suggestion: PresetInput) {
-    const preset = onSteps(suggestion);
-    setAddStart(preset);
-    setAddFormVersion((version) => version + 1); // a new key: a form with its values
-    setChosen({ form: "add", values: preset });
-    setNotice(
-      `Suggested ${preset.name} (${preset.mode}, ${preset.key}). It is on the keyboard; click Add preset to keep it.`,
-    );
-  }
-
-  async function save(id: number, values: PresetInput) {
-    setNotice(null);
-    const stored = await updatePreset(id, values);
-    if (playing.form === `edit-${id}`) {
-      setChosen({ form: `edit-${id}`, values: stored });
-    }
-    await finish(`Saved ${stored.name}.`);
+  async function update() {
+    if (loadedId === null) return;
+    const stored = await write(() => updatePreset(loadedId, sound));
+    setSound(soundOf(stored));
+    setShaped(false);
+    stamp(stored.id);
+    await finish(`Saved changes to ${stored.name}.`);
   }
 
   async function remove(preset: Preset) {
-    setNotice(null);
-    await deletePreset(preset.id);
+    await write(() => deletePreset(preset.id));
+    if (loadedId === preset.id) setLoadedId(null); // the sound stays on the table
     await finish(`Deleted ${preset.name}.`);
   }
+
+  /** Signed in, out, or deleted: the list is another one now; the sound stays. */
+  async function accountChanged(next: Account | null, message: string) {
+    setAccount(next);
+    const list = showList(await loadPresets());
+    // The sound on the table may be one of the new list's presets: then it is that one.
+    const same = list?.find((preset) => sameSound(soundOf(preset), sound));
+    setLoadedId(same ? same.id : null);
+    say(message);
+    const from = signInFrom.current;
+    signInFrom.current = null;
+    if (next && from === "save") nameInput.current?.focus();
+    if (next && from === "ask") setAskRequest((n) => n + 1);
+  }
+
+  // A loaded id with no ticket: the preset is saved, but the list on screen is
+  // older than it (the refresh after the save failed). Still saved, so say so.
+  const origin = loaded
+    ? { label: loaded.name, edited }
+    : loadedId !== null
+      ? { label: sound.name, edited: false }
+      : {
+          label: sound.name.trim()
+            ? `${sound.name.trim()} · not saved`
+            : "Not saved",
+          edited: false,
+        };
 
   // React shows every {value} below as plain text, so a preset name is never run
   // as HTML or turned into a link, whatever the user typed.
@@ -189,123 +362,120 @@ function App() {
           Psanter
         </h1>
         <div className="top-right">
-          <AccountMenu account={account} onChange={accountChanged} />
+          <AccountMenu
+            account={account}
+            onChange={accountChanged}
+            openRequest={accountRequest}
+          />
           <ThemeSwitch />
         </div>
       </header>
 
       <main className="main">
-        <p className="lead">
-          Press one key and hear a whole chord that fits the feeling you picked.
-        </p>
-        <p role="status" className="notice">
-          {notice}
+        {/* Every message, read out by screen readers as it changes. */}
+        <p role="status" className="notice sr-only">
+          {notice?.text ?? ""}
         </p>
 
-        {listLoaded && (
-          <section aria-labelledby="keyboard-heading" className="plate wide">
-            <div className="in">
-              <h2 id="keyboard-heading" className="tag">
-                <span>Keyboard</span>
-              </h2>
-              <p>
-                Playing: {sound.name.trim() || "a new sound"} ({sound.mode},{" "}
-                {sound.key}){isSaved ? "" : ", not saved yet"}
-              </p>
-              {chordMap === null && chordMapError && (
-                <p role="alert">{chordMapError}</p>
-              )}
-              {chordMap === null && !chordMapError && (
-                <p>Loading the chords…</p>
-              )}
-              {chordMap && (
-                <Keyboard
-                  chordMap={chordMap}
-                  settings={sound}
-                  sustainPedal={sound.sustain_pedal}
-                  problem={chordMapError}
-                />
-              )}
-            </div>
-          </section>
-        )}
+        <div className="top-row">
+          <MoodHero
+            sound={sound}
+            account={account}
+            scale={
+              chordMap?.mode === sound.mode && chordMap.key === sound.key
+                ? chordMap.scale
+                : null
+            }
+            origin={origin}
+            onMood={chooseMood}
+            onSuggestion={suggested}
+            onNotice={(text) => say(text)}
+            onSignIn={() => {
+              signInFrom.current = "ask";
+              setAccountRequest((n) => n + 1);
+            }}
+            onSignedOut={signedOutElsewhere}
+            askRequest={askRequest}
+          />
+          <ShapePanel
+            sound={sound}
+            onNumber={(name: NumberName, value: number) =>
+              shape({ [name]: value })
+            }
+            onKey={(next: Key) => shape({ key: next }, false)}
+            onPedal={(on: boolean) => shape({ sustain_pedal: on })}
+            onReset={resetToMood}
+            lit={nextStep === "shape"}
+          />
+        </div>
 
-        <section aria-labelledby="presets-heading" className="plate">
-          <div className="in">
-            <h2 id="presets-heading" className="tag">
-              <span>Presets</span>
-            </h2>
-            {account === null && presets && (
-              <p>These are the demo presets. Sign in to keep your own.</p>
-            )}
-            {loadError && <p role="alert">{loadError}</p>}
-            {presets === null && !loadError && <p>Loading presets…</p>}
-            {presets?.length === 0 && (
-              <p>No presets yet. Add your first one below.</p>
-            )}
-            <ul className="presets">
-              {presets?.map((preset) => (
-                // The key is the preset's id, never its position in the list: after a
-                // delete, a position would hand one preset's open form to the next.
-                <li key={preset.id}>
-                  <details>
-                    <summary>
-                      {preset.name} ({preset.mode}, {preset.key})
-                    </summary>
-                    <PresetForm
-                      // A new key when the saved values change: React builds a fresh
-                      // form, so the inputs show what the backend stored.
-                      key={JSON.stringify(preset)}
-                      idPrefix={`edit-${preset.id}`}
-                      initial={preset}
-                      submitLabel="Save changes"
-                      savedLabel="Saved"
-                      onSubmit={(values) => save(preset.id, values)}
-                      onDelete={() => remove(preset)}
-                      canSave={Boolean(account)}
-                      isPlaying={playing.form === `edit-${preset.id}`}
-                      onPlay={(values) =>
-                        setChosen({ form: `edit-${preset.id}`, values })
-                      }
-                    />
-                  </details>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* With no list, nothing else can work either: only the error is shown. */}
         <section
-          aria-labelledby="add-heading"
-          className="plate"
-          hidden={presets === null}
+          aria-labelledby="play-heading"
+          className={nextStep === "play" ? "plate wide lit" : "plate wide"}
         >
           <div className="in">
-            <h2 id="add-heading" className="tag">
-              <span>Add a preset</span>
-            </h2>
-            {account ? (
-              <AskAI onSuggestion={suggested} />
-            ) : (
-              <p>Sign in to ask the AI for a preset that fits a feeling.</p>
+            <div className="sec-head">
+              <h2 id="play-heading" className="tag">
+                <span>Play</span>
+              </h2>
+              <span className="rule" aria-hidden="true" />
+            </div>
+            {!listLoaded && !loadError && <p>Loading the chords…</p>}
+            {listLoaded && chordMap === null && chordMapError && (
+              <p role="alert">{chordMapError}</p>
             )}
-            <PresetForm
-              key={addFormVersion}
-              idPrefix="add"
-              initial={addStart}
-              submitLabel="Add preset"
-              savedLabel={
-                addStart === NEW_PRESET ? "Starting values" : "AI suggestion"
-              }
-              onSubmit={add}
-              canSave={Boolean(account)}
-              isPlaying={playing.form === "add"}
-              onPlay={(values) => setChosen({ form: "add", values })}
-            />
+            {listLoaded && chordMap === null && !chordMapError && (
+              <p>Loading the chords…</p>
+            )}
+            {chordMap && (
+              <Keyboard
+                chordMap={chordMap}
+                settings={sound}
+                sustainPedal={sound.sustain_pedal}
+                problem={chordMapError}
+                onPlay={() => setPlayed(true)}
+              />
+            )}
           </div>
         </section>
+
+        <SavePanel
+          presets={presets}
+          loadError={loadError}
+          account={account}
+          loadedId={loadedId}
+          sound={sound}
+          onName={(name) => setSound((before) => ({ ...before, name }))}
+          onLoad={(preset) =>
+            replace(`Loaded ${preset.name}.`, soundOf(preset), preset.id)
+          }
+          onSaveNew={saveNew}
+          onUpdate={update}
+          onDelete={remove}
+          onReload={() => loadPresets().then(showList)}
+          onSignIn={() => {
+            signInFrom.current = "save";
+            setAccountRequest((n) => n + 1);
+          }}
+          stampId={stampId}
+          nameInput={nameInput}
+          lit={nextStep === "save"}
+        />
       </main>
+
+      {notice && toastShown && (
+        <div className="toast" ref={toast} key={notice.at}>
+          {/* Shown, not read out again: the status line above already said it. */}
+          <span className="t-msg" aria-hidden="true">
+            {notice.text}
+          </span>
+          {notice.canUndo && undo && (
+            <button type="button" className="t-undo" onClick={backToMySound}>
+              Back to my sound
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

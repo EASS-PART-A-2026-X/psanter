@@ -43,6 +43,18 @@ related_targets: []
   - a field's limits show only while its value is outside them;
   - there are no legends: what a mark means goes in the element's accessible name.
 
+**Style added by the owner's choice (4 Dec 2026), after the one-editor build:**
+- From the approved preview:
+  - ivory keys that age unevenly, one seeded tint per white key;
+  - the mood name rising and growing a little under the mouse;
+  - a now-playing line: the chord's role in plain words (home, on the way, soft shade, lift, tension, bittersweet, edge), big in the mood's ink, then the numeral, the notes and a "nearest chord" chip;
+  - key caps in the idle hint, and a touch version on phones.
+- New:
+  - a pressed key sinks 2px and its lip thins;
+  - the loaded preset's ticket is punched;
+  - a faint paper grain, drawn by SVG noise;
+  - the plate for the next step (Play, then Shape, then Save) takes the mood's ink.
+
 **Unresolved:**
 - Fonts: self-host them with the @fontsource packages (a new dependency, waiting for the owner's OK) or keep loading them from Google Fonts.
 - Each mood's starting sound (the dashed outline on the radar) is new. The page would hold it as a table, because the backend has none.

@@ -1,0 +1,238 @@
+"""The one sound on the table: the Mood, Shape, Play and Save panels all show it.
+What changes it, what may be undone, and how the page shows where it came from."""
+
+import re
+
+from playwright.sync_api import expect
+
+# The eight numbers and the pedal, by field name.
+SOFT_RAIN = {
+    "density": 5,
+    "spread": 2,
+    "velocity": 64,
+    "tone": 35,
+    "space": 70,
+    "strum_ms": 40,
+    "attack_ms": 120,
+    "ring_s": 6,
+}  # backend/app/seed.py
+DREAMY = {
+    "density": 4,
+    "spread": 2,
+    "velocity": 58,
+    "tone": 55,
+    "space": 70,
+    "strum_ms": 60,
+    "attack_ms": 120,
+    "ring_s": 7,
+}  # src/moods.ts
+LOFI = {
+    "density": 4,
+    "spread": 1,
+    "velocity": 55,
+    "tone": 28,
+    "space": 30,
+    "strum_ms": 40,
+    "attack_ms": 20,
+    "ring_s": 2.5,
+}
+LIT = re.compile(r"\blit\b")
+ON = re.compile(r"\bon\b")
+
+
+def shape(app) -> dict[str, float]:
+    return {field: app.value(field) for field in SOFT_RAIN}
+
+
+def back_to_my_sound(app):
+    return app.toast.get_by_role("button", name="Back to my sound")
+
+
+def test_the_page_opens_with_the_first_preset_on_the_table(app):
+    expect(app.origin).to_have_text("Soft rain")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
+    assert app.chosen_key() == "D"
+    expect(app.hero.locator(".theory")).to_have_text("D Lydian")
+    assert shape(app) == SOFT_RAIN
+    expect(app.pedal()).to_have_attribute("aria-pressed", "true")
+    expect(app.name).to_have_value("Soft rain")
+    expect(app.ticket("Soft rain")).to_have_class(ON)
+
+
+def test_a_new_mood_brings_its_own_starting_sound_and_can_be_undone(app):
+    app.choose_mood("Lo-fi")
+    expect(app.notice).to_have_text("Lo-fi brings its own starting sound.")
+    assert app.chosen_key() == "D"  # the key stays
+    assert shape(app) == LOFI
+    expect(app.pedal()).to_have_attribute("aria-pressed", "false")
+    expect(app.hero.locator(".theory")).to_have_text("D Major")
+    # Still Soft rain's ticket on the table, but changed: the tag says so.
+    expect(app.origin).to_have_text("Soft rain, edited")
+    back_to_my_sound(app).click()
+    expect(app.notice).to_have_text("Back to your sound.")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
+    assert shape(app) == SOFT_RAIN
+    expect(app.origin).to_have_text("Soft rain")
+    expect(back_to_my_sound(app)).to_have_count(0)  # one undo, then it is gone
+
+
+def test_a_run_of_mood_picks_goes_back_to_the_sound_before_the_first(app):
+    app.mood_button().click()
+    dreamy = app.hero.get_by_role("radio", name="Dreamy")
+    expect(dreamy).to_be_focused()
+    app.page.keyboard.press("ArrowDown")  # Bright
+    app.page.keyboard.press("ArrowDown")  # Hopeful
+    app.page.keyboard.press("ArrowDown")  # Lo-fi
+    expect(app.hero.get_by_role("radio", name="Lo-fi")).to_be_focused()
+    expect(app.mood_button()).to_have_accessible_name("Mood: Lo-fi")
+    assert shape(app) == LOFI
+    back_to_my_sound(app).click()
+    # Not Hopeful's sound: the one from before the menu was opened.
+    expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
+    assert shape(app) == SOFT_RAIN
+
+
+def test_a_new_mood_keeps_a_shaped_sound(app):
+    app.set_number("tone", 90)
+    app.choose_mood("Lo-fi")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Lo-fi")
+    # The player's own shape stays; only the chords change.
+    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    expect(app.hero.locator(".theory")).to_have_text("D Major")
+    expect(app.toast).to_have_count(0)  # nothing replaced, nothing to undo
+
+
+def test_the_reset_button_brings_back_the_moods_starting_sound(app):
+    app.set_number("tone", 90)
+    app.shape.get_by_role("button", name="Back to Dreamy's starting sound").click()
+    expect(app.notice).to_have_text("Back to Dreamy's starting sound.")
+    assert shape(app) == DREAMY
+    back_to_my_sound(app).click()
+    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    # And it is shaped again, as before the reset: a new mood keeps it.
+    app.choose_mood("Lo-fi")
+    assert app.value("tone") == 90
+
+
+def test_loading_a_preset_over_a_changed_sound_can_be_undone(app):
+    app.set_number("tone", 90)
+    app.load("Storm warning")
+    expect(app.notice).to_have_text("Loaded Storm warning.")
+    expect(app.origin).to_have_text("Storm warning")
+    back_to_my_sound(app).click()
+    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    expect(app.origin).to_have_text("Soft rain, edited")
+    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+        "aria-current", "true"
+    )
+
+
+def test_the_key_piano_moves_with_the_arrow_keys_and_plays_nothing(app):
+    piano = app.shape.get_by_role("radiogroup", name="Key")
+    expect(piano.locator("[tabindex='0']")).to_have_count(1)  # Tab reaches one key
+    piano.get_by_role("radio", name="D", exact=True).focus()
+    app.page.keyboard.press("ArrowRight")
+    expect(piano.get_by_role("radio", name="E♭")).to_be_focused()
+    assert app.chosen_key() == "E♭"
+    app.page.keyboard.press("ArrowLeft")
+    app.page.keyboard.press("ArrowLeft")
+    assert app.chosen_key() == "C♯"
+    app.page.keyboard.press("End")
+    assert app.chosen_key() == "B"
+    app.page.keyboard.press("ArrowRight")  # round to the start
+    assert app.chosen_key() == "C"
+    app.page.keyboard.press("Home")
+    expect(app.hero.locator(".theory")).to_have_text("C Lydian")
+    assert app.osc_count() == 0 and app.held.count() == 0
+    app.choose_key("G")
+    expect(piano.get_by_role("radio", name="G", exact=True)).to_be_checked()
+    expect(app.hero.locator(".theory")).to_have_text("G Lydian")
+
+
+def test_a_hint_shows_on_focus_and_hover_and_escape_closes_it(app):
+    about_key = app.shape.get_by_role("button", name="About Key")
+    key_tip = app.shape.locator("#key-hint")
+    expect(key_tip).to_be_hidden()
+    about_key.focus()
+    expect(key_tip).to_be_visible()
+    expect(key_tip).to_have_text("The note the chords are built on.")
+    app.page.keyboard.press("Escape")
+    expect(key_tip).to_be_hidden()
+    app.shape.get_by_role("button", name="About Pedal").hover()
+    expect(app.shape.locator("#pedal-hint")).to_have_text(
+        "Keeps the notes ringing after you let go of a key."
+    )
+    # Hidden or not, a screen reader hears it with what it describes.
+    expect(
+        app.shape.get_by_role("radiogroup", name="Key")
+    ).to_have_accessible_description("The note the chords are built on.")
+    expect(app.pedal()).to_have_accessible_description(
+        "Keeps the notes ringing after you let go of a key."
+    )
+
+
+def test_the_next_step_lights_its_panel(app):
+    def lit():
+        return [
+            name
+            for name, panel in (
+                ("play", app.kb),
+                ("shape", app.shape),
+                ("save", app.save),
+            )
+            if LIT.search(panel.get_attribute("class") or "")
+        ]
+
+    assert lit() == ["play"]  # first, hear it
+    app.focus_page()
+    app.press("a")
+    expect(app.shape).to_have_class(LIT)  # then shape it
+    assert lit() == ["shape"]
+    app.set_number("tone", 90)
+    expect(app.save).to_have_class(LIT)  # changed: keep it
+    assert lit() == ["save"]
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    expect(app.shape).to_have_class(LIT)  # saved as it is: shape it again
+    assert lit() == ["shape"]
+
+
+def test_the_loaded_ticket_is_punched_and_moves_with_each_load(app):
+    soft, storm = app.ticket("Soft rain"), app.ticket("Storm warning")
+    expect(soft).to_have_class(ON)
+    expect(storm).not_to_have_class(ON)
+    app.load("Storm warning")
+    expect(storm).to_have_class(ON)
+    expect(soft).not_to_have_class(ON)
+    expect(soft.locator(".preset-load")).not_to_have_attribute("aria-current", "true")
+    app.set_number("tone", 10)
+    expect(storm).to_have_class(ON)  # changed, but it still came from this ticket
+
+
+def test_the_tag_says_where_the_sound_came_from(app):
+    app.name.fill("Rain two")
+    expect(app.origin).to_have_text("Soft rain, edited")
+    app.save.get_by_role("button", name="Save as new").click()
+    expect(app.notice).to_have_text("Added Rain two.")
+    expect(app.origin).to_have_text("Rain two")
+    expect(back_to_my_sound(app)).to_have_count(0)  # a save replaces nothing
+    app.save.get_by_role("button", name="Delete Rain two").click()
+    app.save.get_by_role("button", name="Confirm: delete Rain two").click()
+    expect(app.notice).to_have_text("Deleted Rain two.")
+    # The sound stays on the table, but nothing keeps it now.
+    expect(app.origin).to_have_text("Rain two · not saved")
+    expect(app.save.get_by_role("button", name="Save", exact=True)).to_be_visible()
+    app.name.fill("")
+    expect(app.origin).to_have_text("Not saved")
+
+
+def test_the_mood_menu_closes_with_escape_and_gives_the_focus_back(app):
+    app.mood_button().click()
+    expect(app.mood_button()).to_have_attribute("aria-expanded", "true")
+    app.page.keyboard.press("Escape")
+    expect(app.mood_button()).to_have_attribute("aria-expanded", "false")
+    expect(app.mood_button()).to_be_focused()
+    app.mood_button().click()
+    app.hero.get_by_role("radio", name="Jazzy").click()  # a click picks and closes
+    expect(app.mood_button()).to_have_attribute("aria-expanded", "false")
+    expect(app.mood_button()).to_have_accessible_name("Mood: Jazzy")

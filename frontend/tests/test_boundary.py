@@ -41,19 +41,20 @@ def test_no_component_writes_raw_html():
 def test_the_page_sends_requests_only_to_the_backend(app):
     sent = []
     app.page.on("request", lambda request: sent.append(request.url))
-    # Every part of the page that talks to the backend: list, add, edit, delete,
-    # and a new chord map.
-    app.field(app.add, "Name").fill("Boundary")
-    app.add.get_by_role("button", name="Add preset").click()
+    # Every part of the page that talks to the backend: list, save as new, update,
+    # delete, and a new chord map.
+    app.name.fill("Boundary")
+    app.save.get_by_role("button", name="Save as new").click()
     expect(app.notice).to_have_text("Added Boundary.")
-    row = app.row("Soft rain")
-    app.fill(row, "Density", 5)
-    row.get_by_role("button", name="Save changes").click()
-    expect(app.notice).to_have_text("Saved Soft rain.")
-    app.row("Storm warning").get_by_role("button", name="Delete").click()
+    app.load("Soft rain")
+    app.set_number("density", 4)
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    app.save.get_by_role("button", name="Delete Storm warning").click()
+    app.save.get_by_role("button", name="Confirm: delete Storm warning").click()
     expect(app.notice).to_have_text("Deleted Storm warning.")
     app.page.reload()
-    expect(app.items).to_have_count(3)
+    expect(app.tickets).to_have_count(3)
 
     to_backend = [url for url in sent if url.startswith(API + "/")]
     elsewhere = [url for url in sent if not url.startswith((API + "/", URL + "/"))]
