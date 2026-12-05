@@ -229,6 +229,38 @@ def test_b_sharp_and_c_flat_take_the_octave_of_their_letter(app):
     )
 
 
+ENTRANCES = """async () => {
+    // Play D4 and read what moves in the line above the keys, two frames later.
+    for (const type of ["keydown", "keyup"]) {
+        window.dispatchEvent(new KeyboardEvent(type, { code: "KeyD", key: "d" }));
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const timing = ["offset", "computedOffset", "easing", "composite"];
+    return document.getAnimations()
+        .filter((a) => a.effect?.target?.closest?.(".now"))
+        .map((a) => ({
+            changes: a.effect.getKeyframes().flatMap((frame) =>
+                Object.keys(frame).filter((k) => !timing.includes(k))),
+            ms: a.effect.getTiming().duration,
+        }));
+}"""
+
+
+def test_a_new_chord_fades_in_and_never_grows(app):
+    # The line above the keys only fades in, quickly: it doesn't grow or move, so
+    # it doesn't pull the eye from the keys.
+    app.play_sound(**C_MAJOR)
+    app.press("a")
+    entrances = app.js(ENTRANCES)
+    assert entrances, "a new chord shows it was played"
+    for entrance in entrances:
+        assert set(entrance["changes"]) == {"opacity"}, entrance
+        assert entrance["ms"] <= 200, entrance
+    # Asked for less motion: no entrance at all.
+    app.page.emulate_media(reduced_motion="reduce")
+    assert app.js(ENTRANCES) == []
+
+
 def test_octave_buttons_move_the_letter_keys(app):
     app.play_sound(**C_MAJOR)
     down = app.kb.get_by_role("button", name="Octave down", exact=True)

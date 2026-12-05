@@ -231,6 +231,18 @@ def test_the_menu_is_labelled_and_never_plays(new_page, backend):
     assert app.osc_count() == 0 and played(app) == []
 
 
+def test_the_menu_looks_like_the_buttons_beside_it(new_page, backend):
+    app = piano_page(new_page, backend)
+    looks = """(element) => {
+        const s = getComputedStyle(element);
+        return [s.fontFamily, s.fontWeight, s.fontSize, s.textTransform,
+                s.letterSpacing, s.borderTopWidth, s.borderTopStyle,
+                s.borderTopColor, s.color, element.getBoundingClientRect().height];
+    }"""
+    button = app.kb.get_by_role("button", name="Octave down", exact=True)
+    assert menu(app).evaluate(looks) == button.evaluate(looks)
+
+
 def test_the_real_recordings_are_all_there_with_their_licence():
     names = sorted(p.name for p in PIANO_DIR.glob("*.mp3"))
     assert sorted(recorded_note(n) for n in names) == RECORDED  # 29 notes

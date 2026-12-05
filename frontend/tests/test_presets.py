@@ -4,7 +4,7 @@ the sound on the table, with what goes wrong."""
 import json
 import re
 
-from conftest import API, URL
+from conftest import API, URL, App, signed_in
 from playwright.sync_api import expect
 
 
@@ -216,6 +216,45 @@ def test_user_text_is_shown_as_text(app):
         app.hero.locator(".preset-tag b, .preset-tag img, .preset-tag a").count() == 0
     )
     expect(app.origin).to_have_text(nasty)
+
+
+def test_delete_shows_only_on_the_ticket_pointed_at_or_reached(app):
+    # Each ticket's × stays hidden, keeping its place, until that ticket is
+    # pointed at or reached with the keyboard: the list stays calm.
+    def delete(name):
+        return app.ticket(name).locator(".preset-del")
+
+    app.page.mouse.move(0, 0)
+    for name in ("Soft rain", "Late study session", "Storm warning"):
+        expect(delete(name)).to_have_css("opacity", "0")
+    app.ticket("Late study session").hover()
+    expect(delete("Late study session")).to_have_css("opacity", "1")
+    expect(delete("Soft rain")).to_have_css("opacity", "0")
+    # From the keyboard: Tab from Soft rain's ticket reaches its ×, then the next
+    # ticket, whose × shows in turn.
+    app.page.mouse.move(0, 0)
+    app.ticket("Soft rain").locator(".preset-load").focus()
+    app.page.keyboard.press("Tab")
+    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_be_focused()
+    expect(delete("Soft rain")).to_have_css("opacity", "1")
+    app.page.keyboard.press("Tab")
+    expect(delete("Soft rain")).to_have_css("opacity", "0")
+    expect(delete("Late study session")).to_have_css("opacity", "1")
+
+
+def test_on_a_touch_screen_every_delete_shows(browser, frontend_server, backend):
+    # A finger can't point at a ticket without pressing it, so a phone shows all.
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    try:
+        app = App(signed_in(context.new_page(), backend), backend).open()
+        assert app.js("matchMedia('(hover: none)').matches")
+        for name in ("Soft rain", "Late study session", "Storm warning"):
+            expect(app.ticket(name).locator(".preset-del")).to_have_css("opacity", "1")
+        assert app.errors == []
+    finally:
+        context.close()
 
 
 def test_a_preset_deleted_elsewhere_gives_a_sentence(app):
