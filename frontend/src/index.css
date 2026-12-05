@@ -570,13 +570,21 @@ input[type="checkbox"] {
 }
 
 /* What is playing: what the chord does, big in the mood's ink, then its numeral
-   and its notes. Each new chord gives it a small pop. */
+   and its notes. Each new chord fades in quickly from faint, with no change in
+   size, so pressing the same key again still shows it was played. */
 .now {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 14px;
   min-width: 0;
+  animation: arrive 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0.4;
+  }
 }
 
 .now .role {
@@ -597,18 +605,6 @@ input[type="checkbox"] {
   letter-spacing: 0.06em;
   word-spacing: 0.3em;
   font-variant-numeric: tabular-nums;
-}
-
-.now .role,
-.now .notes {
-  display: inline-block;
-  animation: hit 240ms ease-out;
-}
-
-@keyframes hit {
-  from {
-    transform: translateY(-3px) scale(1.06);
-  }
 }
 
 /* A narrow screen wraps the line in two: room for both from the start, so the
@@ -653,9 +649,43 @@ input[type="checkbox"] {
   gap: 8px;
 }
 
+/* The menu looks like the buttons beside it: the same block letters, ink edge,
+   height, hover and focus ring, with its arrow drawn in the ink (two small
+   triangles, so it follows the theme). The list that opens is the browser's. */
 .sound-menu select {
-  min-height: 44px; /* as tall as the buttons beside it */
-  font-weight: 600;
+  appearance: none;
+  min-height: 36px;
+  padding: 0 34px 0 14px;
+  border: 2px solid var(--ink);
+  background-color: transparent;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 19px) 50%,
+    calc(100% - 14px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--ink);
+  font: 700 14px var(--font-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sound-menu select:hover {
+  background-color: var(--panel-2);
+}
+
+.sound-menu select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.sound-menu option {
+  background-color: var(--panel);
+  color: var(--ink);
 }
 
 /* While the recordings load, the menu says so with the pointer too. */
@@ -2287,7 +2317,10 @@ kbd {
   );
 }
 
-/* Delete sits in the ticket: faint until the ticket is pointed at or reached. */
+/* Delete sits in the ticket, hidden until that ticket is pointed at or reached
+   with the keyboard, so the list stays calm. It keeps its place while hidden,
+   so nothing moves when it shows. A touch screen has no pointing: it always
+   shows there (below). */
 .preset-del {
   position: absolute;
   right: 18px;
@@ -2301,12 +2334,14 @@ kbd {
   background: var(--panel);
   box-shadow: none;
   transform: translateY(-50%);
-  opacity: 0.6;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
 }
 
 .ticket:hover .preset-del,
-.preset-del:focus-visible,
-.preset-del.confirm {
+.ticket:has(:focus-visible) .preset-del,
+.preset-del.confirm,
+.ticket.busy .preset-del {
   opacity: 1;
 }
 
@@ -2403,8 +2438,7 @@ kbd {
   .ticket .p-emb,
   .ticket .p-fill,
   .ticket .preset-load,
-  .now .role,
-  .now .notes,
+  .now,
   .toast {
     animation: none !important;
   }
