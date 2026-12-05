@@ -100,6 +100,7 @@ export type Chord = {
   pressed: number; // the key, as a MIDI number
   root: number; // the scale note the chord is built on
   numeral: string;
+  role: string; // what it does in its scale, in a word, such as "tension"
   notes: number[]; // low to high
   next_chords: NextChord[];
 };

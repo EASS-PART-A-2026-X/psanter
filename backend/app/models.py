@@ -121,6 +121,7 @@ class Chord(SQLModel):
     pressed: int  # the key, as a MIDI number
     root: int  # the scale note the chord is built on: `pressed`, or the one below it
     numeral: str
+    role: str  # what the chord does in its scale, in a word, such as "tension"
     notes: list[int]  # exactly `density` notes, low to high
     next_chords: list[NextChord]
 

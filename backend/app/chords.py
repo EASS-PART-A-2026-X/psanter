@@ -50,9 +50,16 @@ RECIPES: dict[Mode, Recipe] = {
 # scale note within an octave.
 EVERY_STEP = (1, 2, 3, 4, 5, 6, 7)
 
-# Three common next chords for each place in the scale (0 is the home chord), with
-# a few words on how the move feels. This is ordinary harmony, not AI.
-NEXT_MOVES: dict[int, tuple[tuple[int, str], ...]] = {
+# Three common next chords for each place in a scale (0 is the home chord), with a
+# few words on how the move feels. This is ordinary harmony, not AI. Each scale has
+# its own table, because the same step lands on a different kind of chord in each:
+# step 3 is the major IV in a major key but the tense iv° in Lydian.
+Moves = dict[int, tuple[tuple[int, str], ...]]
+
+# Major: the order of chord functions in Kostka and Payne's Tonal Harmony
+# (I, then iii, vi, IV or ii, V or vii°, and home), plus V to vi, the deceptive
+# cadence.
+MAJOR_MOVES: Moves = {
     0: ((3, "lifts away from home"), (4, "builds tension"), (5, "turns wistful")),
     1: ((4, "sets up the way home"), (6, "leans toward home"), (3, "softer step")),
     2: ((5, "flows onward"), (3, "opens up"), (1, "keeps moving")),
@@ -60,6 +67,141 @@ NEXT_MOVES: dict[int, tuple[tuple[int, str], ...]] = {
     4: ((0, "resolves home"), (5, "surprise turn"), (3, "eases back")),
     5: ((1, "keeps the story going"), (3, "classic pop move"), (4, "builds back up")),
     6: ((0, "resolves home"), (2, "stays unsettled"), (5, "darker turn")),
+}
+
+# Harmonic minor has a real V and vii°, as major does, so the same chart holds and
+# the moves are the same; only the words change where a minor chord feels
+# different (iv sinks where major's IV lifts).
+HARMONIC_MINOR_MOVES: Moves = {
+    0: ((3, "sinks deeper"), (4, "builds tension"), (5, "warms up")),
+    1: ((4, "sets up the way home"), (6, "leans toward home"), (3, "softer step")),
+    2: ((5, "flows onward"), (3, "turns darker"), (1, "keeps moving")),
+    3: ((4, "pushes forward"), (0, "gentle return home"), (1, "smooth step")),
+    4: ((0, "resolves home"), (5, "surprise turn"), (3, "eases back")),
+    5: ((1, "keeps the story going"), (3, "sinks deeper"), (4, "builds back up")),
+    6: ((0, "resolves home"), (2, "stays unsettled"), (5, "darker turn")),
+}
+
+# The modes and natural minor follow Open Music Theory's "Modal schemas": each mode
+# is heard through its signature chord, so home and that chord lead to each other.
+# None of them leads to its diminished chord, and none leans on a minor v as if it
+# pulled home like a major V.
+NEXT_MOVES: dict[str, Moves] = {
+    "Major": MAJOR_MOVES,
+    "Harmonic minor": HARMONIC_MINOR_MOVES,
+    # Natural minor (Aeolian): VI, VII, i is its cadence; VII rises home.
+    "Minor": {
+        0: ((5, "warms up"), (6, "steps down"), (3, "sinks deeper")),
+        1: ((4, "moves on"), (6, "leans toward home"), (3, "softer step")),
+        2: ((5, "flows onward"), (6, "keeps rising"), (3, "turns darker")),
+        3: ((4, "moves on"), (6, "lifts toward home"), (0, "settles home")),
+        4: ((0, "drifts home"), (5, "slips aside"), (3, "eases back")),
+        5: ((6, "climbs toward home"), (3, "sinks deeper"), (0, "falls back home")),
+        6: ((0, "resolves home"), (2, "opens out"), (5, "steps back down")),
+    },
+    # Lydian: I and the major II, a step above, rock back and forth.
+    "Lydian": {
+        0: ((1, "floats up"), (4, "opens wide"), (5, "turns wistful")),
+        1: ((0, "drifts back home"), (4, "pushes forward"), (2, "keeps rising")),
+        2: ((5, "flows onward"), (1, "steps back"), (0, "back home")),
+        3: ((4, "resolves up"), (2, "slips down"), (0, "back home")),
+        4: ((0, "resolves home"), (5, "surprise turn"), (1, "lifts again")),
+        5: (
+            (1, "keeps the story going"),
+            (4, "builds back up"),
+            (0, "drifts back home"),
+        ),
+        6: ((2, "flows onward"), (0, "rises home"), (5, "darker turn")),
+    },
+    # Mixolydian: the major VII, a step below home, goes home directly or by way
+    # of IV (VII, IV, I).
+    "Mixolydian": {
+        0: ((6, "warm step down"), (3, "lifts away from home"), (4, "drifts away")),
+        1: ((4, "moves on"), (3, "softer step"), (6, "leans toward home")),
+        2: ((3, "resolves up"), (5, "darker turn"), (0, "back home")),
+        3: ((0, "settles home"), (4, "moves on"), (1, "smooth step")),
+        4: ((3, "eases back"), (0, "drifts home"), (5, "darker turn")),
+        5: (
+            (1, "keeps the story going"),
+            (3, "classic pop move"),
+            (6, "climbs toward home"),
+        ),
+        6: ((0, "resolves home"), (3, "the long way home"), (5, "darker turn")),
+    },
+    # Dorian: a minor home and the major IV rock back and forth.
+    "Dorian": {
+        0: ((3, "brightens"), (6, "steps down"), (1, "climbs a step")),
+        1: ((0, "falls back home"), (2, "keeps climbing"), (4, "moves on")),
+        2: ((3, "steps up"), (6, "opens out"), (0, "back home")),
+        3: ((0, "settles home"), (6, "keeps rising"), (2, "steps down")),
+        4: ((0, "drifts home"), (3, "eases back"), (6, "climbs on")),
+        5: ((6, "resolves up"), (1, "keeps moving"), (0, "back home")),
+        6: ((0, "resolves home"), (2, "opens out"), (3, "steps back")),
+    },
+    # Phrygian: the major II, a half step above home, falls back to it; iv, III,
+    # II, i steps down to home one chord at a time.
+    "Phrygian": {
+        0: ((1, "dark half step up"), (6, "steps down"), (3, "sinks deeper")),
+        1: ((0, "falls back home"), (2, "keeps climbing"), (6, "darker turn")),
+        2: ((1, "steps down"), (5, "flows onward"), (0, "back home")),
+        3: ((2, "steps down"), (0, "settles home"), (5, "opens wide")),
+        4: ((5, "resolves up"), (0, "falls home"), (1, "slips aside")),
+        5: ((6, "climbs toward home"), (1, "keeps the story going"), (3, "darkens")),
+        6: ((0, "resolves home"), (2, "opens out"), (5, "steps back down")),
+    },
+}
+
+# What each chord does in its scale, in a word, for the line above the keys. A
+# mode's signature chord is the one that gives the mode its sound; diminished
+# chords are "edge", except harmonic minor's ii°, which leads on to V like major's ii.
+ROLES: dict[str, tuple[str, ...]] = {
+    "Major": (
+        "home",
+        "on the way",
+        "soft shade",
+        "lift",
+        "tension",
+        "bittersweet",
+        "edge",
+    ),
+    "Harmonic minor": (
+        "home",
+        "on the way",
+        "eerie",
+        "sinking",
+        "tension",
+        "bittersweet",
+        "edge",
+    ),
+    "Minor": ("home", "edge", "daylight", "sinking", "drift", "bittersweet", "rise"),
+    "Lydian": (
+        "home",
+        "signature",
+        "soft shade",
+        "edge",
+        "tension",
+        "bittersweet",
+        "rise",
+    ),
+    "Mixolydian": (
+        "home",
+        "on the way",
+        "edge",
+        "lift",
+        "drift",
+        "bittersweet",
+        "signature",
+    ),
+    "Dorian": ("home", "on the way", "daylight", "signature", "drift", "edge", "rise"),
+    "Phrygian": (
+        "home",
+        "signature",
+        "daylight",
+        "sinking",
+        "edge",
+        "bittersweet",
+        "rise",
+    ),
 }
 NUMERALS = ("I", "II", "III", "IV", "V", "VI", "VII")
 
@@ -115,12 +257,11 @@ def chord_notes(
     return sorted(notes)
 
 
-def next_chords(
-    home: int, scale: tuple[int, ...], degree: int, root: int
-) -> list[NextChord]:
+def next_chords(home: int, scale_name: str, degree: int, root: int) -> list[NextChord]:
     """Three good chords to play after this one, as keys near the pressed one."""
+    scale = SCALES[scale_name]
     suggestions = []
-    for target, reason in NEXT_MOVES[degree % 7]:
+    for target, reason in NEXT_MOVES[scale_name][degree % 7]:
         pitch_class = (home + scale[target]) % 12  # which of the 12 note names
         press = root + (pitch_class - root) % 12  # the first such key at or above
         if press - root > 6:
@@ -149,8 +290,9 @@ def chord_map(mode: Mode, key: Key, density: int, spread: int) -> ChordMap:
                 pressed=pressed,
                 root=root,
                 numeral=numeral(scale, degree % 7),
+                role=ROLES[recipe.scale][degree % 7],
                 notes=chord_notes(home, recipe, degree, density, spread),
-                next_chords=next_chords(home, scale, degree, root),
+                next_chords=next_chords(home, recipe.scale, degree, root),
             )
         )
     return ChordMap(

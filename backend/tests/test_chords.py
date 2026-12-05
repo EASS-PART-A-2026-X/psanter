@@ -190,8 +190,126 @@ def test_next_chords_stay_close_to_the_pressed_key():
 
 
 def test_every_move_table_entry_is_valid():
-    assert set(chords.NEXT_MOVES) == set(range(7))
-    for step, moves in chords.NEXT_MOVES.items():
-        targets = [target for target, _ in moves]
-        assert len(moves) == 3 and len(set(targets)) == 3
-        assert step not in targets and set(targets) <= set(range(7))
+    assert set(chords.NEXT_MOVES) == set(SCALES) == set(chords.ROLES)
+    for scale, table in chords.NEXT_MOVES.items():
+        assert set(table) == set(range(7)), scale
+        for step, moves in table.items():
+            targets = [target for target, _ in moves]
+            assert len(moves) == 3 and len(set(targets)) == 3, (scale, step)
+            assert step not in targets and set(targets) <= set(range(7)), (scale, step)
+        assert len(chords.ROLES[scale]) == 7 and all(chords.ROLES[scale]), scale
+
+
+# Each mood's own scale decides its suggestions and the word for each chord.
+#   scale: major | harmonic minor | natural minor | each of the 4 modes
+#   chord: home | the mode's signature chord | diminished | a minor v
+
+
+def home_suggestions(mode, key="C"):
+    home = KEYS.index(key) + 60
+    return [(n.numeral, n.reason) for n in chord(mode, key, home).next_chords]
+
+
+def test_dreamy_in_d_suggests_lydians_own_moves():
+    # D Lydian: D, then E major (II, Lydian's signature), A major (V), B minor (vi).
+    # It used to suggest G# diminished as "lifts away from home".
+    home = chord("dreamy", "D", D4)
+    assert (home.numeral, home.role) == ("I", "home")
+    assert [(n.press, n.numeral) for n in home.next_chords] == [
+        (E4, "II"),
+        (A3, "V"),
+        (B3, "vi"),
+    ]
+    assert chord("dreamy", "D", E4).role == "signature"
+    assert chord("dreamy", "D", 68).numeral == "iv°"  # G#4
+    assert chord("dreamy", "D", 68).role == "edge"
+
+
+def test_bright_keeps_its_major_key_words():
+    roles = [chord("bright", "C", n).role for n in (60, 62, 64, 65, 67, 69, 71)]
+    assert roles == [
+        "home",
+        "on the way",
+        "soft shade",
+        "lift",
+        "tension",
+        "bittersweet",
+        "edge",
+    ]
+
+
+def test_no_home_chord_suggests_a_diminished_chord():
+    for mode, key in product(MODES, KEYS):
+        for numeral, _ in home_suggestions(mode, key):
+            assert "°" not in numeral, (mode, key, numeral)
+
+
+def test_the_modes_never_lead_to_their_diminished_chord():
+    # Major and harmonic minor have a real vii°, which leads home; in the modes and
+    # natural minor the diminished chord is only something to leave.
+    for mode in MODES:
+        if RECIPES[mode].scale in ("Major", "Harmonic minor"):
+            continue
+        for c in chord_map(mode, "C", 3, 1).chords:
+            for n in c.next_chords:
+                assert "°" not in n.numeral, (mode, c.numeral, n.numeral)
+
+
+def test_each_mode_and_its_signature_chord_lead_to_each_other():
+    signature = {
+        "dreamy": "II",  # Lydian
+        "hopeful": "VII",  # Mixolydian
+        "jazzy": "IV",  # Dorian
+        "mysterious": "II",  # Phrygian
+    }
+    for mode, numeral in signature.items():
+        scale = SCALES[RECIPES[mode].scale]
+        chords_by_numeral = {
+            c.numeral: c for c in (chord(mode, "C", 60 + i) for i in scale)
+        }
+        assert chords_by_numeral[numeral].role == "signature", mode
+        assert numeral in [n for n, _ in home_suggestions(mode)], mode
+        back = [n.numeral for n in chords_by_numeral[numeral].next_chords]
+        assert back[0] in ("I", "i"), mode  # first suggestion: straight home
+    roles = [c.role for c in chord_map("bright", "C", 3, 1).chords]
+    assert "signature" not in roles  # a major key has no signature chord
+
+
+def test_natural_minor_climbs_home_by_vi_and_vii():
+    # The minor-key cadence: VI, VII, i. A C major, B flat major, then C minor.
+    for mode in ("dark", "cinematic"):
+        assert [n for n, _ in home_suggestions(mode)][:2] == ["VI", "VII"]
+        vi = chord(mode, "C", 68)  # A flat
+        assert vi.next_chords[0].numeral == "VII"
+        vii = chord(mode, "C", 70)  # B flat
+        assert (vii.role, vii.next_chords[0].numeral) == ("rise", "i")
+        assert vii.next_chords[0].reason == "resolves home"
+
+
+def test_a_minor_v_is_never_called_tension():
+    # Only a major V (with the note a half step below home) pulls home hard.
+    for mode in MODES:
+        for c in chord_map(mode, "C", 3, 1).chords:
+            if c.numeral == "v":
+                assert c.role == "drift", mode
+            for n in c.next_chords:
+                if n.numeral == "v":
+                    assert "tension" not in n.reason, (mode, c.numeral)
+
+
+def test_diminished_chords_are_never_a_lift_or_a_signature():
+    for mode in MODES:
+        for c in chord_map(mode, "C", 3, 1).chords:
+            if "°" in c.numeral:
+                assert c.role in ("edge", "on the way"), (mode, c.numeral)
+            for n in c.next_chords:
+                if "°" in n.numeral:
+                    assert "lift" not in n.reason and "pop" not in n.reason, mode
+
+
+def test_tense_suggests_the_real_v_from_home():
+    assert home_suggestions("tense", "A") == [
+        ("iv", "sinks deeper"),
+        ("V", "builds tension"),
+        ("VI", "warms up"),
+    ]
