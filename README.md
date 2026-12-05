@@ -10,7 +10,7 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, accounts keep each player's presets their own, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, a small evaluation scores the suggestions, and CI checks every push.
 
-[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Accounts](#accounts) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Troubleshooting](#troubleshooting) · [Security](#security-review) · [Releases](#releases) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
+[Run](#run) · [Test](#test) · [How it works](#how-it-works) · [Accounts](#accounts) · [Ask AI](#ask-ai-and-the-ai-service-contract) · [Evaluation](#evaluation) · [API](#api) · [Failure drills](#failure-drills) · [Troubleshooting](#troubleshooting) · [Security](#security-review) · [Releases](#releases) · [Course checkpoints](#course-checkpoints) · [AI use](#ai-use) · [Open-source contributions](#open-source-contributions)
 
 ## Run
 
@@ -65,7 +65,13 @@ docker compose run --rm --no-deps -v "$PWD/backup.db:/backup.db:ro" backend \
 docker compose start backend
 ```
 
-The AI service uses `TestModel` unless you choose a model. To use a real one, copy `.env.example` to `.env` (Git ignores it), set `AI_MODEL` and, for a hosted model, its key, then run `docker compose up -d --wait` again. Only the AI service receives the keys in `.env`. If port 8000 or 8080 is taken, set `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
+Stop the development servers below before you start Compose: they use the same ports. If port 8000 or 8080 is taken, set `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
+
+A database made before accounts (by `v1.0.0-rc.1` or earlier) is upgraded the first time the new backend starts: it gets an owner column, and the presets already there become shared demo presets, which guests see and nobody can change. Take a backup first, as above: rolling back to the old code later brings back the old code, not the old data.
+
+#### Run with a real model (optional)
+
+The AI service uses `TestModel` unless you choose a model. To use a real one, copy `.env.example` to `.env` (Git ignores it), set `AI_MODEL` and, for a hosted model, its key, then run `docker compose up -d --wait` again. Only the AI service receives the keys in `.env`.
 
 For a free local model through [Ollama](https://ollama.com/download) running on your computer, pull it once (`ollama pull qwen2.5:7b`), then put these two lines in `.env`. Inside a container `localhost` is the container itself, so Docker reaches your computer as `host.docker.internal`:
 
@@ -76,9 +82,7 @@ OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
 
 Delete `.env` (and run `docker compose up -d --wait`) to go back to `TestModel`. Ollama unloads a model after about 5 idle minutes, and loading it again can take longer than the AI service's 25 seconds; the backend then retries, so the first answer is only slower.
 
-Stop the development servers below before you start Compose: they use the same ports.
-
-A database made before accounts (by `v1.0.0-rc.1` or earlier) is upgraded the first time the new backend starts: it gets an owner column, and the presets already there become shared demo presets, which guests see and nobody can change. Take a backup first, as above: rolling back to the old code later brings back the old code, not the old data.
+Each run is capped at 25 s, 5 requests, 5 tool calls and 20,000 tokens ([the time budget](#when-ask-ai-fails)); the scores of `qwen2.5:7b` against the keyword baseline are in [Evaluation](#evaluation), with the command that measures a model.
 
 ### Run each service by hand, for development
 
@@ -503,7 +507,7 @@ The backend never trusts the reply: it checks it against its copy of the contrac
 
 ### When Ask AI fails
 
-Each kind of failure is retried by exactly one layer, or by none, because every retry costs time and often money. Ask AI saves nothing, so the backend may repeat its call to the AI service; the page never repeats a request by itself.
+Each kind of failure is retried by exactly one layer, or by none, because every retry costs time and often money. Ask AI saves nothing, so the backend may repeat its call to the AI service; the page never repeats a request by itself. The [failure drills](#failure-drills) show the main cases on your own stack.
 
 | What failed | How it shows up | The one layer that retries | The backend answers | The page says |
 |---|---|---|---|---|
@@ -623,6 +627,33 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 
 </details>
 
+## Failure drills
+
+Each drill breaks one thing on the running Compose stack, says what you should see, and brings it back. Run them from the repository root with the stack up (`docker compose up --build --wait`) and an account signed in at http://localhost:8080. The times were measured on 5 Dec 2026 with `TestModel`; why each failure behaves this way is in [When Ask AI fails](#when-ask-ai-fails).
+
+| # | What to stop | Command | What the user sees | Bring it back |
+|---|---|---|---|---|
+| 1 | The AI service | `docker compose stop ai-service` | **Ask AI**: "The AI service is not available right now. Try again in a minute; everything else still works." after 5.5 s. The presets still load, play and save. | `docker compose start ai-service`; the next **Ask AI** works. If it comes while the service is still starting, the backend's retry covers it (1.6 s). |
+| 2 | The AI service, frozen: it takes the request and never answers | `docker compose pause ai-service` | "Asking the AI… 3 s. This can take up to a minute and a half." with **Stop waiting**; then the sentence from drill 1 at 91.7 s, after 3 tries of 30 s | `docker compose unpause ai-service` |
+| 3 | The backend | `docker compose stop backend` | Reload the page: "The backend is not answering (error 502). Start it (docker compose up) and reload this page.", with **Reload list**. nginx takes about 4 s to answer the 502. | `docker compose start backend`, then reload: the presets are back. nginx looks the backend up again every 10 s, so a backend recreated with a new address is found too. |
+| 4 | The containers, keeping the data | `docker compose down`, then `docker compose up --wait` | The same accounts and presets, and you are still signed in | |
+| 5 | The data | `docker compose down -v`, then `docker compose up --wait` | Every account and sign-in is gone (`401`); a guest sees the three demo presets | Put a backup back ([Run everything with Docker Compose](#run-everything-with-docker-compose)) |
+| 6 | A real model that can't be reached | A `.env` with `AI_MODEL=ollama:qwen2.5:7b` and `OLLAMA_BASE_URL=http://host.docker.internal:9/v1` (a port where nothing answers, as when Ollama is not running), then `docker compose up -d --wait` | The sentence from drill 1 after 1.8 s. The model's own client tries 3 times; the AI service logs `model provider unreachable` and answers `500`, which the backend does not retry. | Start Ollama and use its real address, or delete `.env` and run `docker compose up -d --wait` to go back to `TestModel` |
+
+Drill 5 deletes every account and preset, so take a backup first; if you already have a `.env`, keep a copy before drill 6. The same checks from a terminal, for drill 1:
+
+```bash
+curl -c /tmp/psanter-drill.txt --json '{"username": "drill", "password": "drill-password"}' localhost:8080/api/auth/register   # or /api/auth/login, if drill exists
+docker compose stop ai-service
+curl -w "\n%{http_code} in %{time_total}s\n" -b /tmp/psanter-drill.txt --json '{"description": "rainy night"}' localhost:8080/api/presets/suggest
+# {"detail":"AI service unavailable"}
+# 503 in 5.5s
+curl -s -o /dev/null -w "%{http_code}\n" -b /tmp/psanter-drill.txt localhost:8080/api/presets   # 200: the presets still work
+docker compose logs backend | grep -E "Retrying|Ask AI failed"   # each retry, its wait and its cause
+docker compose start ai-service
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE -b /tmp/psanter-drill.txt localhost:8080/api/auth/me   # 204: the drill account is gone
+```
+
 ## Troubleshooting
 
 Problems I actually ran into, and what fixed them.
@@ -701,11 +732,11 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: the backend calls it over HTTP, with time limits, typed errors and a contract check | `backend/app/ai_client.py`, the `POST /presets/suggest` route | [The contract](#ask-ai-and-the-ai-service-contract), `backend/tests/test_suggest.py`, `test_contract.py` |
 | EX3: Ask AI in the browser, with its loading and error states | `frontend/src/MoodHero.tsx`, `api.ts` | `frontend/tests/test_ask_ai.py`, the end-to-end test |
 | EX3: CI: each service's tests and the whole stack, on every push and pull request | `.github/workflows/ci.yml` | [Test](#test); `gh run list --commit <sha>` |
-| EX3: a runbook: setup, run, test, troubleshooting | this README: [Run](#run), [Test](#test), [When Ask AI fails](#when-ask-ai-fails), [Troubleshooting](#troubleshooting), [Security review](#security-review), [Releases](#releases) | follow it from a fresh clone |
+| EX3: a runbook: setup, run, test, failure drills, a real-model run, troubleshooting | this README: [Run](#run), [Run with a real model](#run-with-a-real-model-optional), [Test](#test), [When Ask AI fails](#when-ask-ai-fails), [Failure drills](#failure-drills), [Troubleshooting](#troubleshooting), [Security review](#security-review), [Releases](#releases) | follow it from a fresh clone |
 | EX3: a fresh clone starts with no real keys | `.env.example`; `.env` is never committed | `scripts/clean-checkout.sh` prints `Clean checkout OK: <sha>` |
 | EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
 | EX3: data that starts itself and survives `down` | `backend/app/seed.py` (the demo presets, added only to an empty database), `backend/app/db.py`; the `backend-data` volume | [Run everything with Docker Compose](#run-everything-with-docker-compose) (`down` against `down -v`), `backend/tests/test_restart.py` |
-| EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
+| EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), [Failure drills](#failure-drills), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
 | Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
@@ -748,6 +779,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | No "?" beside Sound | at my request, the "?" note beside the Sound menu is gone; the credit for the piano's recordings (Salamander Grand Piano, Alexander Holm, CC BY 3.0) is now in the README's Sound line, and still beside the files in `frontend/public/piano/` with the licence; the piano test now checks that there is no "?" and that the README credits the recordings | the same runs; on the page, no "?" beside the Sound menu |
 | Play and Save panel look | at my request, the line above the keys no longer grows and shrinks back with each chord: it fades in from faint in 0.16 s, and not at all when less motion is asked for; the Sound menu now has the buttons' block letters, 2px ink edge, 36px height, hover tint and focus ring, with an arrow drawn in the ink; each preset's × is hidden until its ticket is pointed at or reached with the keyboard, and always shown on a touch screen (`index.css` only); 4 new page tests, 3 of them failing on the old styles (the fourth checks the touch screen, which already showed the ×) | 175 passed in `frontend/` and 2 end-to-end on the rebuilt Docker stack; on the page, the Sound menu matches the buttons beside it in both themes, the chord line fades in without growing, and a preset's × shows only when that preset is pointed at, staying while it asks |
 | Docs check | read the README, `PRODUCT.md` and `docs/` against the code, settings, types, Compose, CI and the clean-checkout script, and opened every file and line the Security review names; fixed 7 things out of date (a test count, a known limit the note spelling ended, a sentence about Ollama, three moved line references, the screenshot from before the Sound menu, a note title) and added Course checkpoint rows for the demo presets and the volume, the release tag and the upstream pull requests | looked at the new screenshot and read the whole diff; `uv run pytest tests/test_piano.py -k recordings` in `frontend/` (the test that reads the README) passed |
+| Failure drills | the Failure drills section the course's runbook asks for ("what to stop, what the user sees"): six drills, for the AI service stopped and frozen, the backend stopped, `down`, `down -v` and a model that can't be reached, each measured on a separate copy of the stack; a terminal version of drill 1; a "Run with a real model" heading with the cost limits. Every drill matched what the README already said, so no code changed | on my stack: stopped and started the AI service and the backend, and `down` then `up --wait` (three healthy services each time); drill 1 from the terminal: `503 in 5.519138s` with `{"detail":"AI service unavailable"}`, the presets still `200`, two retries and `Ask AI failed` in the backend's log, and the drill account deleted (`204`) |
 
 ## Open-source contributions
 
