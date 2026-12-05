@@ -154,6 +154,7 @@ npm run dev   # prints Local: http://localhost:5173/
 Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only accepts requests from the page's own origin (`FRONTEND_ORIGIN`). The page finds the backend at `VITE_BACKEND_URL`, http://localhost:8000 unless you change it ([Settings](#settings)). It lists the three demo presets. Things to try:
 
 - Press A S D F G H J K L ; (white keys) or W E T Y U O P (black keys), or click a key on the screen. The pressed key takes the mood's ink and the other notes of the chord a lighter tint. Three good next chords get a faint wash and a number, with what each one does written under its key: press 1, 2 or 3 to play them. **Octave down** and **Octave up** move the letter keys an octave.
+- Choose the **Sound** under the keys: **Classical piano** (the default) plays recordings of a real grand piano, and **Synth** plays a sound made in the browser. The piano's recordings load once, about 2 MB; until they are there the synth plays. The choice is kept in this browser.
 - Click low on a key for a hard press and high on it for a soft one. Letter keys always play at the sound's loudness.
 - To play a digital piano (Chrome or Edge), plug it in and click **Connect a MIDI piano**. Harder presses play louder and slightly brighter, and its sustain pedal works.
 - The page opens with the first preset on the table: the Mood, Shape, Play and Save panels all show this one sound. The panel framed in the mood's ink is the next step: play, then shape, then save.
@@ -271,7 +272,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 159 passed, in 3 to 6 minutes
+uv run pytest                         # 168 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 16 files already formatted
 ```
@@ -280,7 +281,7 @@ If Google Chrome is installed, you can skip the download and add `--browser-chan
 
 `uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
 
-The test files cover saving and loading presets, the four states, the one sound on the table (moods, undo, the reset, the key piano, the "?" notes, the lit panel), the radar, which chord each key plays, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
+The test files cover saving and loading presets, the four states, the one sound on the table (moods, undo, the reset, the key piano, the "?" notes, the lit panel), the radar, which chord each key plays, the Sound menu and the piano's recordings, press strength and MIDI, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
 
 #### End-to-end test
 
@@ -353,7 +354,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - There is no email, so there is no password reset: a forgotten password means a new account.
 - Startup is all or nothing: if the AI service never becomes healthy, Compose doesn't start the backend either, so the presets are unavailable too. Once everything is up, an AI service that stops only breaks Ask AI.
 - No container restarts by itself: one that stops stays stopped until `docker compose up`.
-- The sound is a simple synth built into the page, not piano samples.
+- The Classical piano has one recording for every third note, at one strength: a soft press plays the same recording more quietly and a little darker, not a softer hammer. Once loaded, its recordings take about 90 MB of the browser's memory.
 - A MIDI piano needs Chrome or Edge, and its keys below C2 or above C7 play nothing.
 - With more than about 100 presets, dragging a radar point is less smooth.
 - Black keys are always named C#, Eb, F#, Ab and Bb, so in C# minor the page shows Eb where a score would write D#.
@@ -407,7 +408,7 @@ The backend checks the output before it uses it:
 
 Its tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network ([Test the AI service](#test-the-ai-service)). Real runs will be able to use a free local model through Ollama. The [evaluation](#evaluation) holds 10 descriptions with expected results; for example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
 
-The first version leaves out recording and MIDI file download, piano samples (it uses a simple synth built into the page), and chord progressions written by the AI.
+The first version leaves out recording and MIDI file download, and chord progressions written by the AI.
 
 </details>
 
@@ -428,13 +429,15 @@ backend/
   tests/          backend tests; ai_openapi.json, the AI service's contract snapshot
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
-  src/            api.ts (the only file that calls the backend), App.tsx (the one sound on the
+  src/            api.ts (the only file that uses the network), App.tsx (the one sound on the
                   table), MoodHero.tsx (the mood menu and Ask AI), MoodTitle.tsx, moods.ts,
                   ShapePanel.tsx, Radar.tsx, radarGeometry.ts, fields.ts, Hint.tsx (the "?"
                   notes), Keyboard.tsx, NextChordNotes.tsx (the next chords under their keys),
-                  sound.ts, SavePanel.tsx (the name and the tickets), AccountMenu.tsx,
+                  sound.ts, SoundMenu.tsx and piano.ts (Classical piano or Synth),
+                  SavePanel.tsx (the name and the tickets), AccountMenu.tsx,
                   ThemeSwitch.tsx, theme.ts, ErrorBoundary.tsx, index.css (the poster look);
                   fonts/ (Barlow and each mood's lettering, served by the page, with licences)
+  public/piano/   the piano's 29 recordings, with their licence and where they come from
   tests/          browser tests that start their own servers
   e2e/            browser tests against the servers you are running
   Dockerfile (builds the page, then serves it with nginx), nginx.conf.template,
@@ -738,6 +741,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Design, part 1 | set up Impeccable and wrote `PRODUCT.md` and the design brief from my answers; a clickable preview of my Lecture 1 mockup with the real app's parts, Impeccable's critique of it (24/40) and the fixes I chose; then the page's own fonts, the paper-and-ink colours, the theme switch, the account menu, and from my review of the page a larger keyboard, next chords written under their own keys, "?" notes in place of lines of text, and their tests; the tests caught the keyboard frame making the keys shorter, and the CSS was fixed | 158 passed in `frontend/`, for both design parts together; on the Docker stack, switched the theme to Dark and reloaded (it stayed dark), closed the account menu with Escape, and read the "?" note by Key |
 | Design, part 2 | the one-sound page from my mockup: the Mood, Shape, Play and Save panels, each mood's lettering, the presets as tickets and **Back to my sound**; the style touches I chose from a preview; the number keys 1, 2 and 3 for the next chords; the browser tests rewritten for the new page, which found two bugs that were fixed in the page (three quick clicks on Ask AI sent three requests, and a preset saved while the list failed to refresh was tagged "not saved"); a check of the next-chord suggestions against music-theory sources, which found that the minor and modal moods use the major key's moves (a separate pull request) | 158 passed in `frontend/`; on the Docker stack, played chords and the next chords on 1, 2 and 3, picked Lo-fi and went back with **Back to my sound**, dragged a radar point and pressed **Update**, saved a preset as new and deleted it, and asked the AI (the test model) for a suggestion |
 | Next chords by scale | a table of next chords and a list of role words for each of the 7 scales in `chords.py`, from the music-theory sources in [docs/chord-map.md](docs/chord-map.md), so each mood suggests its own scale's moves (Dreamy's home now suggests II, not iv°); the role word now comes with each chord from the backend; 9 new backend tests, 8 of which failed when the old single table was put back, and 1 new page test | 151 passed in `backend/` and 159 in `frontend/`, and 2 end-to-end on the rebuilt Docker stack; on the page, Soft rain suggests II, V and vi from home and calls E "signature", Hopeful suggests VII and calls it "signature", Bright keeps its old words, and Dark suggests VI, VII and iv |
+| Piano sound | the **Sound** menu (Classical piano or Synth, kept in the browser), 29 recordings of the Salamander Grand Piano (CC BY 3.0, credited in the page) served with the page, `piano.ts` to load them and the piano voice in `sound.ts`, shaped by the same radar numbers as the synth; the recordings' download moved into `api.ts` when the boundary test caught it outside; 9 tests with stand-in recordings and the real files, 3 of them seen failing on code broken on purpose | 151 passed in `backend/` and 168 in `frontend/`, and 2 end-to-end on the rebuilt Docker stack; on the page, the Sound menu starts on Classical piano and a key sounds like a piano, Synth brings back the old sound and stays chosen after a reload, and the "?" note credits the Salamander Grand Piano, Alexander Holm, CC BY 3.0 |
 
 ## Open-source contributions
 

@@ -12,14 +12,15 @@ All in `frontend/tests/`.
 | `test_states.py` | loading, empty, error and content, including replies that are slow, wrong or cut off |
 | `test_editor.py` | the one sound on the table: a new mood on a shaped and an unshaped sound, Back to my sound, the reset to the mood's starting sound, the key piano, the "?" notes, the lit next panel, the punched ticket and the tag that says where the sound came from |
 | `test_radar.py` | dragging and keyboard control inside the limits, touch with one and two fingers, saving a dragged shape |
-| `test_keyboard.py` | which chord each key plays and lights up, by recording the page's Web Audio calls |
+| `test_keyboard.py` | which chord each key plays and lights up, by recording the page's Web Audio calls (with the Sound menu on Synth, as in most files) |
+| `test_piano.py` | the Sound menu and the Classical piano: a new visitor gets the piano; every note plays the nearest recording at the right pitch; strength, strum, attack, ring and tone shape it as they shape the synth; the choice stays after a reload; the synth plays while the recordings load or if they fail; the menu's label and credit; the real 29 files load, keep 10 seconds and play about as loud as the synth |
 | `test_strength_and_midi.py` | press strength and a stand-in MIDI piano |
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
 | `test_accounts.py` | a guest plays the demos but can't save or ask; creating an account, signing out and in, a wrong password, a taken name, the page's own checks, a sign-in ended elsewhere, deleting an account |
 | `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; Stop waiting; nothing is saved until Save |
-| `test_boundary.py` | only `api.ts` talks to the network, and only to the backend |
+| `test_boundary.py` | only `api.ts` talks to the network: to the backend, and to the page's own server for the piano's recordings |
 
 ## What the page shows in each state
 
@@ -60,7 +61,7 @@ While the list has failed to load, only the error is shown, with a **Reload list
 
 To see the recovery by hand: stop the backend, reload the page and read the message; start the backend again, click **Reload list**, and the list and the keyboard are back.
 
-`grep -rn "fetch(" frontend/src` prints one line, in `api.ts`: no other file calls the backend. `frontend/tests/test_boundary.py` checks this on every run.
+`grep -rn "fetch(" frontend/src` prints two lines, both in `api.ts`: one for every call to the backend, one for the piano's recordings from the page's own server. No other file uses the network. `frontend/tests/test_boundary.py` checks this on every run.
 
 ## Keyboard, MIDI, sound level and stress
 

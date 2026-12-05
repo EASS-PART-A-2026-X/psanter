@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
 import NextChordNotes from "./NextChordNotes.tsx";
+import SoundMenu from "./SoundMenu.tsx";
 import {
   NORMAL_STRENGTH,
   playChord,
@@ -438,6 +439,8 @@ function Keyboard({
       )}
 
       <div className="kb-tools">
+        <SoundMenu />
+
         <div className="octave">
           <button
             type="button"

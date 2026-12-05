@@ -1,7 +1,9 @@
-// Makes the sound, with the browser's Web Audio API: a simple built-in synth, with
-// no samples to download. Which notes to play comes from the backend's chord map;
-// how they sound comes from the preset's sound settings and how hard the key was hit.
+// Makes the sound, with the browser's Web Audio API: recordings of a real piano
+// (piano.ts loads them), or a simple built-in synth, as the Sound menu says. Which
+// notes to play comes from the backend's chord map; how they sound comes from the
+// preset's sound settings and how hard the key was hit, the same for both.
 import type { PresetInput } from "./api.ts";
+import { playsPiano, recordingFor } from "./piano.ts";
 
 /** The preset fields that shape the sound. */
 export type SoundSettings = Pick<
@@ -13,12 +15,13 @@ export type SoundSettings = Pick<
 export type Voice = {
   note: number;
   gain: GainNode;
-  oscillators: OscillatorNode[];
+  sources: AudioScheduledSourceNode[]; // the synth's oscillators, or one recording
   // The note's own shape: silent until startsAt, up to `peak` over `attack`
-  // seconds, then dying away until endsAt.
+  // seconds, held there until holdUntil, then dying away until endsAt.
   startsAt: number;
   attack: number;
   peak: number;
+  holdUntil: number;
   endsAt: number;
   // Set once the note is being faded out early: from which moment, from which
   // level, and until when.
@@ -41,6 +44,9 @@ const MAX_VOICES = 48;
 // The level of everything together. It leaves room for several keys at once: the
 // loudest single chord reaches about half of what a sound card can play.
 const MASTER_LEVEL = 0.8;
+// A recording already dies away by itself, as the real string did, so the piano
+// holds its level for this part of the ring and fades only over the rest.
+const PIANO_HOLD = 0.6;
 
 let context: AudioContext | null = null;
 let master: GainNode; // every note goes in here
@@ -141,7 +147,8 @@ function levelAt(voice: Voice, time: number): number {
     return voice.peak * ((time - voice.startsAt) / voice.attack);
   }
   if (time >= voice.endsAt) return QUIET;
-  const through = (time - peakAt) / (voice.endsAt - peakAt); // 0 to 1
+  if (time <= voice.holdUntil) return voice.peak;
+  const through = (time - voice.holdUntil) / (voice.endsAt - voice.holdUntil); // 0 to 1
   return voice.peak * (QUIET / voice.peak) ** through;
 }
 
@@ -173,23 +180,18 @@ function fade(
   }
   gain.exponentialRampToValueAtTime(QUIET, until);
   voice.fade = { from, level, until };
-  for (const oscillator of voice.oscillators) {
-    oscillator.stop(until + 0.05);
+  for (const source of voice.sources) {
+    source.stop(until + 0.05);
   }
 }
 
-function startVoice(
+/** The synth's note: three oscillators give a fuller tone than one: the note, a
+ * slightly detuned copy, and a quiet one an octave up. */
+function synthSources(
   context: AudioContext,
-  note: number,
-  settings: SoundSettings,
-  loudness: number, // 0 to 1
-  share: number, // this note's part of the chord's level, 0 to 1
-  startsAt: number, // on the audio clock
-): Voice {
-  const pitch = frequency(note);
-
-  // Three oscillators give a fuller tone than one: the note, a slightly detuned
-  // copy, and a quiet one an octave up.
+  pitch: number,
+  into: AudioNode,
+): OscillatorNode[] {
   const body = context.createOscillator();
   body.type = "triangle";
   body.frequency.value = pitch;
@@ -202,43 +204,78 @@ function startVoice(
   shine.frequency.value = pitch * 2;
   const shineLevel = context.createGain();
   shineLevel.gain.value = 0.18;
+  body.connect(into);
+  copy.connect(copyLevel).connect(into);
+  shine.connect(shineLevel).connect(into);
+  return [body, copy, shine];
+}
+
+/** The piano's note: the nearest recording, played a little faster or slower to
+ * reach the note (one semitone at most), as a tape played fast sounds higher. */
+function pianoSource(
+  context: AudioContext,
+  note: number,
+  into: AudioNode,
+): AudioBufferSourceNode {
+  const recording = recordingFor(note);
+  const source = context.createBufferSource();
+  source.buffer = recording.buffer;
+  source.playbackRate.value = 2 ** ((note - recording.note) / 12);
+  source.connect(into);
+  return source;
+}
+
+function startVoice(
+  context: AudioContext,
+  note: number,
+  settings: SoundSettings,
+  loudness: number, // 0 to 1
+  share: number, // this note's part of the chord's level, 0 to 1
+  startsAt: number, // on the audio clock
+): Voice {
+  const pitch = frequency(note);
+  const piano = playsPiano();
 
   // tone: a filter that cuts the high part of the sound. Low is warm, high is bright,
-  // and a louder note is a little brighter, as on a piano.
+  // and a louder note is a little brighter, as on a piano. A recording is already
+  // rich in high sound, so the piano's range reaches further up.
   const filter = context.createBiquadFilter();
   filter.type = "lowpass";
-  const brightness = 1.2 + (settings.tone / 100) * 14;
-  filter.frequency.value = Math.min(
-    14000,
-    pitch * brightness * (0.6 + loudness * 0.6),
-  );
+  const touch = 0.6 + loudness * 0.6;
+  filter.frequency.value = piano
+    ? Math.min(20000, pitch * (2 + (settings.tone / 100) * 40) * touch)
+    : Math.min(14000, pitch * (1.2 + (settings.tone / 100) * 14) * touch);
+  const sources = piano
+    ? [pianoSource(context, note, filter)]
+    : synthSources(context, pitch, filter);
 
   // attack_ms: how fast the note rises. ring_s: how long it takes to die away.
-  // Like a piano string, it has no steady level: it fades from the moment it peaks.
+  // Like a piano string, the synth has no steady level: it fades from the moment
+  // it peaks. The piano holds its level while the recording dies away by itself.
   const gain = context.createGain();
   const peak = loudness ** 1.4 * 0.22 * share;
   const attack = Math.max(0.006, settings.attack_ms / 1000);
   const endsAt = startsAt + attack + settings.ring_s;
+  const holdUntil =
+    startsAt + attack + (piano ? settings.ring_s * PIANO_HOLD : 0);
   gain.gain.setValueAtTime(0, startsAt);
   gain.gain.linearRampToValueAtTime(peak, startsAt + attack);
+  if (piano) gain.gain.setValueAtTime(peak, holdUntil);
   gain.gain.exponentialRampToValueAtTime(QUIET, endsAt);
 
-  body.connect(filter);
-  copy.connect(copyLevel).connect(filter);
-  shine.connect(shineLevel).connect(filter);
   filter.connect(gain).connect(master);
-  const oscillators = [body, copy, shine];
-  for (const oscillator of oscillators) {
-    oscillator.start(startsAt);
-    oscillator.stop(endsAt + 0.1);
+  for (const source of sources) {
+    source.start(startsAt);
+    source.stop(endsAt + 0.1);
   }
   const voice: Voice = {
     note,
     gain,
-    oscillators,
+    sources,
     startsAt,
     attack,
     peak,
+    holdUntil,
     endsAt,
     fade: null,
   };
@@ -249,7 +286,7 @@ function startVoice(
   newestOf.set(note, voice);
   sounding.push(voice);
   // When the note has ended, forget it, so the count is of notes still sounding.
-  body.onended = () => {
+  sources[0].onended = () => {
     const place = sounding.indexOf(voice);
     if (place !== -1) sounding.splice(place, 1);
     if (newestOf.get(note) === voice) newestOf.delete(note);

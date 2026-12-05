@@ -30,12 +30,13 @@ URL = "http://localhost:5183"
 API = "http://localhost:8010"
 COOKIE = "psanter_session"  # the backend's sign-in cookie (backend/app/auth.py)
 AI_PORT = 8012
+SOUND_KEY = "psanter-sound"  # where the page keeps the Sound menu's choice (piano.ts)
 
 # Runs in the page before the app. A script cannot hear, so it records what the app
 # asks the browser's audio system to do, listens in on what goes to the speakers,
 # and stands in for a MIDI piano.
 RECORD = """
-window.__audio = { contexts: [], oscillators: [], peaks: [], live: 0, loudest: 0, average: 0, tap: null };
+window.__audio = { contexts: [], oscillators: [], recordings: [], filters: [], peaks: [], live: 0, loudest: 0, average: 0, tap: null };
 const Original = window.AudioContext;
 window.AudioContext = class extends Original {
   constructor(...args) { super(...args); window.__audio.contexts.push(this); }
@@ -48,6 +49,26 @@ window.AudioContext = class extends Original {
     osc.stop = (t) => { record.stops++; record.lastStop = t - this.currentTime; record.stopAt = t; return stop(t); };
     osc.addEventListener("ended", () => { window.__audio.live--; });
     return osc;
+  }
+  // A played recording: how long it is (the tests' stand-in recordings say their
+  // note by their length) and how much faster or slower it plays.
+  createBufferSource() {
+    const source = super.createBufferSource();
+    const record = { length: null, seconds: null, rate: null, start: null, stops: 0, stopAt: null };
+    window.__audio.recordings.push(record);
+    const start = source.start.bind(source), stop = source.stop.bind(source);
+    source.start = (t) => {
+      record.length = source.buffer.length; record.seconds = source.buffer.duration;
+      record.rate = source.playbackRate.value; record.start = t; window.__audio.live++; return start(t);
+    };
+    source.stop = (t) => { record.stops++; record.stopAt = t; return stop(t); };
+    source.addEventListener("ended", () => { window.__audio.live--; });
+    return source;
+  }
+  createBiquadFilter() {
+    const filter = super.createBiquadFilter();
+    window.__audio.filters.push(filter);
+    return filter;
   }
 };
 const ramp = AudioParam.prototype.linearRampToValueAtTime;
@@ -613,14 +634,22 @@ def peak_for(velocity: float, notes: int = 1) -> float:
 
 @pytest.fixture
 def new_page(browser, frontend_server):
-    """Make pages with the recorder installed. midi is "ok", "blocked" or "missing"."""
+    """Make pages with the recorder installed. midi is "ok", "blocked" or "missing".
+    sound is the Sound menu's choice the page starts with: the synth, which most
+    tests record, or None for a new visitor's (the piano, test_piano.py)."""
     contexts = []
 
-    def make(midi: str = "ok"):
+    def make(midi: str = "ok", sound: str | None = "synth"):
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
-        page.add_init_script(f'window.__midiMode = "{midi}";' + RECORD)
+        choose = (
+            f'try {{ if (!localStorage.getItem("{SOUND_KEY}")) '
+            f'localStorage.setItem("{SOUND_KEY}", "{sound}"); }} catch {{}}'
+            if sound
+            else ""
+        )
+        page.add_init_script(f'window.__midiMode = "{midi}";' + choose + RECORD)
         return page
 
     yield make

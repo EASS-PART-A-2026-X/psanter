@@ -638,14 +638,29 @@ input[type="checkbox"] {
   text-transform: uppercase;
 }
 
-/* Octave and MIDI share one row while there is room. */
+/* Sound, octave and MIDI share one row while there is room. */
 .kb-tools,
+.sound-menu,
 .octave,
 .midi {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+}
+
+.sound-menu {
+  gap: 8px;
+}
+
+.sound-menu select {
+  min-height: 44px; /* as tall as the buttons beside it */
+  font-weight: 600;
+}
+
+/* While the recordings load, the menu says so with the pointer too. */
+.sound-menu[data-piano="loading"] select {
+  cursor: progress;
 }
 
 /* The radar: the sound's shape in the mood's ink, with the saved shape as a
