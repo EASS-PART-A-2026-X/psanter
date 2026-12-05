@@ -24,6 +24,13 @@ SCALES: dict[str, tuple[int, ...]] = {
     "Harmonic minor": (0, 2, 3, 5, 7, 8, 11),
 }
 
+# Note names. A scale uses each letter A to G once, as on sheet music: D Lydian has
+# G#, not Ab, and C# harmonic minor has B#, not C.
+LETTERS = "CDEFGAB"
+LETTER_PITCHES = (0, 2, 4, 5, 7, 9, 11)  # C D E F G A B: semitones above C
+SHARP_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+
 
 @dataclass(frozen=True)
 class Recipe:
@@ -276,6 +283,28 @@ def next_chords(home: int, scale_name: str, degree: int, root: int) -> list[Next
     return suggestions
 
 
+def note_names(key: Key, scale_name: str) -> list[str]:
+    """What each of the 12 notes is called in this key and scale, from C: in C#
+    harmonic minor, 0 is "B#", 1 is "C#", 2 is "D" and so on."""
+    scale = SCALES[scale_name]
+    home = KEYS.index(key)
+    first_letter = LETTERS.index(key[0])
+    spelled: dict[int, str] = {}
+    for step, interval in enumerate(scale):
+        pitch_class = (home + interval) % 12
+        letter = LETTERS[(first_letter + step) % 7]
+        # How far the note is from its letter's own note: 1 is a sharp, -1 a flat.
+        shift = (pitch_class - LETTER_PITCHES[LETTERS.index(letter)] + 6) % 12 - 6
+        if abs(shift) <= 1:  # a double sharp or flat gets its plain name below
+            spelled[pitch_class] = letter + {1: "#", 0: "", -1: "b"}[shift]
+    # The notes outside the scale lean its way: sharps if it has more sharps than
+    # flats, flats if more flats, and otherwise the key menu's names.
+    sharps = sum(name.endswith("#") for name in spelled.values())
+    flats = sum(name.endswith("b") for name in spelled.values())
+    plain = SHARP_NAMES if sharps > flats else FLAT_NAMES if flats > sharps else KEYS
+    return [spelled.get(pitch_class, plain[pitch_class]) for pitch_class in range(12)]
+
+
 def chord_map(mode: Mode, key: Key, density: int, spread: int) -> ChordMap:
     """Every chord for these settings: one for each key from C2 to C7."""
     recipe = RECIPES[mode]
@@ -301,5 +330,6 @@ def chord_map(mode: Mode, key: Key, density: int, spread: int) -> ChordMap:
         density=density,
         spread=spread,
         scale=f"{key} {recipe.scale}",
+        note_names=note_names(key, recipe.scale),
         chords=chords,
     )

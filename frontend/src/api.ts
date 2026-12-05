@@ -113,6 +113,9 @@ export type ChordMap = {
   density: number;
   spread: number;
   scale: string; // for example "D Lydian"
+  // What each of the 12 notes is called in this scale, from C: in D Lydian, 8 is
+  // "G#", not "Ab".
+  note_names: string[];
   chords: Chord[];
 };
 
@@ -415,10 +418,14 @@ export async function getChordMap(
   });
   const response = await request("GET", `/chord-map?${query}`);
   // The keyboard looks every key up in this list, C2 to C7: all 61 must be there.
+  // It names every note from note_names, so all 12 names must be there too.
   return readJson<ChordMap>(
     response,
     (body) =>
       isObject(body) &&
+      Array.isArray(body.note_names) &&
+      body.note_names.length === 12 &&
+      body.note_names.every((name) => typeof name === "string") &&
       Array.isArray(body.chords) &&
       body.chords.length === 61 &&
       body.chords.every(

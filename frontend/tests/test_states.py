@@ -258,6 +258,23 @@ def test_a_chord_map_of_the_wrong_shape_is_refused(new_page, backend):
     assert app.errors == []
 
 
+def test_a_chord_map_without_note_names_is_refused(new_page, backend):
+    # From a backend older than the page: it can't name the notes, so it is refused
+    # in words rather than breaking the page.
+    def no_names(route):
+        body = route.fetch().json()
+        del body["note_names"]
+        route.fulfill(
+            status=200, body=json.dumps(body), content_type="application/json"
+        )
+
+    app = opened_with(new_page(), backend, "**/chord-map*", no_names)
+    expect(app.kb.get_by_role("alert")).to_contain_text(
+        "did not answer like the Psanter backend"
+    )
+    assert app.errors == []
+
+
 def test_the_chord_map_recovers_after_a_failure(new_page, backend):
     calls = []
 

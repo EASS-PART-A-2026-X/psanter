@@ -134,6 +134,9 @@ class ChordMap(SQLModel):
     density: int
     spread: int
     scale: str  # for example "D Lydian"
+    # What each of the 12 notes is called in this scale, from C: in D Lydian, 8 is
+    # "G#", not "Ab".
+    note_names: list[str]
     chords: list[Chord]  # one per key from C2 to C7
 
 

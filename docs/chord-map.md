@@ -8,7 +8,7 @@ Notes are MIDI numbers: C4 (middle C) is 60, and one more is one piano key highe
 curl -sS "localhost:8000/chord-map?mode=bright&key=C&density=3&spread=1"
 ```
 
-The reply has `"scale":"C Major"` and a `chords` list. The entry for middle C is:
+The reply has `"scale":"C Major"`, the scale's `note_names` and a `chords` list. The entry for middle C is:
 
 ```json
 {"pressed": 60, "root": 60, "numeral": "I", "role": "home", "notes": [60, 64, 67],
@@ -26,6 +26,7 @@ The rules, which the tests check (the first three for all 118,584 chords: every 
 - `spread` 1 keeps the chord in the octave above the root. Wider spreads may add a note below it and reach `spread` octaves above it, and at 3 every second note moves up an octave. No note goes above C8, the top of a piano.
 - Each chord comes with three next chords: common moves in the mood's own scale, given as the nearest key to press, with a Roman numeral and a few words. A move that goes home says "home".
 - Each chord has a `role`: one word for what it does in its scale, shown big above the keys.
+- `note_names` names each of the 12 notes in the scale, from C. A scale uses each letter A to G once, as on sheet music, so a chord reads as every other letter: D Lydian has G#, not Ab, and C# harmonic minor has B#, not C (its V is G# B# D#). The notes outside the scale lean its way: sharps if it has more sharps than flats, flats if more flats, and otherwise C#, Eb, F#, Ab and Bb, as in the key menu. Only 2 of the 84 scales (7 scales in 12 keys) would need a double sharp or flat: C# Lydian's F## and Ab Phrygian's Bbb are written G and A. The page writes the octave number with the letter, as sheet music does: B#3 is the key also called C4, and Cb5 the key also called B4.
 - The same four values always give the same map.
 
 ## Each scale moves its own way

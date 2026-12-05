@@ -218,13 +218,11 @@ def test_if_the_piano_fails_to_load_the_page_says_so_and_plays_the_synth(
     assert app.errors == []
 
 
-def test_the_menu_is_labelled_credits_the_recordings_and_never_plays(new_page, backend):
+def test_the_menu_is_labelled_and_never_plays(new_page, backend):
     app = piano_page(new_page, backend)
-    expect(menu(app)).to_have_accessible_description(
-        re.compile("the Salamander Grand Piano by Alexander Holm, used under CC BY 3.0")
-    )
-    app.kb.get_by_role("button", name="About Sound").hover()
-    expect(app.kb.locator("#sound-hint")).to_be_visible()
+    expect(menu(app)).to_be_visible()  # found by its label, Sound
+    # No "?" beside it: the README and the recordings' folder credit them.
+    expect(app.kb.get_by_role("button", name="About Sound")).to_have_count(0)
     # Typing in the menu picks an option, as menus do; it never plays a note.
     menu(app).focus()
     app.page.keyboard.press("s")
@@ -240,6 +238,9 @@ def test_the_real_recordings_are_all_there_with_their_licence():
     assert "Attribution 3.0 Unported" in licence
     readme = (PIANO_DIR / "README.md").read_text()
     assert "Alexander Holm" in readme and "CC BY 3.0" in readme
+    # The project's README credits them too, as the page has no note for it.
+    readme = (PIANO_DIR.parents[2] / "README.md").read_text()
+    assert "Salamander Grand Piano by Alexander Holm" in readme
 
 
 def test_the_real_recordings_load_and_play_about_as_loud_as_the_synth(
