@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from "react";
-import Hint from "./Hint.tsx";
 import {
   SOUNDS,
   chooseSound,
@@ -16,7 +15,8 @@ const NAMES: Record<Sound, string> = {
 };
 
 /** Which sound the keys play: recordings of a real piano, or the synth. The choice
- * is kept in this browser, like the theme. */
+ * is kept in this browser, like the theme. The recordings are credited in the
+ * README and in public/piano/, beside the files. */
 function SoundMenu() {
   const sound = useSyncExternalStore(onSoundChange, chosenSound);
   const state = useSyncExternalStore(onSoundChange, pianoState);
@@ -43,7 +43,6 @@ function SoundMenu() {
       <select
         id="sound"
         value={sound}
-        aria-describedby="sound-hint"
         onChange={(event) => {
           const picked = SOUNDS.find((s) => s === event.target.value);
           if (picked) chooseSound(picked);
@@ -55,11 +54,6 @@ function SoundMenu() {
           </option>
         ))}
       </select>
-      <Hint id="sound-hint" label="Sound">
-        Classical piano plays recordings of a real Yamaha C5 grand piano: the
-        Salamander Grand Piano by Alexander Holm, used under CC BY 3.0. Synth is
-        made in the browser.
-      </Hint>
       <span role="status">{note}</span>
     </div>
   );

@@ -14,20 +14,6 @@ import type { SoundSettings, Voice } from "./sound.ts";
 // Notes are MIDI numbers, as in the backend: C4 is 60. The map covers C2 to C7.
 const FIRST_KEY = 36;
 const LAST_KEY = 96;
-const NOTE_NAMES = [
-  "C",
-  "C#",
-  "D",
-  "Eb",
-  "E",
-  "F",
-  "F#",
-  "G",
-  "Ab",
-  "A",
-  "Bb",
-  "B",
-];
 const BLACK_KEYS = [1, 3, 6, 8, 10]; // places in the octave, counted from C
 const LOWEST_OCTAVE = 2;
 const HIGHEST_OCTAVE = 5;
@@ -68,9 +54,15 @@ const NEXT_CHORD_KEYS: Record<string, number> = {
   Numpad3: 2,
 };
 
-/** 60 is "C4", 61 is "C#4". */
-function noteName(note: number): string {
-  return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+/** A note's name in the chord map's scale (`names` is its note_names): 68 is "G#4"
+ * in D Lydian and "Ab4" in C Major. The octave number goes with the letter, as on
+ * sheet music, so where the scale has B# or Cb, 60 is "B#3" and 71 is "Cb5". */
+function noteName(names: string[], note: number): string {
+  const name = names[note % 12];
+  const octave = Math.floor(note / 12) - 1;
+  if (note % 12 === 0 && name.startsWith("B")) return `${name}${octave - 1}`;
+  if (note % 12 === 11 && name.startsWith("C")) return `${name}${octave + 1}`;
+  return `${name}${octave}`;
 }
 
 /** How aged a white key's ivory looks, from 0 to 1. Worked out from the note
@@ -152,6 +144,7 @@ function Keyboard({
   const waitingForPedal = useRef<Voice[][]>([]);
 
   const chordOf = (pressed: number) => chordMap.chords[pressed - FIRST_KEY];
+  const nameOf = (note: number) => noteName(chordMap.note_names, note);
 
   /** Returns false when the key is outside the chord map and nothing was played. */
   function noteOn(source: string, pressed: number, strength: number): boolean {
@@ -345,12 +338,12 @@ function Keyboard({
                 <span className="role">{lastChord.role}</span>
                 <span className="numeral">{lastChord.numeral}</span>
                 <span className="notes">
-                  {lastChord.notes.map(noteName).join(" ")}
+                  {lastChord.notes.map(nameOf).join(" ")}
                 </span>
                 {lastChord.pressed !== lastChord.root && (
                   <span
                     className="snap"
-                    title={`${noteName(lastChord.pressed)} isn't in ${chordMap.scale}, so the nearest chord that fits plays.`}
+                    title={`${nameOf(lastChord.pressed)} isn't in ${chordMap.scale}, so the nearest chord that fits plays.`}
                   >
                     nearest chord
                   </span>
@@ -358,9 +351,9 @@ function Keyboard({
               </span>
               <span className="sr-only">
                 {(lastChord.pressed === lastChord.root
-                  ? `${noteName(lastChord.pressed)}: `
-                  : `${noteName(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${noteName(lastChord.root)}: `) +
-                  `${lastChord.role}, chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
+                  ? `${nameOf(lastChord.pressed)}: `
+                  : `${nameOf(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${nameOf(lastChord.root)}: `) +
+                  `${lastChord.role}, chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(nameOf).join(" ")}`}
               </span>
             </>
           )}
@@ -403,7 +396,7 @@ function Keyboard({
                   "--age": black ? undefined : ageOf(note).toFixed(2),
                 } as CSSProperties
               }
-              aria-label={noteName(note)}
+              aria-label={nameOf(note)}
               aria-pressed={pressedKeys.has(note)}
               data-sounding={soundingNotes.has(note)}
               onPointerDown={(event) => {
@@ -422,7 +415,7 @@ function Keyboard({
             >
               {nextNumber && <span className="next-number">{nextNumber}</span>}
               <span className="key-label">
-                {letters.get(note) ?? (note % 12 === 0 ? noteName(note) : "")}
+                {letters.get(note) ?? (note % 12 === 0 ? nameOf(note) : "")}
               </span>
             </button>
           );
@@ -434,7 +427,7 @@ function Keyboard({
         <NextChordNotes
           next={lastChord.next_chords}
           centerOf={centerOf}
-          nameOf={noteName}
+          nameOf={nameOf}
         />
       )}
 
@@ -458,9 +451,9 @@ function Keyboard({
           </button>
           {/* The letters are printed on the keys; this says the same for a screen reader. */}
           <span className="sr-only">
-            The letter keys A to ; play {noteName(lowestLetterNote)} to{" "}
-            {noteName(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play
-            the good next chords.
+            The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
+            {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play the
+            good next chords.
           </span>
         </div>
 

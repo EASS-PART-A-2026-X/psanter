@@ -313,3 +313,65 @@ def test_tense_suggests_the_real_v_from_home():
         ("V", "builds tension"),
         ("VI", "warms up"),
     ]
+
+
+# Note names. Each scale uses the letters A to G once each, as on sheet music, so a
+# chord reads as every other letter: D Lydian has G#, not Ab.
+#   key: natural (D, E) | with a sharp (C#, F#) | with a flat (Ab, Eb, Bb)
+#   scale: each of the 7     note: in the scale | outside it | a double sharp or flat
+LETTER_PITCH = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def pitch_of(name):
+    """Which of the 12 notes a name sounds as: "G#" is 8, "B#" is 0, "Cb" is 11."""
+    return (LETTER_PITCH[name[0]] + name.count("#") - name[1:].count("b")) % 12
+
+
+def spelled_scale(mode, key):
+    names = chord_map(mode, key, 3, 1).note_names
+    home = KEYS.index(key)
+    return " ".join(names[(home + i) % 12] for i in SCALES[RECIPES[mode].scale])
+
+
+@pytest.mark.parametrize(
+    ("mode", "key", "scale"),
+    [
+        ("dreamy", "D", "D E F# G# A B C#"),  # Soft rain: G#, not Ab
+        ("tense", "C#", "C# D# E F# G# A B#"),  # Storm warning: B#, not C
+        ("bright", "F#", "F# G# A# B C# D# E#"),
+        ("dark", "Ab", "Ab Bb Cb Db Eb Fb Gb"),
+        ("hopeful", "Eb", "Eb F G Ab Bb C Db"),
+        ("jazzy", "Bb", "Bb C Db Eb F G Ab"),
+        ("mysterious", "E", "E F G A B C D"),
+    ],
+)
+def test_scales_are_spelled_as_on_sheet_music(mode, key, scale):
+    assert spelled_scale(mode, key) == scale
+
+
+def test_every_scale_in_every_key_uses_each_letter_once():
+    for scale, key in product(SCALES, KEYS):
+        names = chords.note_names(key, scale)
+        assert [pitch_of(name) for name in names] == list(range(12)), (key, scale)
+        assert all(len(name) <= 2 for name in names), (key, scale)  # no ## or bb
+        home = KEYS.index(key)
+        assert names[home] == key  # the home note keeps the key's own name
+        letters = {names[(home + interval) % 12][0] for interval in SCALES[scale]}
+        if (key, scale) not in (("C#", "Lydian"), ("Ab", "Phrygian")):
+            assert len(letters) == 7, (key, scale)
+
+
+def test_a_double_sharp_or_flat_gets_its_plain_name():
+    # Only 2 of the 84 scales would need one: C# Lydian's F## and Ab Phrygian's Bbb.
+    assert spelled_scale("dreamy", "C#") == "C# D# E# G G# A# B#"
+    assert spelled_scale("mysterious", "Ab") == "Ab A Cb Db Eb Fb Gb"
+
+
+def test_notes_outside_the_scale_lean_the_way_the_scale_does():
+    sharps = chord_map("dreamy", "D", 3, 1).note_names  # D Lydian: F# G# C#
+    assert (sharps[3], sharps[10]) == ("D#", "A#")
+    flats = chord_map("dark", "F", 3, 1).note_names  # F minor: Ab Bb Db Eb
+    assert (flats[6], flats[9], flats[11]) == ("Gb", "A", "B")
+    # Neither: the key menu's names, as before.
+    plain = chord_map("bright", "C", 3, 1).note_names
+    assert [plain[i] for i in (1, 3, 6, 8, 10)] == ["C#", "Eb", "F#", "Ab", "Bb"]

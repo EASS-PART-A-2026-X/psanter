@@ -15,6 +15,9 @@ def test_chord_map_returns_every_key(client):
     body = r.json()
     assert {k: body[k] for k in params} == params
     assert body["scale"] == "C Major"
+    assert body["note_names"] == [
+        *("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+    ]
     assert len(body["chords"]) == 61
     assert body["chords"][C4] == {
         "pressed": 60,
@@ -28,6 +31,14 @@ def test_chord_map_returns_every_key(client):
             {"press": 57, "numeral": "vi", "reason": "turns wistful"},
         ],
     }
+
+
+def test_the_map_names_the_notes_for_its_key(client):
+    # Soft rain's Dreamy in D: D Lydian has G#, so the notes outside it are sharps too.
+    body = client.get("/chord-map", params={"mode": "dreamy", "key": "D"}).json()
+    assert body["note_names"] == [
+        *("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    ]
 
 
 def test_density_and_spread_have_the_preset_defaults(client):

@@ -12,8 +12,8 @@ All in `frontend/tests/`.
 | `test_states.py` | loading, empty, error and content, including replies that are slow, wrong or cut off |
 | `test_editor.py` | the one sound on the table: a new mood on a shaped and an unshaped sound, Back to my sound, the reset to the mood's starting sound, the key piano, the "?" notes, the lit next panel, the punched ticket and the tag that says where the sound came from |
 | `test_radar.py` | dragging and keyboard control inside the limits, touch with one and two fingers, saving a dragged shape |
-| `test_keyboard.py` | which chord each key plays and lights up, by recording the page's Web Audio calls (with the Sound menu on Synth, as in most files) |
-| `test_piano.py` | the Sound menu and the Classical piano: a new visitor gets the piano; every note plays the nearest recording at the right pitch; strength, strum, attack, ring and tone shape it as they shape the synth; the choice stays after a reload; the synth plays while the recordings load or if they fail; the menu's label and credit; the real 29 files load, keep 10 seconds and play about as loud as the synth |
+| `test_keyboard.py` | which chord each key plays and lights up, and what its notes are called in each key, by recording the page's Web Audio calls (with the Sound menu on Synth, as in most files) |
+| `test_piano.py` | the Sound menu and the Classical piano: a new visitor gets the piano; every note plays the nearest recording at the right pitch; strength, strum, attack, ring and tone shape it as they shape the synth; the choice stays after a reload; the synth plays while the recordings load or if they fail; the menu's label, with no "?" beside it; the credit for the recordings in their folder and in the README; the real 29 files load, keep 10 seconds and play about as loud as the synth |
 | `test_strength_and_midi.py` | press strength and a stand-in MIDI piano |
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
@@ -79,6 +79,10 @@ The keyboard, checked by `frontend/tests/test_keyboard.py`, which records every 
 | Set Strum to 200 with six notes, tap **A** and let go at once | | all six notes still play, each for at least 0.05 s before it fades: a quick tap gives the whole chord |
 | Click the D4 key | "D4: chord ii in C Major, notes D4 F4 A4" | 293.7, 349.2 and 440 Hz |
 | Press **W** (C#4, not in C major) | "C#4 is not in C Major, so it plays the chord of C4: …", and "nearest chord" beside the notes | |
+| Load a sound in Dreamy and D (Density 4, Spread 1) and press **D** | "E4: signature, chord II in D Lydian, notes E4 F#4 G#4 B4": G#, as D Lydian spells it, not Ab; the key's name for a screen reader is G#4 | |
+| Then press **E** (not in D Lydian) | "D#4 is not in D Lydian, so it plays the chord of D4: …": a sharp, as the scale's own F#, G# and C# are | |
+| Tense in C#, press **A**; then Dark in Ab, press **J** | "B#3: edge, chord vii° in C# Harmonic minor, notes B#3 D#4 F#4", with B#2 printed on the C3 key; then "Cb5: daylight, chord III in Ab Minor, notes Cb5 Eb5 Gb5" | |
+| A chord map from the backend without `note_names` (in `test_states.py`) | "…did not answer like the Psanter backend…", and no error in the page | |
 | Click **Octave down**, then press **A** | the letter a is printed on C3; "C3: home, chord I in C Major, notes C3 E3 G3". **Z** and **X** move nothing | |
 | Turn the Sustain pedal on, press and release **A** | | the notes are not cut when the key is released |
 | With Strum 200 and the pedal down, press **A** again while the first chord rings | | each note rings until the same note of the new chord starts, as a piano string rings until its hammer strikes again |

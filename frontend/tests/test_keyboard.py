@@ -194,6 +194,41 @@ def test_a_key_outside_the_scale_explains_itself(app):
     expect(app.kb.locator(".now .snap")).to_have_text("nearest chord")
 
 
+def test_notes_are_named_for_the_key(app):
+    # D Lydian, the scale of Dreamy in D, uses each letter once, as on sheet music:
+    # the key between G and A is G#, not Ab.
+    app.play_sound(mode="dreamy", key="D", density=4, spread=1)
+    app.press("d")
+    expect(app.readout).to_have_text(
+        "E4: signature, chord II in D Lydian, notes E4 F#4 G#4 B4"
+    )
+    expect(app.kb.locator(".now .notes")).to_have_text("E4 F#4 G#4 B4")
+    expect(app.key("G#4")).to_have_count(1)  # the key's name for a screen reader
+    expect(app.key("Ab4")).to_have_count(0)
+    # A key outside the scale leans the scale's way: D#, a sharp like F#, G# and C#.
+    app.press("e")
+    expect(app.readout).to_contain_text(
+        "D#4 is not in D Lydian, so it plays the chord of D4"
+    )
+
+
+def test_b_sharp_and_c_flat_take_the_octave_of_their_letter(app):
+    # In C# Harmonic minor the key called C4 elsewhere is B#3, and in Ab Minor the
+    # one called B4 is Cb5: the octave number goes with the letter.
+    app.play_sound(mode="tense", key="C#", density=3, spread=1)
+    app.press("a")
+    expect(app.readout).to_have_text(
+        "B#3: edge, chord vii° in C# Harmonic minor, notes B#3 D#4 F#4"
+    )
+    # A C key with no letter on it shows its name, in this scale too.
+    expect(app.key("B#2").locator(".key-label")).to_have_text("B#2")
+    app.play_sound(mode="dark", key="Ab", density=3, spread=1)
+    app.press("j")
+    expect(app.readout).to_have_text(
+        "Cb5: daylight, chord III in Ab Minor, notes Cb5 Eb5 Gb5"
+    )
+
+
 def test_octave_buttons_move_the_letter_keys(app):
     app.play_sound(**C_MAJOR)
     down = app.kb.get_by_role("button", name="Octave down", exact=True)
@@ -339,10 +374,11 @@ def test_fast_changes_end_on_the_last_one(app):
     app.press("a")
     # Mysterious brought its own starting density and spread; the key stayed C.
     density, spread = int(app.value("density")), int(app.value("spread"))
-    want = app.backend.get(
+    chord_map = app.backend.get(
         f"/chord-map?mode=mysterious&key=C&density={density}&spread={spread}"
-    )["chords"][24]
-    names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    )
+    want = chord_map["chords"][24]
+    names = chord_map["note_names"]  # C Phrygian's own: Db, not C#
     notes = " ".join(names[n % 12] + str(n // 12 - 1) for n in want["notes"])
     expect(app.readout).to_have_text(f"C4: home, chord i in C Phrygian, notes {notes}")
 
