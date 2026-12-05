@@ -72,24 +72,6 @@ function noteName(note: number): string {
   return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
 }
 
-// Plain words first: what a chord does in its key, by its place in the scale.
-// The Roman numeral follows, small, for those who know it.
-const ROLES = [
-  "home",
-  "on the way",
-  "soft shade",
-  "lift",
-  "tension",
-  "bittersweet",
-  "edge",
-];
-const STEPS = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
-
-/** "vi" is "bittersweet", "V" is "tension", "vii°" is "edge". */
-function roleOf(numeral: string): string {
-  return ROLES[STEPS.indexOf(numeral.replace(/[°+]/, "").toLowerCase())] ?? "";
-}
-
 /** How aged a white key's ivory looks, from 0 to 1. Worked out from the note
  * itself, so each key keeps its own tint on every visit. */
 function ageOf(note: number): number {
@@ -355,9 +337,11 @@ function Keyboard({
           ) : (
             <>
               {/* Shown big for the eye; the sentence after it is what a screen
-                  reader says. */}
+                  reader says. Plain words first: what the chord does in its
+                  scale, from the chord map. The Roman numeral follows, small,
+                  for those who know it. */}
               <span className="now" key={last.count} aria-hidden="true">
-                <span className="role">{roleOf(lastChord.numeral)}</span>
+                <span className="role">{lastChord.role}</span>
                 <span className="numeral">{lastChord.numeral}</span>
                 <span className="notes">
                   {lastChord.notes.map(noteName).join(" ")}
@@ -375,7 +359,7 @@ function Keyboard({
                 {(lastChord.pressed === lastChord.root
                   ? `${noteName(lastChord.pressed)}: `
                   : `${noteName(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${noteName(lastChord.root)}: `) +
-                  `${roleOf(lastChord.numeral)}, chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
+                  `${lastChord.role}, chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
               </span>
             </>
           )}

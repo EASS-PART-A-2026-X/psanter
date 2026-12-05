@@ -59,6 +59,31 @@ def test_one_letter_key_plays_the_chord_from_the_backend(app):
     assert all(o["stops"] == 2 for o in app.oscs())  # released early
 
 
+def test_the_words_come_from_the_moods_own_scale(app):
+    # Soft rain is Dreamy (Lydian) in D. From home it suggests E major, the step up
+    # that gives Lydian its sound, not the G# diminished a major key's table gave.
+    app.focus_page()
+    app.page.keyboard.down("s")  # D4
+    now = app.kb.locator(".now")
+    expect(now.locator(".role")).to_have_text("home")
+    next_chords = app.kb.get_by_role("list", name="Good chords to play next")
+    expect(next_chords.get_by_role("listitem")).to_have_count(3)
+    words = [
+        " ".join(t.split())
+        for t in next_chords.get_by_role("listitem").all_text_contents()
+    ]
+    assert words == [
+        "1 E4: floats up II",
+        "2 A3: opens wide V",
+        "3 B3: turns wistful vi",
+    ]
+    app.page.keyboard.up("s")
+    app.page.keyboard.down("d")  # E4: Lydian's signature chord
+    expect(now.locator(".role")).to_have_text("signature")
+    expect(now.locator(".numeral")).to_have_text("II")
+    app.page.keyboard.up("d")
+
+
 def test_a_held_key_sounds_once(app):
     app.play_sound(**C_MAJOR)
     for _ in range(3):

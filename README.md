@@ -233,7 +233,7 @@ It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from
 From `backend/`:
 
 ```bash
-uv run pytest                  # 142 passed
+uv run pytest                  # 151 passed
 uv run ruff check .            # All checks passed!
 uv run ruff format --check .   # 20 files already formatted
 ```
@@ -271,7 +271,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 158 passed, in 3 to 6 minutes
+uv run pytest                         # 159 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 16 files already formatted
 ```
@@ -330,7 +330,7 @@ flowchart LR
 
 In Docker Compose, nginx in the `frontend` container serves the built page and forwards each `/api/…` call to the backend, so the browser talks to one address and no CORS is involved. In each container, `localhost` is that container itself, so services call each other by service name. Only the backend reads and writes the database, and only the backend calls the AI service, which has no port on your computer. When the services run by hand, the page (from `npm run dev`) calls the backend directly at http://localhost:8000; that is what the backend's CORS setting is for. The page plays the sound itself with Web Audio and reads a MIDI piano with Web MIDI. All of its HTTP calls go through one module, `frontend/src/api.ts`.
 
-The backend works out the chords. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns a chord and three suggested next chords for each of the 61 keys from C2 to C7. The page fetches a new map only when one of those four values changes and looks notes up locally after that, so a key press sounds at once. The rules and an example are in [docs/chord-map.md](docs/chord-map.md).
+The backend works out the chords. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns a chord, a word for what it does, and three suggested next chords for each of the 61 keys from C2 to C7, all worked out from the mood's own scale. The page fetches a new map only when one of those four values changes and looks notes up locally after that, so a key press sounds at once. The rules and an example are in [docs/chord-map.md](docs/chord-map.md).
 
 I chose React over Streamlit because the keyboard has to react to every key press and play sound in the browser with no delay, while Streamlit reruns a Python script on the server for each interaction. The cost is a second language, a build step, and a CORS setting on the backend, since the browser calls the API directly.
 
@@ -737,6 +737,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Accounts | the accounts design (session cookie, argon2id passwords, owner-only presets, guest view), the startup migration from `v1.0.0-rc.1`, the account bar, the tests and the README section; broke the account code 29 ways to see a test fail each time, and upgraded a real `rc.1` database in Docker | 142 passed in `backend/` and 154 in `frontend/`; created an account in the page, signed out and in, and deleted it; checked that a guest sees only the demos |
 | Design, part 1 | set up Impeccable and wrote `PRODUCT.md` and the design brief from my answers; a clickable preview of my Lecture 1 mockup with the real app's parts, Impeccable's critique of it (24/40) and the fixes I chose; then the page's own fonts, the paper-and-ink colours, the theme switch, the account menu, and from my review of the page a larger keyboard, next chords written under their own keys, "?" notes in place of lines of text, and their tests; the tests caught the keyboard frame making the keys shorter, and the CSS was fixed | 158 passed in `frontend/`, for both design parts together; on the Docker stack, switched the theme to Dark and reloaded (it stayed dark), closed the account menu with Escape, and read the "?" note by Key |
 | Design, part 2 | the one-sound page from my mockup: the Mood, Shape, Play and Save panels, each mood's lettering, the presets as tickets and **Back to my sound**; the style touches I chose from a preview; the number keys 1, 2 and 3 for the next chords; the browser tests rewritten for the new page, which found two bugs that were fixed in the page (three quick clicks on Ask AI sent three requests, and a preset saved while the list failed to refresh was tagged "not saved"); a check of the next-chord suggestions against music-theory sources, which found that the minor and modal moods use the major key's moves (a separate pull request) | 158 passed in `frontend/`; on the Docker stack, played chords and the next chords on 1, 2 and 3, picked Lo-fi and went back with **Back to my sound**, dragged a radar point and pressed **Update**, saved a preset as new and deleted it, and asked the AI (the test model) for a suggestion |
+| Next chords by scale | a table of next chords and a list of role words for each of the 7 scales in `chords.py`, from the music-theory sources in [docs/chord-map.md](docs/chord-map.md), so each mood suggests its own scale's moves (Dreamy's home now suggests II, not iv°); the role word now comes with each chord from the backend; 9 new backend tests, 8 of which failed when the old single table was put back, and 1 new page test | 151 passed in `backend/` and 159 in `frontend/`, and 2 end-to-end on the rebuilt Docker stack; on the page, Soft rain suggests II, V and vi from home and calls E "signature", Hopeful suggests VII and calls it "signature", Bright keeps its old words, and Dark suggests VI, VII and iv |
 
 ## Open-source contributions
 

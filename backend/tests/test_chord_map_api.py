@@ -20,6 +20,7 @@ def test_chord_map_returns_every_key(client):
         "pressed": 60,
         "root": 60,
         "numeral": "I",
+        "role": "home",
         "notes": [60, 64, 67],
         "next_chords": [
             {"press": 65, "numeral": "IV", "reason": "lifts away from home"},
