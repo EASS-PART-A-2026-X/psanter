@@ -1,5 +1,6 @@
-// The only module that talks to the backend. Components call these functions and
-// never call fetch or build URLs themselves.
+// The only module that talks to the network: to the backend, and to the page's own
+// server for the piano's recordings. Components call these functions and never call
+// fetch or build URLs themselves.
 
 // Vite reads VITE_BACKEND_URL from frontend/.env when the dev server starts or the
 // app is built. The address must be reachable from the user's browser.
@@ -427,4 +428,12 @@ export async function getChordMap(
           Array.isArray(chord.next_chords),
       ),
   );
+}
+
+/** One of the piano's recordings, such as "C4.mp3", as bytes to decode. They are
+ * files served with the page itself (public/piano/), not by the backend. */
+export async function getPianoRecording(file: string): Promise<ArrayBuffer> {
+  const reply = await fetch(`${import.meta.env.BASE_URL}piano/${file}`);
+  if (!reply.ok) throw new Error(`${file}: ${reply.status}`);
+  return reply.arrayBuffer();
 }
