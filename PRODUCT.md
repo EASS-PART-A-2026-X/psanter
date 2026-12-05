@@ -1,0 +1,75 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Players without music theory: people who play a little piano or keyboard and keep getting stuck on the same few chords. They sit at a laptop or desktop with speakers or headphones, and they know the feeling they want ("a rainy night, a bit sad") but not which notes make it. They play with the computer keys, a mouse, or a MIDI piano.
+
+## Product Purpose
+
+Psanter turns a feeling into chords. The player picks a mood (or describes one and asks the AI), presses one key, and hears a whole chord that fits, with good chords to play next marked on the keyboard. The sounds they like are kept as presets in their own account.
+
+Success: after a player picks a mood and presses one key, a fitting chord plays; after they sign in and save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
+
+## Positioning
+
+One key plays a whole chord chosen for the mood, and the keyboard shows which keys make good next chords. No theory, no chord charts. A described feeling becomes a playable preset that can be heard before it is saved.
+
+## Operating Context
+
+- A guest can play the demo presets at once, with no account. Saving presets and Ask AI need an account (a username and a password; no email).
+- Played with the computer keys, by clicking or tapping the on-screen keys, or with a MIDI piano (Chrome and Edge).
+- The sound is made in the browser (Web Audio), with no samples to download.
+- Psanter is an EASS Part A course project (HIT, 2026–27). The instructor evaluates it in a live demo on 11 Jan 2027 and in a narrated video of about five minutes, so every state (loading, empty, signed out, each failure) must be visible and easy to show.
+- It runs locally with one Docker Compose command, and a public HTTPS deployment is planned before the demo.
+
+## Capabilities and Constraints
+
+- **Moods (the API field `mode`):** dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic.
+- **Keys:** C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B.
+- **The preset record:** name, mood, key, sustain pedal, and eight numbers that make the sound's shape, drawn as a radar: density 1–6 notes, spread 1–3 octaves, velocity 1–127, tone 0–100 (warm to bright), space 0–100 (room to hall), strum 0–200 ms, attack 0–2000 ms, ring 0.5–10 s. The backend's limits are the truth; the page checks them first.
+- **Accounts:** each account sees and changes only its own presets and starts with copies of the three demos. Guests see the demos and change nothing.
+- **Ask AI:** for signed-in players. A separate AI service returns a structured preset, which the player can play before saving. Every way the call can fail has a plain sentence for the player.
+- **Three services:** the frontend (React, Vite and TypeScript, served by nginx), the backend (FastAPI, the only service that touches the database), and the AI service (Pydantic AI).
+- **Tests find the page's parts by role, label and visible text.** A wording change means updating the tests in the same change, and a test is never weakened to make it pass.
+- **Not built:** recording a take. The mockup marks it "Later".
+- **Terms:** "mood" in the page is `mode` in the API. Use "preset", "demo presets", "sound shape" and "Ask AI".
+
+## Brand Commitments
+
+- **Name:** Psanter.
+- **Binding visual reference:** the Lecture 1 mockup "Psanter" (https://claude.ai/artifact/BfDhb8zMyPdEm81UMVmM7w), the poster look the owner chose as the target for the app. `docs/images/design-preview.gif` shows it cycling through the moods.
+- **Voice:**
+  - Plain words in short sentences, with no theory jargon in the controls.
+  - Each number says in words what its two ends sound like (thin to full, warm to bright, room to hall).
+  - Messages say what happened and what to do next, for example: "You're not signed in any more. Sign in again, then try once more."
+
+## Evidence on Hand
+
+- **Screenshots:**
+  - `docs/images/psanter.jpg` shows the current page;
+  - `docs/images/design-preview.gif` shows the mockup.
+- **Demo presets:** Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
+- **AI evaluation:** results are in the README's Evaluation section. TestModel baseline 27/30; qwen2.5:7b 83/90 and 82/90.
+- **What doesn't exist yet:** no real users, testimonials, usage numbers or reviews. Don't invent any.
+
+## Product Principles
+
+1. **Sound first.** A guest presses a key and hears a fitting chord within seconds. Nothing stands between the page and the first chord.
+2. **Words, not theory.** Every control says what it does to the sound, in everyday words.
+3. **The AI suggests; the player decides.** A suggestion is playable before it is saved, and a failure is explained, never hidden.
+4. **Your presets are yours.** Nothing changes until the player saves, and nobody else can see or change their presets.
+5. **Every state can be shown.** Loading, empty, signed-out and failure states are designed as carefully as the happy path, because each one gets demonstrated.
+
+## Accessibility & Inclusion
+
+- **Standard:** WCAG 2.2 AA, in both the light and the dark theme.
+- **Keyboard-only use:** everything works from the keyboard alone, with focus that stays visible. The computer keys play notes except while typing in a field.
+- **Screen readers:** every control has a label they can read.
+- **Reduced motion:** the page respects it.
+- **Devices:** computer first, phone usable. On a phone everything still works (browse, sign in, Ask AI, tap keys to play) and nothing breaks.

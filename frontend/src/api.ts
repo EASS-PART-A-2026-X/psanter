@@ -139,6 +139,11 @@ const WRONG_SIGN_IN = "Wrong username or password.";
 const TAKEN = "That username is taken. Choose another one.";
 const SIGNED_OUT =
   "You're not signed in any more. Sign in again, then try once more.";
+
+/** True when a call failed because the sign-in has ended (signed out in another
+ * tab, or expired): the page then shows the guest's view again. */
+export const isSignedOut = (problem: unknown): boolean =>
+  problem instanceof ApiError && problem.message === SIGNED_OUT;
 const NOT_PSANTER = `The service at ${BACKEND_URL} did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env.`;
 const AI_UNAVAILABLE =
   "The AI service is not available right now. Try again in a minute; everything else still works.";

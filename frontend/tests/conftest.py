@@ -15,6 +15,7 @@ were stopped. Those five ports must be free: the run checks them first.
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import time
@@ -365,59 +366,143 @@ def ai_service(tmp_path_factory):
 # uv run playwright install chromium downloaded, or Chrome with --browser-channel.
 
 
+# What a preset holds unless a test says otherwise: the backend's own defaults,
+# which the old add form also started from.
+DEFAULTS = {
+    "mode": "dreamy",
+    "key": "C",
+    "density": 4,
+    "spread": 2,
+    "velocity": 80,
+    "tone": 50,
+    "space": 40,
+    "strum_ms": 0,
+    "attack_ms": 0,
+    "ring_s": 4,
+    "sustain_pedal": False,
+}
+# Short names the tests use for the longer field names.
+SHORT = {
+    "strum": "strum_ms",
+    "attack": "attack_ms",
+    "ring": "ring_s",
+    "pedal": "sustain_pedal",
+}
+# The radar's sliders: the first word of each one's name on the page.
+SLIDERS = {
+    "density": "Density",
+    "spread": "Spread",
+    "velocity": "Loudness",
+    "tone": "Tone",
+    "space": "Space",
+    "strum_ms": "Strum",
+    "attack_ms": "Attack",
+    "ring_s": "Ring",
+}
+# The page writes a key as a musician does: "C♯", "E♭".
+PRETTY = {"C#": "C♯", "Eb": "E♭", "F#": "F♯", "Ab": "A♭", "Bb": "B♭"}
+
+
 class App:
-    """The page, with short names for its parts."""
+    """The page, with short names for its parts: the Mood, Shape, Play and Save
+    panels all show the one sound on the table."""
 
     def __init__(self, page, backend: Backend):
         self.page = page
         self.backend = backend
         self.errors: list[str] = []
         page.on("pageerror", lambda error: self.errors.append(str(error)))
-        self.kb = page.get_by_role("region", name="Keyboard")
-        self.add = page.get_by_role("region", name="Add a preset")
-        self.items = page.locator("ul.presets > li")
+        self.hero = page.get_by_role("region", name="Mood")
+        self.shape = page.get_by_role("region", name="Shape")
+        self.kb = page.get_by_role("region", name="Play")
+        self.save = page.get_by_role("region", name="Save")
+        self.tickets = page.get_by_role("list", name="Presets").get_by_role("listitem")
+        self.name = page.get_by_label("Preset name", exact=True)
         self.notice = page.locator(".notice")
-        self.readout = self.kb.locator(".readout")
-        self.strength = self.kb.locator(".strength")
+        self.toast = page.locator(".toast")
+        # Where the sound on the table came from: a preset's name, or "Not saved".
+        self.origin = self.hero.locator(".preset-tag")
+        # What a screen reader hears about the chord played last.
+        self.readout = self.kb.locator(".readout > .sr-only")
         self.midi_status = self.kb.locator(".midi [role=status]")
         self.keys = self.kb.locator(".keys")
         self.held = self.kb.locator(".key[aria-pressed=true]")
+        self.made = 0  # how many sounds play_sound() saved
 
     # --- the page ---
     def open(self, presets: int = 3):
         self.page.goto(URL)
-        expect(self.items).to_have_count(presets)
+        expect(self.tickets).to_have_count(presets)
         expect(self.keys).to_be_visible()
         return self
 
-    def row(self, name: str):
-        row = self.items.filter(has_text=name)
-        if row.locator("details").get_attribute("open") is None:
-            row.locator("summary").click()
-        return row
-
-    def field(self, form, name: str):
-        return form.get_by_label(name, exact=True)
-
-    def fill(self, form, name: str, value) -> None:
-        """Type a value and leave the field, as a person does."""
-        field = self.field(form, name)
-        field.fill(str(value))
-        field.blur()
-
-    def force(self, form, name: str, value) -> None:
-        """Put a value in a field from a script: no typing and no leaving, so the
-        form's own correction never runs."""
-        self.field(form, name).evaluate(
-            # React only notices a change made through the input's own setter.
-            "(e, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v);"
-            " e.dispatchEvent(new Event('input', {bubbles: true})); }",
-            str(value),
+    def ticket(self, name: str):
+        """The preset's ticket in the Save panel."""
+        return self.tickets.filter(
+            has=self.page.locator(
+                ".p-name", has_text=re.compile(f"^{re.escape(name)}$")
+            )
         )
 
-    def correction(self, form, name: str) -> str:
-        box = self.field(form, name).locator("xpath=..").locator("small.corrected")
-        return box.inner_text() if box.count() else ""
+    def load(self, name: str) -> None:
+        """Click a preset's ticket: its sound goes on the table."""
+        ticket = self.ticket(name)
+        ticket.locator(".preset-load").click()
+        expect(ticket.locator(".preset-load")).to_have_attribute("aria-current", "true")
+
+    def play_sound(self, wait_ms: int = 400, **values) -> str:
+        """Put a sound with these values on the table, as a player would: save it
+        as a preset (through the API, which is quicker than shaping it by hand),
+        reload the list and click its ticket. Returns its name."""
+        self.made += 1
+        name = f"Test sound {self.made}"
+        fields = {SHORT.get(short, short): value for short, value in values.items()}
+        self.backend.post({**DEFAULTS, **fields, "name": name})
+        self.save.get_by_role("button", name="Reload presets").click()
+        expect(self.ticket(name)).to_have_count(1)
+        self.load(name)
+        self.page.wait_for_timeout(wait_ms)  # the new chord map arrives
+        self.focus_page()
+        return name
+
+    def slider(self, field: str):
+        """One of the radar's eight points, by the field's name ("velocity")."""
+        name = SLIDERS[SHORT.get(field, field)]
+        return self.shape.get_by_role("slider", name=re.compile(f"^{name}:"))
+
+    def set_number(self, field: str, value: int) -> None:
+        """Move a radar point to a value with the keyboard, as a player can."""
+        point = self.slider(field)
+        point.focus()
+        now = float(point.get_attribute("aria-valuenow"))
+        steps = 0
+        while now != value and steps < 300:
+            point.press("ArrowUp" if now < value else "ArrowDown")
+            now = float(point.get_attribute("aria-valuenow"))
+            steps += 1
+        assert now == value, f"{field} stopped at {now}"
+
+    def value(self, field: str) -> float:
+        return float(self.slider(field).get_attribute("aria-valuenow"))
+
+    def mood_button(self):
+        return self.hero.get_by_role("button", name=re.compile(r"^Mood: "))
+
+    def choose_mood(self, label: str) -> None:
+        """Open the mood menu and pick a mood ("Lo-fi")."""
+        if self.mood_button().get_attribute("aria-expanded") != "true":
+            self.mood_button().click()
+        self.hero.get_by_role("radio", name=label, exact=True).click()
+
+    def choose_key(self, key: str) -> None:
+        """Click a key on the Shape panel's small piano ("C#")."""
+        self.shape.get_by_role("radio", name=PRETTY.get(key, key), exact=True).click()
+
+    def chosen_key(self) -> str:
+        return self.shape.get_by_role("radio", checked=True).get_attribute("aria-label")
+
+    def pedal(self):
+        return self.shape.get_by_role("button", name="Sustain")
 
     def key(self, name: str):
         return self.kb.get_by_role("button", name=name, exact=True)
@@ -437,34 +522,6 @@ class App:
             "([kind, code, key]) => window.dispatchEvent(new KeyboardEvent(kind, {code, key, bubbles: true}))",
             [kind, code, key],
         )
-
-    def play_draft(self, wait_ms: int = 400, **values) -> None:
-        """Put the add form on the keyboard with these values."""
-        names = {
-            "mode": "Mode",
-            "key": "Key",
-            "density": "Density",
-            "spread": "Spread",
-            "velocity": "Velocity",
-            "tone": "Tone",
-            "space": "Space",
-            "strum": "Strum (ms)",
-            "attack": "Attack (ms)",
-            "ring": "Ring (s)",
-        }
-        for short, value in values.items():
-            if short in ("mode", "key"):
-                self.field(self.add, names[short]).select_option(value)
-            elif short == "pedal":
-                box = self.field(self.add, "Sustain pedal")
-                box.check() if value else box.uncheck()
-            else:
-                self.fill(self.add, names[short], value)
-        button = self.add.get_by_role("button", name="Play on the keyboard")
-        if button.count():
-            button.click()
-        self.page.wait_for_timeout(wait_ms)
-        self.focus_page()
 
     # --- what the audio system was asked to do ---
     def js(self, expression: str, argument=None):
@@ -522,6 +579,19 @@ class App:
             self.send(0x80, note, 0)
         self.page.wait_for_timeout(wait_ms)
         return self.loudest()
+
+
+# The header's account button: "Sign in" for a guest, the username when signed in.
+ACCOUNT_BUTTON = re.compile(r"^(Sign in or create an account|Account: .+)$")
+
+
+def open_account(page):
+    """The account panel under the header's account button, opened if it is closed."""
+    panel = page.get_by_role("region", name="Account")
+    if not panel.is_visible():
+        page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON).click()
+    expect(panel).to_be_visible()
+    return panel
 
 
 def started_after_the_first(app) -> list[float]:

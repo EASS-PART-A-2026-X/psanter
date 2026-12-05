@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
+import NextChordNotes from "./NextChordNotes.tsx";
 import {
   NORMAL_STRENGTH,
   playChord,
@@ -55,9 +56,44 @@ const COMPUTER_KEYS: Record<string, number> = {
   Semicolon: 16,
 };
 
+// The number keys play the three good next chords, in the order they are
+// numbered under the keyboard. The number pad works too.
+const NEXT_CHORD_KEYS: Record<string, number> = {
+  Digit1: 0,
+  Digit2: 1,
+  Digit3: 2,
+  Numpad1: 0,
+  Numpad2: 1,
+  Numpad3: 2,
+};
+
 /** 60 is "C4", 61 is "C#4". */
 function noteName(note: number): string {
   return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+}
+
+// Plain words first: what a chord does in its key, by its place in the scale.
+// The Roman numeral follows, small, for those who know it.
+const ROLES = [
+  "home",
+  "on the way",
+  "soft shade",
+  "lift",
+  "tension",
+  "bittersweet",
+  "edge",
+];
+const STEPS = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
+
+/** "vi" is "bittersweet", "V" is "tension", "vii°" is "edge". */
+function roleOf(numeral: string): string {
+  return ROLES[STEPS.indexOf(numeral.replace(/[°+]/, "").toLowerCase())] ?? "";
+}
+
+/** How aged a white key's ivory looks, from 0 to 1. Worked out from the note
+ * itself, so each key keeps its own tint on every visit. */
+function ageOf(note: number): number {
+  return (Math.imul(note + 1, 0x9e3779b1) >>> 0) / 2 ** 32;
 }
 
 /** "KeyA" is shown as "a", "Semicolon" as ";". */
@@ -73,6 +109,15 @@ const ALL_KEYS: number[] = [];
 for (let note = FIRST_KEY; note <= LAST_KEY; note++) ALL_KEYS.push(note);
 const WHITE_KEYS = ALL_KEYS.filter((note) => !isBlack(note));
 const WHITE_WIDTH = 100 / WHITE_KEYS.length; // in percent of the keyboard
+
+/** Where a key's middle is, in percent of the keyboard's width. A black key
+ * sits on the line between two white keys. */
+function centerOf(note: number): number {
+  const whitesBefore = WHITE_KEYS.filter((white) => white < note).length;
+  return isBlack(note)
+    ? whitesBefore * WHITE_WIDTH
+    : (whitesBefore + 0.5) * WHITE_WIDTH;
+}
 
 /** A click low on a key is a hard hit, and high on it a soft one. */
 function strengthOfClick(event: PointerEvent<HTMLButtonElement>): number {
@@ -90,17 +135,27 @@ type Props = {
   /** Why the chords can't be used right now, or null. The keys are hidden
    * meanwhile, but the octave and the MIDI piano stay as they are. */
   problem: string | null;
+  /** A chord was played: the page moves on from "Play" as the next step. */
+  onPlay?: () => void;
 };
 
 /** The piano: plays the chord map's chord for each key, from the mouse, the
  * computer keys or a connected MIDI piano. */
-function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
+function Keyboard({
+  chordMap,
+  settings,
+  sustainPedal,
+  problem,
+  onPlay,
+}: Props) {
   // Which piano key each source holds down. A source is one computer key, one
   // mouse pointer or one MIDI key, so several can play at once.
   const [held, setHeld] = useState<Record<string, number>>({});
+  // The last key played, and how many chords so far: a new count starts the
+  // readout's small pop again, even for the same key.
   const [last, setLast] = useState<{
     pressed: number;
-    strength: number;
+    count: number;
   } | null>(null);
   const [octave, setOctave] = useState(4);
   // The names of the connected MIDI pianos. null: MIDI was not asked for yet.
@@ -125,7 +180,11 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
       playChord(chordOf(pressed).notes, settings, strength),
     );
     setHeld((before) => ({ ...before, [source]: pressed }));
-    setLast({ pressed, strength });
+    setLast((before) => ({
+      pressed,
+      count: (before?.count ?? 0) + 1,
+    }));
+    onPlay?.();
     return true;
   }
 
@@ -180,10 +239,14 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
         return;
-      if (event.code === "KeyZ") {
-        setOctave((now) => Math.max(LOWEST_OCTAVE, now - 1));
-      } else if (event.code === "KeyX") {
-        setOctave((now) => Math.min(HIGHEST_OCTAVE, now + 1));
+      if (event.code in NEXT_CHORD_KEYS) {
+        // The suggestions of the chord played last; none before the first chord.
+        const next =
+          last &&
+          chordOf(last.pressed).next_chords[NEXT_CHORD_KEYS[event.code]];
+        if (!next) return;
+        event.preventDefault();
+        noteOn(`key-${event.code}`, next.press, NORMAL_STRENGTH);
       } else if (event.code in COMPUTER_KEYS) {
         event.preventDefault();
         noteOn(
@@ -194,7 +257,8 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
       }
     }
     function onKeyUp(event: KeyboardEvent) {
-      if (event.code in COMPUTER_KEYS) noteOff(`key-${event.code}`);
+      if (event.code in COMPUTER_KEYS || event.code in NEXT_CHORD_KEYS)
+        noteOff(`key-${event.code}`);
     }
     // If the window loses focus, the key-up never arrives: let go of everything.
     function onBlur() {
@@ -277,29 +341,46 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
   return (
     <div className="keyboard-panel">
       {problem && <p role="alert">{problem}</p>}
-      <p className="readout" role="status" hidden={problem !== null}>
-        {lastChord === null &&
-          "Press A S D F G H J on your computer keyboard, or click a key."}
-        {lastChord !== null &&
-          (lastChord.pressed === lastChord.root
-            ? `${noteName(lastChord.pressed)}: `
-            : `${noteName(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${noteName(lastChord.root)}: `) +
-            `chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
-      </p>
-      {lastChord !== null && last !== null && !problem && (
-        <>
-          <p className="strength">
-            Pressed at strength {last.strength} of 127.
-          </p>
-          <ol className="next-chords" aria-label="Good chords to play next">
-            {lastChord.next_chords.map((next) => (
-              <li key={next.press}>
-                {noteName(next.press)} ({next.numeral}): {next.reason}
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
+      {/* Room for the line from the start, so the keys never move when the
+          first chord is named. */}
+      <div className="kb-say">
+        <p className="readout" role="status" hidden={problem !== null}>
+          {lastChord === null || last === null ? (
+            <span className="idle-hint">
+              <span className="on-keys">
+                Press <kbd>A</kbd>–<kbd>;</kbd> or click a key to hear a chord.
+              </span>
+              <span className="on-touch">Tap a key to hear a chord.</span>
+            </span>
+          ) : (
+            <>
+              {/* Shown big for the eye; the sentence after it is what a screen
+                  reader says. */}
+              <span className="now" key={last.count} aria-hidden="true">
+                <span className="role">{roleOf(lastChord.numeral)}</span>
+                <span className="numeral">{lastChord.numeral}</span>
+                <span className="notes">
+                  {lastChord.notes.map(noteName).join(" ")}
+                </span>
+                {lastChord.pressed !== lastChord.root && (
+                  <span
+                    className="snap"
+                    title={`${noteName(lastChord.pressed)} isn't in ${chordMap.scale}, so the nearest chord that fits plays.`}
+                  >
+                    nearest chord
+                  </span>
+                )}
+              </span>
+              <span className="sr-only">
+                {(lastChord.pressed === lastChord.root
+                  ? `${noteName(lastChord.pressed)}: `
+                  : `${noteName(lastChord.pressed)} is not in ${chordMap.scale}, so it plays the chord of ${noteName(lastChord.root)}: `) +
+                  `${roleOf(lastChord.numeral)}, chord ${lastChord.numeral} in ${chordMap.scale}, notes ${lastChord.notes.map(noteName).join(" ")}`}
+              </span>
+            </>
+          )}
+        </p>
+      </div>
 
       <div
         className="keys"
@@ -330,10 +411,13 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
               type="button"
               tabIndex={-1} // played with the mouse or the letter keys, not Tab
               className={`key ${black ? "black" : "white"} ${state} ${nextNumber ? "next" : ""}`}
-              style={{
-                left: `${left}%`,
-                width: `${black ? WHITE_WIDTH * 0.64 : WHITE_WIDTH}%`,
-              }}
+              style={
+                {
+                  left: `${left}%`,
+                  width: `${black ? WHITE_WIDTH * 0.64 : WHITE_WIDTH}%`,
+                  "--age": black ? undefined : ageOf(note).toFixed(2),
+                } as CSSProperties
+              }
               aria-label={noteName(note)}
               aria-pressed={pressedKeys.has(note)}
               data-sounding={soundingNotes.has(note)}
@@ -360,39 +444,52 @@ function Keyboard({ chordMap, settings, sustainPedal, problem }: Props) {
         })}
       </div>
 
-      <div className="octave">
-        <button
-          type="button"
-          onClick={() => setOctave(octave - 1)}
-          disabled={octave === LOWEST_OCTAVE}
-        >
-          Octave down (Z)
-        </button>
-        <button
-          type="button"
-          onClick={() => setOctave(octave + 1)}
-          disabled={octave === HIGHEST_OCTAVE}
-        >
-          Octave up (X)
-        </button>
-        <span>
-          The letter keys A to ; play {noteName(lowestLetterNote)} to{" "}
-          {noteName(lowestLetterNote + 16)}.
-        </span>
-      </div>
+      {/* Under the keys, each good next chord is written below its own key. */}
+      {lastChord !== null && !problem && (
+        <NextChordNotes
+          next={lastChord.next_chords}
+          centerOf={centerOf}
+          nameOf={noteName}
+        />
+      )}
 
-      <div className="midi">
-        <button type="button" onClick={connectMidi}>
-          Connect a MIDI piano
-        </button>
-        <span role="status">
-          {midiNote ||
-            (midiPianos === null
-              ? "A harder press on its keys plays louder."
-              : midiPianos.length > 0
-                ? `Connected: ${midiPianos.join(", ")}`
-                : "No MIDI piano found. Plug it in: it connects by itself.")}
-        </span>
+      <div className="kb-tools">
+        <div className="octave">
+          <button
+            type="button"
+            onClick={() => setOctave(octave - 1)}
+            disabled={octave === LOWEST_OCTAVE}
+          >
+            Octave down
+          </button>
+          <button
+            type="button"
+            onClick={() => setOctave(octave + 1)}
+            disabled={octave === HIGHEST_OCTAVE}
+          >
+            Octave up
+          </button>
+          {/* The letters are printed on the keys; this says the same for a screen reader. */}
+          <span className="sr-only">
+            The letter keys A to ; play {noteName(lowestLetterNote)} to{" "}
+            {noteName(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play
+            the good next chords.
+          </span>
+        </div>
+
+        <div className="midi">
+          <button type="button" onClick={connectMidi}>
+            Connect a MIDI piano
+          </button>
+          <span role="status">
+            {midiNote ||
+              (midiPianos === null
+                ? "" // nothing to say until a piano is asked for
+                : midiPianos.length > 0
+                  ? `Connected: ${midiPianos.join(", ")}`
+                  : "No MIDI piano found. Plug it in: it connects by itself.")}
+          </span>
+        </div>
       </div>
     </div>
   );

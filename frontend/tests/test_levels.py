@@ -24,7 +24,7 @@ HARSHEST = {
 
 
 def test_a_harder_press_is_clearly_louder_at_every_step(app):
-    app.play_draft(**{**HARSHEST, "velocity": 90})
+    app.play_sound(**{**HARSHEST, "velocity": 90})
     app.connect_piano()
     levels = [
         app.strike([60], strength, wait_ms=1200) for strength in (20, 50, 80, 100, 127)
@@ -33,13 +33,13 @@ def test_a_harder_press_is_clearly_louder_at_every_step(app):
 
 
 def test_one_key_at_the_loudest_settings_stays_far_below_the_limit(app):
-    app.play_draft(**HARSHEST)
+    app.play_sound(**HARSHEST)
     app.connect_piano()
     assert 0.3 < app.strike([60], 127, wait_ms=1200) < 0.75
 
 
 def test_many_keys_together_never_pass_the_limit(app):
-    app.play_draft(**HARSHEST)
+    app.play_sound(**HARSHEST)
     app.connect_piano()
     chords = (
         [60, 64],
@@ -52,7 +52,7 @@ def test_many_keys_together_never_pass_the_limit(app):
 
 
 def test_fast_playing_with_the_pedal_down_never_passes_the_limit(app):
-    app.play_draft(**HARSHEST, pedal=True)
+    app.play_sound(**HARSHEST, pedal=True)
     app.connect_piano()
     levels = [
         app.strike([48 + (i * 5) % 36, 55 + (i * 7) % 30], 127, hold_ms=40, wait_ms=40)
@@ -74,7 +74,7 @@ def test_fast_playing_with_the_pedal_down_never_passes_the_limit(app):
     ],
 )
 def test_the_same_chord_repeated_sounds_about_the_same(app, label, settings, hold_ms):
-    app.play_draft(**{**HARSHEST, "velocity": 90, "space": 40, "tone": 50, **settings})
+    app.play_sound(**{**HARSHEST, "velocity": 90, "space": 40, "tone": 50, **settings})
     app.connect_piano()
     peaks, averages = [], []
     for _ in range(16):
@@ -93,7 +93,7 @@ def test_the_same_chord_repeated_sounds_about_the_same(app, label, settings, hol
 def test_a_chord_struck_again_replaces_the_one_still_ringing(app):
     # With the pedal down the notes ring on. Before the fix, each repeat added a
     # chord on top of the ones still ringing, and the sound piled up.
-    app.play_draft(**{**HARSHEST, "velocity": 90, "ring": 6, "pedal": True})
+    app.play_sound(**{**HARSHEST, "velocity": 90, "ring": 6, "pedal": True})
     app.connect_piano()
     for _ in range(10):
         app.strike([60], 100, hold_ms=120, wait_ms=250)

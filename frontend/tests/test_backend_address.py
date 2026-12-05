@@ -51,7 +51,7 @@ def test_a_slash_at_the_end_of_the_address_still_works(
     frontend_with("http://localhost:8011/")
     page = new_page()
     page.goto(PAGE)
-    expect(page.locator("ul.presets > li")).to_have_count(3)
+    expect(page.locator("ul.tickets > li")).to_have_count(3)
 
 
 def test_an_address_without_http_says_it_cannot_reach(
@@ -62,7 +62,7 @@ def test_an_address_without_http_says_it_cannot_reach(
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(PAGE)
-    expect(page.get_by_role("alert")).to_have_text(
+    expect(page.get_by_role("alert").locator("span")).to_have_text(
         "Can't reach the backend at localhost:8011. Start it (uv run fastapi dev in "
         "backend/) and reload this page."
     )
@@ -75,7 +75,7 @@ def test_an_address_that_is_not_the_backend_is_named(
     frontend_with("http://localhost:5184")  # the frontend itself, by mistake
     page = new_page()
     page.goto(PAGE)
-    expect(page.get_by_role("alert")).to_have_text(
+    expect(page.get_by_role("alert").locator("span")).to_have_text(
         "The service at http://localhost:5184 did not answer like the Psanter backend. "
         "Check VITE_BACKEND_URL in frontend/.env."
     )
@@ -111,7 +111,7 @@ def test_behind_the_pages_own_server_both_addresses_work(
         page = new_page()
         page.route(is_api, through_the_pages_server(backend_8011))
         page.goto(address)
-        expect(page.locator("ul.presets > li")).to_have_count(3)
+        expect(page.locator("ul.tickets > li")).to_have_count(3)
         expect(page.locator(".keys")).to_be_visible()  # the chord map arrived too
         expect(page.get_by_role("alert")).to_have_count(0)
         # The test backend stops when the test ends. Close the page first, so no
@@ -131,7 +131,7 @@ def test_behind_the_pages_own_server_a_stopped_backend_names_docker_compose(
         ),
     )
     page.goto(PAGE)
-    expect(page.get_by_role("alert")).to_have_text(
+    expect(page.get_by_role("alert").locator("span")).to_have_text(
         "The backend is not answering (error 502). Start it (docker compose up) and "
         "reload this page."
     )
@@ -146,7 +146,7 @@ def test_behind_the_pages_own_server_127_0_0_1_is_not_called_the_wrong_address(
     page = new_page()
     page.route(is_api, lambda route: route.abort())
     page.goto("http://127.0.0.1:5184")
-    expect(page.get_by_role("alert")).to_have_text(
+    expect(page.get_by_role("alert").locator("span")).to_have_text(
         "Can't reach the backend at /api. Start it (docker compose up) and reload "
         "this page."
     )
