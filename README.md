@@ -2,7 +2,7 @@
 
 Press one key and hear a whole chord that fits the mood you picked, with good chords to play next.
 
-![The Psanter page: the mood's name lettered large, the radar of the sound beside the key and the pedal, a chord lit up on the keyboard with three good next chords written under their keys, and the presets as tickets](docs/images/psanter.jpg)
+![The Psanter page: the mood's name lettered large, the radar of the sound beside the key and the pedal, a chord lit up on the keyboard with three good next chords written under their keys, the Sound menu, and the presets as tickets](docs/images/psanter.jpg)
 
 **Purpose:** Turning a feeling ("a rainy night, a bit sad") into the right notes takes music theory that many players don't have, so they get stuck on the same few chords. Psanter plays a full chord in the chosen mood from a single key and keeps the sounds you like as presets.
 
@@ -274,7 +274,7 @@ npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
 uv run pytest                         # 175 passed, in 3 to 6 minutes
 uv run ruff check .                   # All checks passed!
-uv run ruff format --check .          # 16 files already formatted
+uv run ruff format --check .          # 18 files already formatted
 ```
 
 If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands. On Linux or WSL, if the browser reports missing system libraries, run `uv run playwright install-deps chromium` once (it asks for your password).
@@ -357,7 +357,6 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - The Classical piano has one recording for every third note, at one strength: a soft press plays the same recording more quietly and a little darker, not a softer hammer. Once loaded, its recordings take about 90 MB of the browser's memory.
 - A MIDI piano needs Chrome or Edge, and its keys below C2 or above C7 play nothing.
 - With more than about 100 presets, dragging a radar point is less smooth.
-- Black keys are always named C#, Eb, F#, Ab and Bb, so in C# minor the page shows Eb where a score would write D#.
 - Pydantic's default lax mode accepts obvious conversions: `"density": "4"` becomes 4 and `"sustain_pedal": "yes"` becomes true.
 - With no `AI_MODEL` set, the AI service uses `TestModel`, which suggests the same smallest preset for every description.
 - A silent AI service takes up to 91.5 seconds to report, because the backend gives each of its 3 tries 30 seconds. A retry after a timeout is paid model work, and can overlap the first try, which the AI service does not stop.
@@ -406,7 +405,7 @@ The backend checks the output before it uses it:
 - A suggestion is not saved until the user clicks **Save**.
 - The agent is told to treat the description as data and ignore any instructions inside it. The [evaluation](#evaluation) measures whether the model does; `qwen2.5:7b` does not.
 
-Its tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network ([Test the AI service](#test-the-ai-service)). Real runs will be able to use a free local model through Ollama. The [evaluation](#evaluation) holds 10 descriptions with expected results; for example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
+Its tests use Pydantic AI's `TestModel` and `FunctionModel`, so they need no API key and no network ([Test the AI service](#test-the-ai-service)). Real runs can use a free local model through Ollama, as the evaluation did with `qwen2.5:7b`. The [evaluation](#evaluation) holds 10 descriptions with expected results; for example, "angry storm" should give `tense` or `dark` with a velocity of 90 or more.
 
 The first version leaves out recording and MIDI file download, and chord progressions written by the AI.
 
@@ -646,16 +645,16 @@ Problems I actually ran into, and what fixed them.
 
 ## Security review
 
-What I protect, how harm could get in, and what blocks or limits it, with the file and line that does it. Checked on 27 Nov 2026.
+What I protect, how harm could get in, and what blocks or limits it, with the file and line that does it. Checked on 27 Nov 2026; the file and line references checked again on 5 Dec 2026.
 
 | What I protect | How harm could get in | What blocks or limits it |
 |---|---|---|
 | Model provider keys | a commit, a Docker image, a CI log | `.env` is ignored by Git (`.gitignore:1`) and kept out of every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:7`); only the AI service reads `.env` (`compose.yaml:16`); CI has no secrets and uses the fake model (`.github/workflows/ci.yml:64`); a fresh clone needs no key (`scripts/clean-checkout.sh`) |
-| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:146`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
+| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:150`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
 | The presets | the API, another account | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py`, `PresetCreate`); queries pass values as parameters, never pasted into SQL; every read and write of a preset checks its owner, and someone else's is a 404 (`backend/app/main.py`, `get_or_404`); a guest can write nothing (401, `backend/app/auth.py`, `require_user`) |
 | Accounts | a stolen database, a stolen cookie, guessed passwords | passwords stored only as argon2id hashes, and sign-in tokens only as SHA-256 (`backend/app/auth.py`); the cookie is `HttpOnly` (no script can read it) and `SameSite=Lax` (no other site's request carries it), and `Secure` behind HTTPS (`SESSION_COOKIE_SECURE`); sign-out deletes the sign-in on the server; a wrong username and a wrong password get the same answer after the same work (`DUMMY_HASH`); no email or other personal data is asked for |
 | The AI service | another program on the network | no published port (`compose.yaml:12`); only containers on Compose's network reach it, and the backend is the only one that calls it. There is no service token, because nothing else runs on that network |
-| Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (`frontend/src/App.tsx:181`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:153`) |
+| Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (a preset's name in `frontend/src/SavePanel.tsx:302`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:209`) |
 | The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:118`); nothing is saved until the user clicks **Save** |
 | Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:212`); the cause goes to the log (`backend/app/main.py:210`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
 | The computer the containers run on | a bug or a compromised package in a container | every service runs as a normal user (`backend/Dockerfile:25`, `ai-service/Dockerfile:24`, `frontend/Dockerfile:16`), with no Linux capabilities and no way to gain privileges (`compose.yaml:10`, and the same two lines in each service) |
@@ -705,9 +704,12 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: a runbook: setup, run, test, troubleshooting | this README: [Run](#run), [Test](#test), [When Ask AI fails](#when-ask-ai-fails), [Troubleshooting](#troubleshooting), [Security review](#security-review), [Releases](#releases) | follow it from a fresh clone |
 | EX3: a fresh clone starts with no real keys | `.env.example`; `.env` is never committed | `scripts/clean-checkout.sh` prints `Clean checkout OK: <sha>` |
 | EX3: all three services with `docker compose up --build` | `compose.yaml`, a `Dockerfile` in each service | [Run everything with Docker Compose](#run-everything-with-docker-compose) |
+| EX3: data that starts itself and survives `down` | `backend/app/seed.py` (the demo presets, added only to an empty database), `backend/app/db.py`; the `backend-data` volume | [Run everything with Docker Compose](#run-everything-with-docker-compose) (`down` against `down -v`), `backend/tests/test_restart.py` |
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
 | Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
+| EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
+| EX3: three pull requests merged into projects with more than 10,000 stars | four merged, with the merge commits | [Open-source contributions](#open-source-contributions) |
 
 Terminal output from these checks is in the descriptions of [PR #9](https://github.com/EASS-PART-A-2026-X/psanter/pull/9) and [PR #10](https://github.com/EASS-PART-A-2026-X/psanter/pull/10) for EX1, and [PR #25](https://github.com/EASS-PART-A-2026-X/psanter/pull/25), [PR #26](https://github.com/EASS-PART-A-2026-X/psanter/pull/26), [PR #29](https://github.com/EASS-PART-A-2026-X/psanter/pull/29), [PR #30](https://github.com/EASS-PART-A-2026-X/psanter/pull/30) and [PR #31](https://github.com/EASS-PART-A-2026-X/psanter/pull/31) for EX2. EX3 (the AI service, Docker Compose, CI, an evaluation and a demo) is due on 11 January 2027.
 
@@ -745,6 +747,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Note spelling | `note_names` in the chord map, from `note_names()` in `chords.py`: each scale spelled with every letter once, as on sheet music (D Lydian's G#, C# harmonic minor's B#), and the notes outside it leaning its way; the page names every note, key and chord from it, with B# and Cb in the octave of their letter, and refuses a chord map without the names; 11 new backend tests and 3 new page tests, which failed on the old page ("C4 Eb4 F#4" for C# harmonic minor's vii°) and caught 4 ways of breaking the code on purpose; one older test that wrote C Phrygian's Db as C# now takes the names from the chord map | 162 passed in `backend/` and 171 in `frontend/`, and 2 end-to-end on the rebuilt Docker stack; on the page, Soft rain's chord on D has G#4, Storm warning's chord on A starts with B#3 and the C3 key reads B#2, and Late study session's W says "Db4 is not in F Major" |
 | No "?" beside Sound | at my request, the "?" note beside the Sound menu is gone; the credit for the piano's recordings (Salamander Grand Piano, Alexander Holm, CC BY 3.0) is now in the README's Sound line, and still beside the files in `frontend/public/piano/` with the licence; the piano test now checks that there is no "?" and that the README credits the recordings | the same runs; on the page, no "?" beside the Sound menu |
 | Play and Save panel look | at my request, the line above the keys no longer grows and shrinks back with each chord: it fades in from faint in 0.16 s, and not at all when less motion is asked for; the Sound menu now has the buttons' block letters, 2px ink edge, 36px height, hover tint and focus ring, with an arrow drawn in the ink; each preset's × is hidden until its ticket is pointed at or reached with the keyboard, and always shown on a touch screen (`index.css` only); 4 new page tests, 3 of them failing on the old styles (the fourth checks the touch screen, which already showed the ×) | 175 passed in `frontend/` and 2 end-to-end on the rebuilt Docker stack; on the page, the Sound menu matches the buttons beside it in both themes, the chord line fades in without growing, and a preset's × shows only when that preset is pointed at, staying while it asks |
+| Docs check | read the README, `PRODUCT.md` and `docs/` against the code, settings, types, Compose, CI and the clean-checkout script, and opened every file and line the Security review names; fixed 7 things out of date (a test count, a known limit the note spelling ended, a sentence about Ollama, three moved line references, the screenshot from before the Sound menu, a note title) and added Course checkpoint rows for the demo presets and the volume, the release tag and the upstream pull requests | looked at the new screenshot and read the whole diff; `uv run pytest tests/test_piano.py -k recordings` in `frontend/` (the test that reads the README) passed |
 
 ## Open-source contributions
 
