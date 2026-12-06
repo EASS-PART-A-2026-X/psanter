@@ -1,0 +1,9 @@
+# Failure drill 8, and a CI check: an AI service that exits as soon as it starts,
+# as broken code or settings would make it. Compose never loads this file by itself.
+# From a stopped stack:
+#   docker compose -f compose.yaml -f compose.ai-fails.yaml up -d
+# Compose warns that the optional dependency "ai-service" failed to start, and
+# starts the backend and the page anyway. Go back with: docker compose up --wait
+services:
+  ai-service:
+    command: ["python", "-c", "raise SystemExit('broken on purpose: compose.ai-fails.yaml')"]

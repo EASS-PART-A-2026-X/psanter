@@ -218,7 +218,7 @@ Every push to `main` and every pull request runs these checks in GitHub Actions 
 |---|---|
 | `test (backend)`, `test (ai-service)` | `uv sync --locked` (it fails if `uv.lock` is stale), ruff, and the tests with `AI_MODEL=test` |
 | `test (frontend)` | oxlint, Prettier and the production build, then ruff and the browser tests in a real Chromium |
-| `compose (the whole stack)` | after all three: `docker compose up --build --wait`, the health checks, Ask AI through nginx, a check that the AI service's port is closed, and the end-to-end browser tests against the stack; the logs if anything fails; always `down -v` |
+| `compose (the whole stack)` | after all three: `docker compose up --build --wait`, the health checks, Ask AI through nginx, a check that the AI service's port is closed, and the end-to-end browser tests against the stack; then the stack again with `compose.ai-fails.yaml`, where the AI service exits at once: the page and the presets must answer, and Ask AI `503`; the logs if anything fails; always `down -v` |
 | `audit (known vulnerabilities)` | `uv audit` for each service and `npm audit`; advisory, because a new advisory can appear with no change to the code |
 
 Every action is pinned by its full commit SHA, the workflow can only read the repository, and checkout keeps no token on the machine. To see the results for one commit: `gh run list --commit <sha>`.
@@ -356,7 +356,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - Docker publishes the ports only on your own computer (`127.0.0.1`): nothing is served over HTTPS yet, so a password would cross a network unencrypted.
 - Signing in has no limit on attempts yet; argon2 makes each guess slow, but not impossible.
 - There is no email, so there is no password reset: a forgotten password means a new account.
-- Startup is all or nothing: if the AI service never becomes healthy, Compose doesn't start the backend either, so the presets are unavailable too. Once everything is up, an AI service that stops only breaks Ask AI.
+- Startup waits for the AI service. If it exits, the backend starts a moment later without it ([drill 8](#failure-drills)); if it hangs instead, the backend starts only when the AI service's health check gives up, about a minute later. Either way `docker compose up --wait` ends with an error, though the backend and the page are up.
 - No container restarts by itself: one that stops stays stopped until `docker compose up`.
 - The Classical piano has one recording for every third note, at one strength: a soft press plays the same recording more quietly and a little darker, not a softer hammer. Once loaded, its recordings take about 90 MB of the browser's memory.
 - A MIDI piano needs Chrome or Edge, and its keys below C2 or above C7 play nothing.
@@ -425,6 +425,7 @@ PRODUCT.md        who Psanter is for and what it must do: the product facts the 
 .impeccable/      the design brief for the app page, kept by the Impeccable design tool
 scripts/clean-checkout.sh  the grader's path, on a fresh clone of one commit
 compose.yaml      the three services, their health checks, ports and the data volume
+compose.ai-fails.yaml  drill 8 and CI: an AI service that exits at once
 .env.example      the Compose settings you might change (copy to .env)
 backend/
   app/            main.py (routes), models.py, db.py, seed.py, chords.py,
@@ -631,7 +632,7 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 
 ## Failure drills
 
-Each drill breaks one thing on the running Compose stack, says what you should see, and brings it back. Run them from the repository root with the stack up (`docker compose up --build --wait`) and an account signed in at http://localhost:8080. The times were measured on 5 Dec 2026 with `TestModel`; why each failure behaves this way is in [When Ask AI fails](#when-ask-ai-fails).
+Each drill breaks one thing on the running Compose stack, says what you should see, and brings it back. Run them from the repository root with the stack up (`docker compose up --build --wait`) and an account signed in at http://localhost:8080. The times were measured on 5 Dec 2026 (drill 8 on 6 Dec) with `TestModel`; why each failure behaves this way is in [When Ask AI fails](#when-ask-ai-fails).
 
 | # | What to stop | Command | What the user sees | Bring it back |
 |---|---|---|---|---|
@@ -642,6 +643,7 @@ Each drill breaks one thing on the running Compose stack, says what you should s
 | 5 | The data | `docker compose down -v`, then `docker compose up --wait` | Every account and sign-in is gone (`401`); a guest sees the three demo presets | Put a backup back ([Run everything with Docker Compose](#run-everything-with-docker-compose)) |
 | 6 | A real model that can't be reached | A `.env` with `AI_MODEL=ollama:qwen2.5:7b` and `OLLAMA_BASE_URL=http://host.docker.internal:9/v1` (a port where nothing answers, as when Ollama is not running), then `docker compose up -d --wait` | The sentence from drill 1 after 1.8 s. The model's own client tries 3 times; the AI service logs `model provider unreachable` and answers `500`, which the backend does not retry. | Start Ollama and use its real address, or delete `.env` and run `docker compose up -d --wait` to go back to `TestModel` |
 | 7 | The AI service, for 3 requests in a row | `docker compose stop ai-service`, then **Ask AI** 3 times | The 4th **Ask AI** answers at once (0.008 s) with the sentence from drill 1: the backend calls nothing for 30 s, and its log says `3 failed requests in a row; no calls for 30 s` | `docker compose start ai-service`; **Ask AI** works again 30 s after the third failure, not sooner |
+| 8 | The AI service, from the start | `docker compose down`, then `docker compose -f compose.yaml -f compose.ai-fails.yaml up -d`, which starts an AI service that exits at once, as broken code would | Compose warns `optional dependency "ai-service" failed to start` and starts the backend and the page anyway, in about 7 s. You are still signed in, the presets load, play and save, and **Ask AI** gives the sentence from drill 1 after about 6 s | `docker compose up --wait` starts the real AI service again. After 3 failed **Ask AI**, wait 30 s first ([drill 7](#failure-drills)) |
 
 Drill 5 deletes every account and preset, so take a backup first; if you already have a `.env`, keep a copy before drill 6. The same checks from a terminal, for drill 1:
 
@@ -742,6 +744,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), [Failure drills](#failure-drills), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
 | Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | Beyond the minimum: a time limit for the whole Ask AI request, a circuit breaker and random waits (Lecture 9's stretch goals) | `backend/app/ai_client.py` | [When Ask AI fails](#when-ask-ai-fails), drills 2 and 7 in [Failure drills](#failure-drills), `backend/tests/test_suggest.py` |
+| Beyond the minimum: the backend and the page start even when the AI service doesn't | `compose.yaml` (`required: false` on the backend's wait for the AI service), `compose.ai-fails.yaml` | drill 8 in [Failure drills](#failure-drills); the CI step "Without the AI service, the page and the presets still work" |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
 | EX3: three pull requests merged into projects with more than 10,000 stars | four merged, with the merge commits | [Open-source contributions](#open-source-contributions) |
@@ -785,6 +788,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Docs check | read the README, `PRODUCT.md` and `docs/` against the code, settings, types, Compose, CI and the clean-checkout script, and opened every file and line the Security review names; fixed 7 things out of date (a test count, a known limit the note spelling ended, a sentence about Ollama, three moved line references, the screenshot from before the Sound menu, a note title) and added Course checkpoint rows for the demo presets and the volume, the release tag and the upstream pull requests | looked at the new screenshot and read the whole diff; `uv run pytest tests/test_piano.py -k recordings` in `frontend/` (the test that reads the README) passed |
 | Failure drills | the Failure drills section the course's runbook asks for ("what to stop, what the user sees"): six drills, for the AI service stopped and frozen, the backend stopped, `down`, `down -v` and a model that can't be reached, each measured on a separate copy of the stack; a terminal version of drill 1; a "Run with a real model" heading with the cost limits. Every drill matched what the README already said, so no code changed | on my stack: stopped and started the AI service and the backend, and `down` then `up --wait` (three healthy services each time); drill 1 from the terminal: `503 in 5.519138s` with `{"detail":"AI service unavailable"}`, the presets still `200`, two retries and `Ask AI failed` in the backend's log, and the drill account deleted (`204`) |
 | Ask AI limits | Lecture 9's stretch goals in `backend/app/ai_client.py`: a time limit for the whole request (no new try starts after 27 s, so a frozen AI service is reported after one try, at 30 s instead of 91.7 s), a circuit breaker written by hand (after 3 failed requests in a row, `503` at once and no calls for 30 s), and random waits between tries; 17 new backend tests on a fake clock, and the page's waiting sentence; broke the code 11 ways to see a test fail each time, and measured the drills on a separate copy of the stack, with a new drill 7 | 179 passed in `backend/` and 175 in `frontend/`, with lint, format, build and ruff; 2 end-to-end on the rebuilt Docker stack; drill 2: with the AI service paused, the page said "This can take up to a minute.", counted, then said the AI service isn't available, and Ask AI worked after `unpause`; drill 7: with it stopped, 3 Ask AI requests failed and the next ones failed at once, the backend's log said `3 failed requests in a row; no calls for 30 s`, and Ask AI still failed right after `start` and worked again after the 30 s pause |
+| AI service optional at startup | the second item from the drills: `required: false` on the backend's wait for the AI service in `compose.yaml`, so a broken AI service no longer stops the presets and accounts; `compose.ai-fails.yaml`, an AI service that exits at once, for drill 8 and a new CI step that checks the page, the presets and Ask AI's `503` without it; tried three ways to start without the AI service on a separate copy of the stack, checked that the CI step fails without the change, and ran actionlint, zizmor and shellcheck | on my stack, drill 8: `docker compose -f compose.yaml -f compose.ai-fails.yaml up -d` printed `optional dependency "ai-service" failed to start` and the backend was healthy; the page loaded my presets, still signed in, and Ask AI said the AI service isn't available; the AI service's log said `broken on purpose`; `docker compose up --wait` brought it back and Ask AI worked; 2 end-to-end passed |
 
 ## Open-source contributions
 
