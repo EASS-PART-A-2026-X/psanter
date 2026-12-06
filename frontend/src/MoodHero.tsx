@@ -7,7 +7,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { ApiError, isSignedOut, suggestPreset } from "./api.ts";
-import type { Account, Mode, PresetInput } from "./api.ts";
+import type { Account, Mode, PresetInput, Suggestion } from "./api.ts";
 import MoodTitle from "./MoodTitle.tsx";
 import { MOODS, moodOf, prettyKey, type Mood } from "./moods.ts";
 
@@ -19,7 +19,7 @@ type Props = {
   /** Where the sound came from: a preset's name (maybe edited), or "not saved". */
   origin: { label: string; edited: boolean };
   onMood: (mode: Mode) => void;
-  onSuggestion: (preset: PresetInput) => void;
+  onSuggestion: (preset: Suggestion) => void;
   /** Say something in the page's message line. */
   onNotice: (message: string) => void;
   /** A guest's "Sign in" in the menu: open the account menu, then come back. */

@@ -16,39 +16,32 @@ import type {
   Mode,
   Preset,
   PresetInput,
+  Suggestion,
 } from "./api.ts";
 import AccountMenu from "./AccountMenu.tsx";
-import { onSteps, type NumberName } from "./fields.ts";
+import { SOUND_FIELDS, onSteps, type NumberName } from "./fields.ts";
 import Keyboard from "./Keyboard.tsx";
 import MoodHero from "./MoodHero.tsx";
+import { LAYER_LEVEL } from "./instruments.ts";
 import { inkThePage, moodOf, prettyKey } from "./moods.ts";
 import SavePanel from "./SavePanel.tsx";
 import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
 
-// The sound on the table before any preset is loaded: dreamy's starting sound.
+// The sound on the table before any preset is loaded: dreamy's starting sound, on
+// the Classical piano.
 const FIRST_SOUND: PresetInput = {
   name: "",
   mode: "dreamy",
   key: "C",
   ...moodOf("dreamy").start,
+  instrument: "piano",
+  layer: "none",
+  layer_level: LAYER_LEVEL.first,
 };
 
-// Everything that makes a preset sound the way it does, with its name.
-const FIELDS: (keyof PresetInput)[] = [
-  "name",
-  "mode",
-  "key",
-  "density",
-  "spread",
-  "velocity",
-  "tone",
-  "space",
-  "strum_ms",
-  "attack_ms",
-  "ring_s",
-  "sustain_pedal",
-];
+// Everything a preset holds but its id: its sound, and its name.
+const FIELDS: (keyof PresetInput)[] = ["name", ...SOUND_FIELDS];
 
 /** A preset's sound and name, without its id: what goes on the table. */
 function soundOf(preset: PresetInput): PresetInput {
@@ -262,8 +255,9 @@ function App() {
     );
   }
 
-  function suggested(suggestion: PresetInput) {
-    const preset = onSteps(suggestion);
+  function suggested(suggestion: Suggestion) {
+    // The AI shapes the chords and how they are played; the instrument stays.
+    const preset = onSteps({ ...sound, ...suggestion });
     replace(
       `Suggested ${preset.name} (${moodOf(preset.mode).label}, ${prettyKey(preset.key)}). It's on the keyboard; press Save to keep it.`,
       preset,
@@ -434,6 +428,7 @@ function App() {
                 sustainPedal={sound.sustain_pedal}
                 problem={chordMapError}
                 onPlay={() => setPlayed(true)}
+                onChoice={(change) => shape(change, false)}
               />
             )}
           </div>

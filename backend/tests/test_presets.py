@@ -8,6 +8,8 @@
 #   velocity: 0 | 1-127 | 128            tone, space: -1 | 0-100 | 101
 #   strum_ms: -1 | 0-200 | 201           attack_ms: -1 | 0-2000 | 2001
 #   ring_s: 0.4 | 0.5-10 | 10.1          sustain_pedal: true/false | "maybe"
+#   instrument: one of the 4 | not in the list ("violin")
+#   layer: "none" or one of the 4 | not in the list   layer_level: 0 | 10-100 | 55 | 110
 #   fields: only known ones | an unknown one ("color")
 #   preset id: exists | missing (GET, PATCH, DELETE)
 from fastapi import status
@@ -35,6 +37,9 @@ def test_create_returns_201_with_defaults(client):
         "attack_ms": 0,
         "ring_s": 4.0,
         "sustain_pedal": False,
+        "instrument": "piano",
+        "layer": "none",
+        "layer_level": 50,
     }
     assert {k: body[k] for k in defaults} == defaults
 
@@ -67,6 +72,9 @@ def test_limits_are_inclusive(client):
         "attack_ms": 0,
         "ring_s": 0.5,
         "sustain_pedal": True,
+        "instrument": "piano",
+        "layer": "none",
+        "layer_level": 10,
     }
     highest = {
         "name": "x" * 60,
@@ -81,11 +89,26 @@ def test_limits_are_inclusive(client):
         "attack_ms": 2000,
         "ring_s": 10,
         "sustain_pedal": False,
+        "instrument": "synth",
+        "layer": "strings",
+        "layer_level": 100,
     }
     for body in (lowest, highest):
         r = client.post("/presets", json=body)
         assert r.status_code == status.HTTP_201_CREATED, body
         assert {k: r.json()[k] for k in body} == body
+
+
+def test_every_instrument_and_layer_can_be_saved(client):
+    sounds = ["piano", "harp", "strings", "synth"]
+    for instrument, layer in zip(sounds, ["none", *sounds]):
+        body = {**RAINY, "instrument": instrument, "layer": layer, "layer_level": 70}
+        r = client.post("/presets", json=body)
+        assert r.status_code == status.HTTP_201_CREATED, body
+        assert {k: r.json()[k] for k in body} == body
+    # The last layer is the only one the loop above left out.
+    body = {**RAINY, "layer": "synth"}
+    assert client.post("/presets", json=body).json()["layer"] == "synth"
 
 
 def test_invalid_bodies_are_422(client):
@@ -113,6 +136,11 @@ def test_invalid_bodies_are_422(client):
         {**RAINY, "ring_s": 0.4},
         {**RAINY, "ring_s": 10.1},
         {**RAINY, "sustain_pedal": "maybe"},  # not a boolean
+        {**RAINY, "instrument": "violin"},  # not one of the 4
+        {**RAINY, "layer": "violin"},
+        {**RAINY, "layer_level": 0},
+        {**RAINY, "layer_level": 110},
+        {**RAINY, "layer_level": 55},  # between two steps of 10
     ]
     for body in bad_bodies:
         r = client.post("/presets", json=body)

@@ -52,6 +52,10 @@ def problem(app: App):
 
 
 def test_a_suggestion_puts_its_sound_on_the_table_and_saves_nothing(app, ai_service):
+    sound = app.kb.get_by_label("Sound", exact=True)
+    layer = app.kb.get_by_label("Layer", exact=True)
+    level = app.kb.get_by_role("slider", name="Layer level")
+    sound.select_option("harp")  # Soft rain is on the piano, with the strings at 40%
     ask(app)
     # TestModel's answer: the smallest preset that passes every check.
     expect(app.notice).to_have_text(
@@ -66,11 +70,21 @@ def test_a_suggestion_puts_its_sound_on_the_table_and_saves_nothing(app, ai_serv
     expect(app.pedal()).to_have_attribute("aria-pressed", "false")
     expect(app.origin).to_have_text("a · not saved")
     expect(app.tickets.locator("[aria-current]")).to_have_count(0)
+    # The AI shapes the sound; what plays it stays as the player had it.
+    expect(sound).to_have_value("harp")
+    expect(layer).to_have_value("strings")
+    expect(level).to_have_value("40")
     assert len(app.backend.presets()) == 3  # nothing saved yet
     assert app.backend.requests('POST /presets/suggest HTTP/1.1" 200')
 
     app.save.get_by_role("button", name="Save", exact=True).click()
     expect(app.notice).to_have_text("Added a.")
+    [saved] = [p for p in app.backend.presets() if p["name"] == "a"]
+    assert (saved["instrument"], saved["layer"], saved["layer_level"]) == (
+        "harp",
+        "strings",
+        40,
+    )
     expect(app.tickets).to_have_count(4)
     expect(app.origin).to_have_text("a")
     expect(app.ticket("a").locator(".preset-load")).to_have_attribute(
@@ -219,16 +233,16 @@ def test_try_an_example_fills_the_box(app):
 
 
 def test_typing_a_description_plays_no_notes(app):
-    before = app.osc_count()
+    before = app.notes_started()
     app.hero.get_by_role("button", name="or describe a feeling").click()
     box(app).click()
     app.page.keyboard.type("asdf")  # the letter keys of the keyboard
     expect(box(app)).to_have_value("asdf")
-    assert app.osc_count() == before
+    assert app.notes_started() == before
     app.focus_page()
     app.press("a")  # outside the box, the same key plays
     app.page.wait_for_timeout(200)
-    assert app.osc_count() > before
+    assert app.notes_started() > before
 
 
 def test_a_guest_is_asked_to_sign_in_first(new_page, backend):

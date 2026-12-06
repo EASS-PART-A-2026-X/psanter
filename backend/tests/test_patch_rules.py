@@ -28,6 +28,11 @@ def test_patch_invalid_bodies_are_422(client):
         {"ring_s": 0.4},
         {"ring_s": 10.1},
         {"sustain_pedal": "maybe"},  # not a boolean
+        {"instrument": "violin"},  # not one of the 4
+        {"layer": "violin"},
+        {"layer_level": 0},
+        {"layer_level": 110},
+        {"layer_level": 55},  # between two steps of 10
         {"color": "red"},  # unknown field
         {"id": 99},  # the id can't be changed
     ]
@@ -50,6 +55,9 @@ def test_patch_limits_are_inclusive(client):
         "attack_ms": 0,
         "ring_s": 0.5,
         "sustain_pedal": False,
+        "instrument": "harp",
+        "layer": "none",
+        "layer_level": 10,
     }
     highest = {
         "name": "x" * 60,
@@ -62,6 +70,9 @@ def test_patch_limits_are_inclusive(client):
         "attack_ms": 2000,
         "ring_s": 10,
         "sustain_pedal": True,
+        "instrument": "strings",
+        "layer": "piano",
+        "layer_level": 100,
     }
     for body in (lowest, highest):
         r = client.patch(f"/presets/{pid}", json=body)

@@ -1,6 +1,7 @@
 // The Sound and Layer menus' choices, and the three recorded instruments: a grand
 // piano, a harp and a string section (the README in each of public/piano/, public/harp/
-// and public/strings/ says where its recordings come from). This file loads them;
+// and public/strings/ says where its recordings come from). The choices are part of
+// the sound on the table, saved with each preset. This file loads the recordings;
 // sound.ts plays them. Until a sound's recordings have loaded, or if they can't, the
 // synth plays in its place; a layer waits silently.
 import { getRecording } from "./api.ts";
@@ -93,26 +94,12 @@ const NOTE_NAMES = [
   "B",
 ];
 
-const SOUND_KEY = "psanter-sound";
-const LAYER_KEY = "psanter-layer";
-const LAYER_LEVEL_KEY = "psanter-layer-level";
-/** The layer's level beside the sound, in percent: 10 to 100, in steps of 10. */
+/** The layer's level beside the sound, in percent: 10 to 100, in steps of 10, as
+ * the backend allows (layer_level). */
 export const LAYER_LEVEL = { lowest: 10, highest: 100, step: 10, first: 50 };
 
-let sound: Sound =
-  stored(SOUND_KEY, (saved) => SOUNDS.find((s) => s === saved)) ?? "piano";
-let layer: Layer =
-  stored(LAYER_KEY, (saved) =>
-    saved === "none" ? "none" : SOUNDS.find((s) => s === saved),
-  ) ?? "none";
-let layerLevel: number =
-  stored(LAYER_LEVEL_KEY, (saved) => {
-    const level = Number(saved);
-    const { lowest, highest, step } = LAYER_LEVEL;
-    return level >= lowest && level <= highest && level % step === 0
-      ? level
-      : undefined;
-  }) ?? LAYER_LEVEL.first;
+/** The choices of both menus, as a preset holds them. */
+export type Choice = { instrument: Sound; layer: Layer; layer_level: number };
 
 const states: Record<Recorded, LoadState> = {
   piano: "not loaded",
@@ -126,30 +113,9 @@ const recordings: Record<Recorded, Map<number, AudioBuffer>> = {
 };
 const listeners = new Set<() => void>();
 
-/** A saved choice that passes `check`, or undefined when there is none or storage is
- * blocked (a private window, or blocked site data). */
-function stored<T>(
-  key: string,
-  check: (saved: string | null) => T | undefined,
-): T | undefined {
-  try {
-    return check(localStorage.getItem(key));
-  } catch {
-    return undefined;
-  }
-}
-
-function keep(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage is blocked: the choice still holds until the page is reloaded.
-  }
-}
-
-/** Call `listener` whenever a choice or a loading changes. Returns the way to stop
- * listening, as React's useSyncExternalStore expects. */
-export function onSoundChange(listener: () => void): () => void {
+/** Call `listener` whenever an instrument's loading moves on. Returns the way to
+ * stop listening, as React's useSyncExternalStore expects. */
+export function onLoadChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -158,57 +124,26 @@ function changed(): void {
   for (const listener of listeners) listener();
 }
 
-export function chosenSound(): Sound {
-  return sound;
-}
-
-export function chosenLayer(): Layer {
-  return layer;
-}
-
-export function chosenLayerLevel(): number {
-  return layerLevel;
-}
-
-export function chooseSound(chosen: Sound): void {
-  sound = chosen;
-  keep(SOUND_KEY, chosen);
-  changed();
-  void loadInstrument(chosen);
-}
-
-export function chooseLayer(chosen: Layer): void {
-  layer = chosen;
-  keep(LAYER_KEY, chosen);
-  changed();
-  if (chosen !== "none") void loadInstrument(chosen);
-}
-
-export function chooseLayerLevel(level: number): void {
-  layerLevel = level;
-  keep(LAYER_LEVEL_KEY, String(level));
-  changed();
-}
-
 /** How far a sound's recordings have got. The synth has none: it is always ready. */
 export function loadState(of: Sound): LoadState {
   return of === "synth" ? "ready" : states[of];
 }
 
-/** What the keys play now: the sound (the synth until its recordings are ready),
- * and the layer with its level in percent, or null when there is no layer to hear:
+/** What the keys play for these choices now: the instrument (the synth until its
+ * recordings are ready), and the layer, or null when there is no layer to hear:
  * none is chosen, its recordings aren't ready, or it is what the sound plays. */
-export function nowPlaying(): {
+export function nowPlaying(choice: Choice): {
   main: Sound;
   layer: Sound | null;
-  layerLevel: number;
 } {
-  const main = loadState(sound) === "ready" ? sound : "synth";
+  const main =
+    loadState(choice.instrument) === "ready" ? choice.instrument : "synth";
+  const { layer } = choice;
   const heard =
     layer !== "none" && layer !== main && loadState(layer) === "ready"
       ? layer
       : null;
-  return { main, layer: heard, layerLevel };
+  return { main, layer: heard };
 }
 
 /** Where a recorded sound plays a note from: the nearest recording, played a little

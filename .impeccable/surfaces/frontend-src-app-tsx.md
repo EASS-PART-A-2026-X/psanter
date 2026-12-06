@@ -25,7 +25,7 @@ related_targets: []
 - Page tests find parts by role, label and visible text.
 - The backend and its API don't change.
 - Recording a take happens in the Play panel's tools row (Record, Stop with the running time, then Save audio, Save MIDI and Discard). Nothing about a take reaches the backend.
-- The Play panel's tools row also holds the Sound menu (Classical piano, Harp, Strings, Synth) and the Layer menu (None or a second sound, with a level slider from 10% to 100% beside it). Both menus have the buttons' block letters, 2px ink edge and 36px height; the slider is a 2px ink rule with a 12×22 block, and on a phone it sits under the Layer menu, lined up with it. Both choices stay in the browser, not in presets.
+- The Play panel's tools row also holds the Sound menu (Classical piano, Harp, Strings, Synth) and the Layer menu (None or a second sound, with a level slider from 10% to 100% beside it). Both menus have the buttons' block letters, 2px ink edge and 36px height; the slider is a 2px ink rule with a 12×22 block, and on a phone it sits under the Layer menu, lined up with it. Both are part of the sound on the table, so a preset saves them and loading it brings them back.
 
 **Memorable moment:** changing the mood re-letters its name in that mood's own typeface and entrance, and the page's accent ink changes with it.
 

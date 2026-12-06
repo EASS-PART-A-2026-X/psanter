@@ -99,7 +99,7 @@ def test_success_returns_the_suggestion_and_saves_nothing(client, fake_ai):
     calls = fake_ai(lambda request: httpx.Response(200, json=GOOD))
     r = ask(client)
     assert r.status_code == 200
-    assert r.json() == GOOD
+    assert r.json() == GOOD  # no instrument: the player's own stays on the table
     assert client.get("/presets").json() == []  # saved only when the user says so
     [sent] = calls  # exactly one call to the AI service
     assert (sent.method, sent.url.path) == ("POST", "/suggest")

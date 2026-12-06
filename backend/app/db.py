@@ -28,6 +28,7 @@ def create_db_and_tables() -> None:
         Path(db_file).parent.mkdir(parents=True, exist_ok=True)
     SQLModel.metadata.create_all(engine)
     add_owner_column()
+    add_instrument_columns()
 
 
 def add_owner_column() -> None:
@@ -43,6 +44,28 @@ def add_owner_column() -> None:
             text("ALTER TABLE preset ADD COLUMN owner_id INTEGER REFERENCES user (id)")
         )
         connection.execute(text("CREATE INDEX ix_preset_owner_id ON preset (owner_id)"))
+
+
+# The columns a preset got when presets began to save their instrument, and what a
+# preset saved before then gets: the Classical piano with no layer, the sound it
+# played unless the player had chosen another in their own browser.
+INSTRUMENT_COLUMNS = {
+    "instrument": "VARCHAR NOT NULL DEFAULT 'piano'",
+    "layer": "VARCHAR NOT NULL DEFAULT 'none'",
+    "layer_level": "INTEGER NOT NULL DEFAULT 50",
+}
+
+
+def add_instrument_columns() -> None:
+    """A database made before presets saved their instrument has none of these
+    columns: add each one that is missing, as add_owner_column does."""
+    columns = {column["name"] for column in inspect(engine).get_columns("preset")}
+    with engine.begin() as connection:
+        for name, definition in INSTRUMENT_COLUMNS.items():
+            if name not in columns:
+                connection.execute(
+                    text(f"ALTER TABLE preset ADD COLUMN {name} {definition}")
+                )
 
 
 def get_session() -> Iterator[Session]:

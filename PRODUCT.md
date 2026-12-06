@@ -24,7 +24,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 - A guest can play the demo presets at once, with no account. Saving presets and Ask AI need an account (a username and a password; no email).
 - Played with the computer keys, by clicking or tapping the on-screen keys, or with a MIDI piano (Chrome and Edge).
-- The sound is chosen in the Play panel's Sound menu: Classical piano, Harp and Strings, recordings of real instruments (2 MB, 1.8 MB and 1 MB, served by the page itself), or Synth, made in the browser (Web Audio). The Layer menu beside it adds a second sound under the first, at its own level; both follow the same radar.
+- The sound is chosen in the Play panel's Sound menu: Classical piano, Harp and Strings, recordings of real instruments (2 MB, 1.8 MB and 1 MB, served by the page itself), or Synth, made in the browser (Web Audio). The Layer menu beside it adds a second sound under the first, at its own level; both follow the same radar. A preset saves both with the rest of the sound.
 - Psanter is an EASS Part A course project (HIT, 2026–27). The instructor evaluates it in a live demo on 11 Jan 2027 and in a narrated video of about five minutes, so every state (loading, empty, signed out, each failure) must be visible and easy to show.
 - It runs locally with one Docker Compose command, and a public HTTPS deployment is planned before the demo.
 
@@ -32,9 +32,9 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 - **Moods (the API field `mode`):** dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic.
 - **Keys:** C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B.
-- **The preset record:** name, mood, key, sustain pedal, and eight numbers that make the sound's shape, drawn as a radar: density 1–6 notes, spread 1–3 octaves, velocity 1–127, tone 0–100 (warm to bright), space 0–100 (room to hall), strum 0–200 ms, attack 0–2000 ms, ring 0.5–10 s. The backend's limits are the truth; the page checks them first.
+- **The preset record:** name, mood, key, sustain pedal, and eight numbers that make the sound's shape, drawn as a radar: density 1–6 notes, spread 1–3 octaves, velocity 1–127, tone 0–100 (warm to bright), space 0–100 (room to hall), strum 0–200 ms, attack 0–2000 ms, ring 0.5–10 s. Then what plays it: the instrument (piano, harp, strings or synth), a layer (none or another of the four) and the layer's level, 10–100% in steps of 10. The backend's limits are the truth; the page checks them first.
 - **Accounts:** each account sees and changes only its own presets and starts with copies of the three demos. Guests see the demos and change nothing.
-- **Ask AI:** for signed-in players. A separate AI service returns a structured preset, which the player can play before saving. Every way the call can fail has a plain sentence for the player.
+- **Ask AI:** for signed-in players. A separate AI service returns a structured preset, which the player can play before saving. It shapes the sound and leaves the instrument and the layer as the player has them. Every way the call can fail has a plain sentence for the player.
 - **Three services:** the frontend (React, Vite and TypeScript, served by nginx), the backend (FastAPI, the only service that touches the database), and the AI service (Pydantic AI).
 - **Tests find the page's parts by role, label and visible text.** A wording change means updating the tests in the same change, and a test is never weakened to make it pass.
 - **Recording a take:** Record, then Stop, then save the take as a WAV file or a MIDI file, or discard it. The take stays in the browser tab; nothing is sent to the backend, so guests can record too. A take stops by itself at 10 minutes.

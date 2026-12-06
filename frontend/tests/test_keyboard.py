@@ -338,7 +338,7 @@ def test_another_preset_can_be_played_changed_and_deleted(app):
     app.page.wait_for_timeout(400)
     app.focus_page()
     app.press("a")
-    assert len(app.oscs()) == 18  # its density is 6
+    assert app.notes_started() == 6  # its density is 6
     expect(app.readout).to_contain_text("C# Harmonic minor")
     # Not shaped yet: a new mood brings its own starting sound, in the same key.
     app.choose_mood("Dark")

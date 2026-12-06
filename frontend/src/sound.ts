@@ -1,8 +1,8 @@
 // Makes the sound, with the browser's Web Audio API: recordings of a real piano, harp
-// or strings (instruments.ts loads them), or a simple built-in synth, as the Sound
-// menu says, and the Layer menu's second sound under it. Which notes to play comes
-// from the backend's chord map; how they sound comes from the preset's sound settings
-// and how hard the key was hit, the same for every sound.
+// or strings (instruments.ts loads them), or a simple built-in synth, as the preset's
+// instrument says, and its layer's second instrument under it. Which notes to play
+// comes from the backend's chord map; how they sound comes from the preset's sound
+// settings and how hard the key was hit, the same for every instrument.
 import type { PresetInput } from "./api.ts";
 import { INSTRUMENTS, nowPlaying, recordingFor } from "./instruments.ts";
 import type { Recorded, Sound } from "./instruments.ts";
@@ -10,7 +10,15 @@ import type { Recorded, Sound } from "./instruments.ts";
 /** The preset fields that shape the sound. */
 export type SoundSettings = Pick<
   PresetInput,
-  "velocity" | "tone" | "space" | "strum_ms" | "attack_ms" | "ring_s"
+  | "velocity"
+  | "tone"
+  | "space"
+  | "strum_ms"
+  | "attack_ms"
+  | "ring_s"
+  | "instrument"
+  | "layer"
+  | "layer_level"
 >;
 
 /** Which part of the sound a note belongs to: the sound itself, or its layer. */
@@ -162,6 +170,9 @@ function safe(settings: SoundSettings): SoundSettings {
     strum_ms: within(settings.strum_ms, 0, 200),
     attack_ms: within(settings.attack_ms, 0, 2000),
     ring_s: within(settings.ring_s, 0.5, 10),
+    instrument: settings.instrument,
+    layer: settings.layer,
+    layer_level: within(settings.layer_level, 10, 100),
   };
 }
 
@@ -366,8 +377,8 @@ export function playChord(
   // A layer makes the sound richer, not louder, in the same way: the sound and its
   // layer split the level so that together they are as loud as the sound alone.
   // At 100% they are equal; at 50% the layer is half as loud as the sound.
-  const { main, layer, layerLevel } = nowPlaying();
-  const mix = layer ? layerLevel / 100 : 0;
+  const { main, layer } = nowPlaying(settings);
+  const mix = layer ? settings.layer_level / 100 : 0;
   const parts: [Part, Sound, number][] = [
     ["main", main, 1 / Math.sqrt(1 + mix * mix)],
   ];

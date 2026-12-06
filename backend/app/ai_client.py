@@ -21,7 +21,7 @@ from tenacity import (
     wait_exponential_jitter,
 )
 
-from app.models import Key, Mode, PresetCreate
+from app.models import Key, Mode, SuggestedPreset
 
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://localhost:8001")
 logger = logging.getLogger(__name__)
@@ -162,7 +162,7 @@ class AIClient:
         response.raise_for_status()
         return response
 
-    def suggest_preset(self, description: str) -> PresetCreate:
+    def suggest_preset(self, description: str) -> SuggestedPreset:
         if not self._breaker.allow():
             raise AIServiceUnavailable("circuit open: resting after failed requests")
         try:
@@ -185,8 +185,8 @@ class AIClient:
         try:
             suggestion = PresetSuggestion.model_validate_json(response.content)
             # Their contract, then ours: the same checks as a preset typed by hand
-            # (PresetCreate also trims the name, so a name of only spaces fails).
-            return PresetCreate.model_validate(suggestion.model_dump())
+            # (SuggestedPreset also trims the name, so a name of only spaces fails).
+            return SuggestedPreset.model_validate(suggestion.model_dump())
         except ValidationError as exc:
             raise AIServiceBadOutput(
                 f"AI service reply broke the contract: {exc}"

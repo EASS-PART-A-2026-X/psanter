@@ -118,6 +118,8 @@ def test_a_database_from_before_accounts_is_upgraded_at_startup(tmp_path, monkey
     with TestClient(app) as guest:
         # The old preset has no owner now: it is a demo preset, so no seed either.
         assert names(guest) == ["Old favourite"]
+        [old_preset] = guest.get("/presets").json()
+        assert (old_preset["instrument"], old_preset["layer"]) == ("piano", "none")
     with TestClient(app) as client:
         client.post("/auth/register", json=ACCOUNT)
         assert "Old favourite" not in names(client)  # an account sees its own
@@ -128,6 +130,41 @@ def test_a_database_from_before_accounts_is_upgraded_at_startup(tmp_path, monkey
 
     start(monkeypatch, f"sqlite:///{path}")
     with TestClient(app) as guest:  # the second start finds the column: no change
+        assert names(guest) == ["Old favourite"]
+
+
+def test_a_database_from_before_presets_saved_their_instrument_is_upgraded(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "app.db"
+    old = sqlite3.connect(path)
+    old.execute(RC1_PRESET_TABLE)
+    old.execute("ALTER TABLE preset ADD COLUMN owner_id INTEGER")  # as accounts did
+    old.execute(
+        "INSERT INTO preset VALUES ('Old favourite', 'jazzy', 'A', 4, 2, 80, 50, 40,"
+        " 0, 0, 4.0, 0, NULL, NULL)"
+    )
+    old.commit()
+    old.close()
+
+    start(monkeypatch, f"sqlite:///{path}")
+    with TestClient(app) as guest:
+        # It plays what it played before: the Classical piano, with no layer.
+        [old_preset] = guest.get("/presets").json()
+        assert {k: old_preset[k] for k in ("instrument", "layer", "layer_level")} == {
+            "instrument": "piano",
+            "layer": "none",
+            "layer_level": 50,
+        }
+    with TestClient(app) as client:
+        client.post("/auth/register", json=ACCOUNT)
+        # A new preset saves its own instrument in the new column.
+        body = {"name": "Mine", "mode": "jazzy", "key": "A", "instrument": "harp"}
+        mine = client.post("/presets", json=body).json()
+        assert client.get(f"/presets/{mine['id']}").json()["instrument"] == "harp"
+
+    start(monkeypatch, f"sqlite:///{path}")
+    with TestClient(app) as guest:  # the second start finds the columns: no change
         assert names(guest) == ["Old favourite"]
 
 

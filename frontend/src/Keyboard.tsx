@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
+import type { Choice } from "./instruments.ts";
 import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
 import RecordControl from "./RecordControl.tsx";
@@ -114,6 +115,8 @@ type Props = {
   problem: string | null;
   /** A chord was played: the page moves on from "Play" as the next step. */
   onPlay?: () => void;
+  /** The Sound or Layer menu changed the sound on the table. */
+  onChoice: (change: Partial<Choice>) => void;
 };
 
 /** The piano: plays the chord map's chord for each key, from the mouse, the
@@ -124,6 +127,7 @@ function Keyboard({
   sustainPedal,
   problem,
   onPlay,
+  onChoice,
 }: Props) {
   // Which piano key each source holds down. A source is one computer key, one
   // mouse pointer or one MIDI key, so several can play at once.
@@ -434,8 +438,11 @@ function Keyboard({
       )}
 
       <div className="kb-tools">
-        <SoundMenu />
-        <LayerMenu />
+        <SoundMenu
+          value={settings.instrument}
+          onChange={(instrument) => onChoice({ instrument })}
+        />
+        <LayerMenu choice={settings} onChange={onChoice} />
 
         <div className="octave">
           <button

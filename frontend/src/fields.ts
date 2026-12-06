@@ -1,5 +1,24 @@
 import type { PresetInput } from "./api.ts";
 
+/** Everything that makes a preset sound the way it does: each field but its name.
+ * A change to any of them is a change to the preset, which Update saves. */
+export const SOUND_FIELDS: (keyof PresetInput)[] = [
+  "mode",
+  "key",
+  "density",
+  "spread",
+  "velocity",
+  "tone",
+  "space",
+  "strum_ms",
+  "attack_ms",
+  "ring_s",
+  "sustain_pedal",
+  "instrument",
+  "layer",
+  "layer_level",
+];
+
 /** The preset's number fields. min, max and step repeat the backend's limits, so
  * the form and the radar can keep a value inside them; the backend still decides.
  * `low` and `high` say in words what each end of the range sounds like.
