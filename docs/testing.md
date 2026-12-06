@@ -30,7 +30,7 @@ Every screen has four states: loading, empty, error and content. A failure is al
 |---|---|---|
 | Loading | the list has not arrived | "Loading presets…" in Save and "Loading the chords…" in Play |
 | Loading | a save or a delete is on its way | the button says "Saving…", or the ticket's × says "…", and the Save panel's buttons are greyed out |
-| Loading | Ask AI is waiting for the AI | the button turns and says "Asking…", and "Asking the AI… 3 s. This can take up to a minute and a half." counts the seconds beside **Stop waiting**; three clicks at once send one request |
+| Loading | Ask AI is waiting for the AI | the button turns and says "Asking…", and "Asking the AI… 3 s. This can take up to a minute." counts the seconds beside **Stop waiting**; three clicks at once send one request |
 | Empty | the backend has no presets | "No presets yet. Shape a sound, give it a name, and press Save." The table holds Dreamy's starting sound in C, tagged "Not saved" |
 | Content | the list arrived | the presets as tickets, with the first one loaded on the table: its mood, its shape, its chords and its name; after a write, "Added …", "Saved changes to …" or "Deleted …" together with the fresh list |
 | Content | Ask AI answered | "Suggested Rainy night (Jazzy, B♭). It's on the keyboard; press Save to keep it." The suggestion is on the table, tagged "Rainy night · not saved", **Back to my sound** can undo it, and nothing is saved |

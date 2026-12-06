@@ -238,14 +238,14 @@ It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from
 From `backend/`:
 
 ```bash
-uv run pytest                  # 162 passed
+uv run pytest                  # 179 passed
 uv run ruff check .            # All checks passed!
 uv run ruff format --check .   # 20 files already formatted
 ```
 
 The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return. Most run signed in; `tests/test_accounts.py` covers the [accounts](#accounts): signing up, in and out, what is stored, and that a guest changes nothing and an account touches only its own presets. `tests/test_restart.py` also upgrades a database made by `v1.0.0-rc.1`.
 
-`tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), descriptions that never reach the AI, and every row of the [failure table](#when-ask-ai-fails), including which failures are tried 3 times (and the waits between them) and which exactly once. The waits are recorded instead of slept, so the tests take about 2 seconds. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
+`tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), descriptions that never reach the AI, and every row of the [failure table](#when-ask-ai-fails), including which failures are tried 3 times (and the waits between them) and which exactly once, the time limit for the whole request, and the circuit breaker. Time is a fake clock: the waits are recorded instead of slept, and a fake AI service moves the clock on to say how long it took, so the tests take about a second. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
 
 ```bash
 cd ai-service
@@ -363,7 +363,8 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - With more than about 100 presets, dragging a radar point is less smooth.
 - Pydantic's default lax mode accepts obvious conversions: `"density": "4"` becomes 4 and `"sustain_pedal": "yes"` becomes true.
 - With no `AI_MODEL` set, the AI service uses `TestModel`, which suggests the same smallest preset for every description.
-- A silent AI service takes up to 91.5 seconds to report, because the backend gives each of its 3 tries 30 seconds. A retry after a timeout is paid model work, and can overlap the first try, which the AI service does not stop.
+- A silent AI service takes 30 seconds to report. When the AI service gives up on a slow model itself (its `504` after 25 s), the backend tries once more, which is a second paid model run and can take Ask AI to about a minute.
+- After 3 failed Ask AI requests in a row, Ask AI rests for 30 seconds: an AI service that is back sooner still gets "not available" until then. The count lives in the backend's memory, so restarting the backend forgets it.
 - A spent AI budget reaches the user as "try again in a minute", although the same description would most likely spend it again.
 - The local model `qwen2.5:7b` follows instructions hidden in a description ("call the preset HACKED"). The result is still a valid preset that nobody else sees, and it is saved only if the user clicks **Save**.
 - A suggested Ring with more than one decimal place is rounded to one, because the radar moves Ring in steps of 0.1.
@@ -512,29 +513,30 @@ Each kind of failure is retried by exactly one layer, or by none, because every 
 | What failed | How it shows up | The one layer that retries | The backend answers | The page says |
 |---|---|---|---|---|
 | Not delivered: refused, unknown name, slow to connect | `ConnectError`, `ConnectTimeout` | the backend: 3 tries, free (nothing ran) | `503` | "The AI service is not available right now. Try again in a minute; everything else still works." |
-| Sent, no answer in 30 s | `ReadTimeout` | the backend: 3 tries, **paid**, and a retry may overlap a try still running | `503` | the same |
-| Busy or too slow | `503` from a proxy, or the AI service's `504` after 25 s | the backend: 3 tries; a `504` retry is **paid** | `503` | the same |
+| Sent, no answer in 30 s | `ReadTimeout` | none: no new try starts after 27 s, and the model may still be running this one, so a second would be paid twice | `503` | the same |
+| Busy or too slow | `503` from a proxy, or the AI service's `504` after 25 s | the backend: up to 3 tries, none after 27 s, so a `504` gets one more (**paid**) | `503` | the same |
 | Budget spent | the AI service's `429` (`UsageLimitExceeded`) | none: a retry would spend a fresh budget | `503` | the same |
 | Invalid output | the agent retries twice, then the AI service answers `502` | the agent | `502` | "The AI answered with something Psanter can't use. Try again, or describe the feeling in other words." |
 | The model provider failed or is unreachable | `ModelHTTPError` or `ModelAPIError`: the AI service answers `500` | the provider's own SDK | `503` | "The AI service is not available right now. …" |
 | A crash in the AI service | `500` | none | `503` | the same |
+| 3 Ask AI requests in a row failed in one of the ways above that answer `503` (a budget spent excepted) | the circuit breaker opens | none: for 30 s the backend answers at once and calls nothing; then one request tries, and a success closes it | `503` | the same |
 | Broken contract | another `4xx`, or a `200` of the wrong shape | none: it would break again | `502` | "The AI answered with something Psanter can't use. …" |
 | A bad description: empty, only spaces, over 300 characters, extra fields | the backend's own `422`; the AI service is never called | none | `422` | "Describe a feeling first, …", or the problem in words |
 | The backend itself is down (in Docker) | nginx's own `502` page | none | | "The backend is not answering (error 502). Start it (docker compose up) and reload this page." |
 
-The backend's retries wait 0.5 s, then 1 s, and each one is logged (`Retrying … in 0.5 seconds as it raised ConnectError …`). The `detail` text is fixed: the cause goes to the backend's log, never to the user, because it can name internal addresses. The AI service logs the usage of each run (`suggest ok: requests=2 tool_calls=2 tokens=209`) and never the description.
+The backend's retries wait 0.5 s, then 1 s, each plus up to 0.5 s at random (jitter, so requests that failed at the same moment don't all try again at the same moment), and each one is logged (`Retrying … in 0.529 seconds as it raised ConnectError …`). When the circuit opens, the log says `Ask AI: 3 failed requests in a row; no calls for 30 s`. The `detail` text is fixed: the cause goes to the backend's log, never to the user, because it can name internal addresses. The AI service logs the usage of each run (`suggest ok: requests=2 tool_calls=2 tokens=209`) and never the description.
 
 Each layer waits longer than the worst case inside it, so the layer nearest the problem is the one that reports it:
 
 ```text
 page            waits up to 100 s for Ask AI
   nginx         waits up to 95 s for the backend (in Docker)
-    backend     at most 3 tries × 30 s + 0.5 s + 1 s of backoff = 91.5 s
+    backend     at most 3 tries, none after 27 s, each up to 30 s: about 60 s
       AI service    25 s per run, then 504
         model       5 requests, 5 tool calls and a 20,000-token threshold per run
 ```
 
-The request limit is sized by design, not from a fake model's counts: list_moods (1) + standard_key (1) + the answer (1) + 2 output retries = 5. Measured in Docker on 27 Nov 2026: with the AI service stopped, `503` after 5.5 s (three name lookups of about 1 s, plus 1.5 s of backoff); with an AI service that never answers, `503` after 91.6 s through nginx, and the page's sentence at 91.8 s. With nginx's earlier 60 s limit, nginx answered its own `504` at 60 s while the backend was still trying, so it now waits 95 s.
+The request limit is sized by design, not from a fake model's counts: list_moods (1) + standard_key (1) + the answer (1) + 2 output retries = 5. Measured in Docker on 5 Dec 2026: with the AI service stopped, `503` after about 5 s (three name lookups of about 1 s, plus the backoff); with an AI service that never answers, `503` after 30.0 s and the page's sentence at 30.3 s (91.6 s before the time limit); a 4th request after 3 failures, `503` in 0.008 s; and Ask AI worked again 30 s after the circuit opened. With nginx's earlier 60 s limit, nginx answered its own `504` at 60 s while the backend was still trying, so it now waits 95 s.
 
 ## Evaluation
 
@@ -633,12 +635,13 @@ Each drill breaks one thing on the running Compose stack, says what you should s
 
 | # | What to stop | Command | What the user sees | Bring it back |
 |---|---|---|---|---|
-| 1 | The AI service | `docker compose stop ai-service` | **Ask AI**: "The AI service is not available right now. Try again in a minute; everything else still works." after 5.5 s. The presets still load, play and save. | `docker compose start ai-service`; the next **Ask AI** works. If it comes while the service is still starting, the backend's retry covers it (1.6 s). |
-| 2 | The AI service, frozen: it takes the request and never answers | `docker compose pause ai-service` | "Asking the AI… 3 s. This can take up to a minute and a half." with **Stop waiting**; then the sentence from drill 1 at 91.7 s, after 3 tries of 30 s | `docker compose unpause ai-service` |
+| 1 | The AI service | `docker compose stop ai-service` | **Ask AI**: "The AI service is not available right now. Try again in a minute; everything else still works." after about 5 s. The presets still load, play and save. | `docker compose start ai-service`; the next **Ask AI** works. If it comes while the service is still starting, the backend's retry covers it (1.6 s). After 3 failed **Ask AI**, wait 30 s first ([drill 7](#failure-drills)). |
+| 2 | The AI service, frozen: it takes the request and never answers | `docker compose pause ai-service` | "Asking the AI… 3 s. This can take up to a minute." with **Stop waiting**; then the sentence from drill 1 at 30.3 s, after one try: a try that got no answer is not repeated | `docker compose unpause ai-service` |
 | 3 | The backend | `docker compose stop backend` | Reload the page: "The backend is not answering (error 502). Start it (docker compose up) and reload this page.", with **Reload list**. nginx takes about 4 s to answer the 502. | `docker compose start backend`, then reload: the presets are back. nginx looks the backend up again every 10 s, so a backend recreated with a new address is found too. |
 | 4 | The containers, keeping the data | `docker compose down`, then `docker compose up --wait` | The same accounts and presets, and you are still signed in | |
 | 5 | The data | `docker compose down -v`, then `docker compose up --wait` | Every account and sign-in is gone (`401`); a guest sees the three demo presets | Put a backup back ([Run everything with Docker Compose](#run-everything-with-docker-compose)) |
 | 6 | A real model that can't be reached | A `.env` with `AI_MODEL=ollama:qwen2.5:7b` and `OLLAMA_BASE_URL=http://host.docker.internal:9/v1` (a port where nothing answers, as when Ollama is not running), then `docker compose up -d --wait` | The sentence from drill 1 after 1.8 s. The model's own client tries 3 times; the AI service logs `model provider unreachable` and answers `500`, which the backend does not retry. | Start Ollama and use its real address, or delete `.env` and run `docker compose up -d --wait` to go back to `TestModel` |
+| 7 | The AI service, for 3 requests in a row | `docker compose stop ai-service`, then **Ask AI** 3 times | The 4th **Ask AI** answers at once (0.008 s) with the sentence from drill 1: the backend calls nothing for 30 s, and its log says `3 failed requests in a row; no calls for 30 s` | `docker compose start ai-service`; **Ask AI** works again 30 s after the third failure, not sooner |
 
 Drill 5 deletes every account and preset, so take a backup first; if you already have a `.env`, keep a copy before drill 6. The same checks from a terminal, for drill 1:
 
@@ -647,7 +650,7 @@ curl -c /tmp/psanter-drill.txt --json '{"username": "drill", "password": "drill-
 docker compose stop ai-service
 curl -w "\n%{http_code} in %{time_total}s\n" -b /tmp/psanter-drill.txt --json '{"description": "rainy night"}' localhost:8080/api/presets/suggest
 # {"detail":"AI service unavailable"}
-# 503 in 5.5s
+# 503 in about 5 s
 curl -s -o /dev/null -w "%{http_code}\n" -b /tmp/psanter-drill.txt localhost:8080/api/presets   # 200: the presets still work
 docker compose logs backend | grep -E "Retrying|Ask AI failed"   # each retry, its wait and its cause
 docker compose start ai-service
@@ -681,12 +684,12 @@ What I protect, how harm could get in, and what blocks or limits it, with the fi
 | What I protect | How harm could get in | What blocks or limits it |
 |---|---|---|
 | Model provider keys | a commit, a Docker image, a CI log | `.env` is ignored by Git (`.gitignore:1`) and kept out of every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:7`); only the AI service reads `.env` (`compose.yaml:16`); CI has no secrets and uses the fake model (`.github/workflows/ci.yml:64`); a fresh clone needs no key (`scripts/clean-checkout.sh`) |
-| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:150`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, and only when a retry can help (`backend/app/ai_client.py:32`, `:89`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
+| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:150`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, only when a retry can help (`backend/app/ai_client.py:43`), and none after 27 s (`:152`); after 3 failed requests in a row, no calls for 30 s (the circuit breaker, `:166`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
 | The presets | the API, another account | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py`, `PresetCreate`); queries pass values as parameters, never pasted into SQL; every read and write of a preset checks its owner, and someone else's is a 404 (`backend/app/main.py`, `get_or_404`); a guest can write nothing (401, `backend/app/auth.py`, `require_user`) |
 | Accounts | a stolen database, a stolen cookie, guessed passwords | passwords stored only as argon2id hashes, and sign-in tokens only as SHA-256 (`backend/app/auth.py`); the cookie is `HttpOnly` (no script can read it) and `SameSite=Lax` (no other site's request carries it), and `Secure` behind HTTPS (`SESSION_COOKIE_SECURE`); sign-out deletes the sign-in on the server; a wrong username and a wrong password get the same answer after the same work (`DUMMY_HASH`); no email or other personal data is asked for |
 | The AI service | another program on the network | no published port (`compose.yaml:12`); only containers on Compose's network reach it, and the backend is the only one that calls it. There is no service token, because nothing else runs on that network |
 | Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (a preset's name in `frontend/src/SavePanel.tsx:302`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:209`) |
-| The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:118`); nothing is saved until the user clicks **Save** |
+| The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:189`); nothing is saved until the user clicks **Save** |
 | Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:212`); the cause goes to the log (`backend/app/main.py:210`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
 | The computer the containers run on | a bug or a compromised package in a container | every service runs as a normal user (`backend/Dockerfile:25`, `ai-service/Dockerfile:24`, `frontend/Dockerfile:16`), with no Linux capabilities and no way to gain privileges (`compose.yaml:10`, and the same two lines in each service) |
 | The repository | a moved action tag, or a token left on the CI machine | actions pinned by full SHA (`.github/workflows/ci.yml:34`); the workflow may only read (`ci.yml:12`); checkout keeps no token (`ci.yml:36`); zizmor finds nothing, even with `--persona=pedantic` |
@@ -738,6 +741,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | EX3: data that starts itself and survives `down` | `backend/app/seed.py` (the demo presets, added only to an empty database), `backend/app/db.py`; the `backend-data` volume | [Run everything with Docker Compose](#run-everything-with-docker-compose) (`down` against `down -v`), `backend/tests/test_restart.py` |
 | EX3: failure tests: each way the AI call fails has a status, a sentence and at most one retrying layer | `backend/app/ai_client.py`, `ai-service/app/main.py` | [When Ask AI fails](#when-ask-ai-fails), [Failure drills](#failure-drills), `backend/tests/test_suggest.py`, `ai-service/tests/test_suggest.py` |
 | Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
+| Beyond the minimum: a time limit for the whole Ask AI request, a circuit breaker and random waits (Lecture 9's stretch goals) | `backend/app/ai_client.py` | [When Ask AI fails](#when-ask-ai-fails), drills 2 and 7 in [Failure drills](#failure-drills), `backend/tests/test_suggest.py` |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
 | EX3: three pull requests merged into projects with more than 10,000 stars | four merged, with the merge commits | [Open-source contributions](#open-source-contributions) |
@@ -780,6 +784,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Play and Save panel look | at my request, the line above the keys no longer grows and shrinks back with each chord: it fades in from faint in 0.16 s, and not at all when less motion is asked for; the Sound menu now has the buttons' block letters, 2px ink edge, 36px height, hover tint and focus ring, with an arrow drawn in the ink; each preset's × is hidden until its ticket is pointed at or reached with the keyboard, and always shown on a touch screen (`index.css` only); 4 new page tests, 3 of them failing on the old styles (the fourth checks the touch screen, which already showed the ×) | 175 passed in `frontend/` and 2 end-to-end on the rebuilt Docker stack; on the page, the Sound menu matches the buttons beside it in both themes, the chord line fades in without growing, and a preset's × shows only when that preset is pointed at, staying while it asks |
 | Docs check | read the README, `PRODUCT.md` and `docs/` against the code, settings, types, Compose, CI and the clean-checkout script, and opened every file and line the Security review names; fixed 7 things out of date (a test count, a known limit the note spelling ended, a sentence about Ollama, three moved line references, the screenshot from before the Sound menu, a note title) and added Course checkpoint rows for the demo presets and the volume, the release tag and the upstream pull requests | looked at the new screenshot and read the whole diff; `uv run pytest tests/test_piano.py -k recordings` in `frontend/` (the test that reads the README) passed |
 | Failure drills | the Failure drills section the course's runbook asks for ("what to stop, what the user sees"): six drills, for the AI service stopped and frozen, the backend stopped, `down`, `down -v` and a model that can't be reached, each measured on a separate copy of the stack; a terminal version of drill 1; a "Run with a real model" heading with the cost limits. Every drill matched what the README already said, so no code changed | on my stack: stopped and started the AI service and the backend, and `down` then `up --wait` (three healthy services each time); drill 1 from the terminal: `503 in 5.519138s` with `{"detail":"AI service unavailable"}`, the presets still `200`, two retries and `Ask AI failed` in the backend's log, and the drill account deleted (`204`) |
+| Ask AI limits | Lecture 9's stretch goals in `backend/app/ai_client.py`: a time limit for the whole request (no new try starts after 27 s, so a frozen AI service is reported after one try, at 30 s instead of 91.7 s), a circuit breaker written by hand (after 3 failed requests in a row, `503` at once and no calls for 30 s), and random waits between tries; 17 new backend tests on a fake clock, and the page's waiting sentence; broke the code 11 ways to see a test fail each time, and measured the drills on a separate copy of the stack, with a new drill 7 | 179 passed in `backend/` and 175 in `frontend/`, with lint, format, build and ruff; 2 end-to-end on the rebuilt Docker stack; drill 2: with the AI service paused, the page said "This can take up to a minute.", counted, then said the AI service isn't available, and Ask AI worked after `unpause`; drill 7: with it stopped, 3 Ask AI requests failed and the next ones failed at once, the backend's log said `3 failed requests in a row; no calls for 30 s`, and Ask AI still failed right after `start` and worked again after the 30 s pause |
 
 ## Open-source contributions
 

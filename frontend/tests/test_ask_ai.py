@@ -109,7 +109,11 @@ def test_asking_shows_the_wait_and_sends_one_request(app):
     button = app.hero.get_by_role("button", name="Asking…")
     expect(button).to_have_attribute("aria-disabled", "true")
     expect(button.locator(".spinner")).to_be_visible()
-    expect(app.hero.locator(".ai-wait")).to_contain_text("Asking the AI… 0 s.")
+    # The backend gives up within a minute (no new try after 27 s), so the page
+    # promises no more than that.
+    expect(app.hero.locator(".ai-wait span")).to_have_text(
+        "Asking the AI… 0 s. This can take up to a minute."
+    )
     app.page.wait_for_timeout(300)
     assert len(held) == 1
     assert json.loads(held[0].request.post_data) == {"description": DESCRIPTION}
