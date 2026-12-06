@@ -14,6 +14,7 @@ export type SoundSettings = Pick<
 /** One sounding note: what is needed to fade it out early. */
 export type Voice = {
   note: number;
+  velocity: number; // how hard it was played, 1 to 127, as MIDI says it
   gain: GainNode;
   sources: AudioScheduledSourceNode[]; // the synth's oscillators, or one recording
   // The note's own shape: silent until startsAt, up to `peak` over `attack`
@@ -52,6 +53,9 @@ let context: AudioContext | null = null;
 let master: GainNode; // every note goes in here
 let dry: GainNode; // the direct sound
 let wet: GainNode; // the sound through the room echo
+let limiter: DynamicsCompressorNode; // the last step before the speakers
+let capture: MediaStreamAudioDestinationNode | null = null; // a copy, for a recording
+const noteListeners = new Set<(voice: Voice) => void>();
 const sounding: Voice[] = []; // oldest first
 // The newest voice of each pitch. Striking a note that still rings replaces it, as
 // a piano hammer restarts its string. Two copies of one pitch would add up or
@@ -75,7 +79,7 @@ function audio(): AudioContext {
   // A safety net, not an effect: it leaves normal playing alone and only turns
   // the level down when many keys together come near the most a sound card can
   // play. Past that point the wave is cut off flat, which sounds harsh.
-  const limiter = context.createDynamicsCompressor();
+  limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -6; // start working at half of the maximum
   limiter.knee.value = 0;
   limiter.ratio.value = 20;
@@ -94,6 +98,28 @@ function audio(): AudioContext {
  * a click for the browser, so without this its first notes would be silent. */
 export function wakeAudio(): void {
   audio();
+}
+
+/** The audio clock now, in seconds. Called during a click, it also gets the audio
+ * ready, as wakeAudio does. */
+export function audioNow(): number {
+  return audio().currentTime;
+}
+
+/** Everything the speakers get, as a stream a MediaRecorder can record. */
+export function outputStream(): MediaStream {
+  const context = audio();
+  if (!capture) {
+    capture = context.createMediaStreamDestination();
+    limiter.connect(capture);
+  }
+  return capture.stream;
+}
+
+/** Hear about every note as it starts. Returns how to stop listening. */
+export function onNote(listener: (voice: Voice) => void): () => void {
+  noteListeners.add(listener);
+  return () => noteListeners.delete(listener);
 }
 
 /** Three seconds of fading noise: played through it, a note sounds like in a hall. */
@@ -270,6 +296,7 @@ function startVoice(
   }
   const voice: Voice = {
     note,
+    velocity: Math.max(1, Math.round(loudness * 127)),
     gain,
     sources,
     startsAt,
@@ -285,6 +312,7 @@ function startVoice(
   if (earlier) fade(context, earlier, 0.03, startsAt - earlier.startsAt);
   newestOf.set(note, voice);
   sounding.push(voice);
+  for (const listener of noteListeners) listener(voice);
   // When the note has ended, forget it, so the count is of notes still sounding.
   sources[0].onended = () => {
     const place = sounding.indexOf(voice);

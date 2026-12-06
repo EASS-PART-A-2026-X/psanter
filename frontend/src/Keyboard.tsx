@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
 import NextChordNotes from "./NextChordNotes.tsx";
+import RecordControl from "./RecordControl.tsx";
 import SoundMenu from "./SoundMenu.tsx";
 import {
   NORMAL_STRENGTH,
@@ -470,6 +471,8 @@ function Keyboard({
                   : "No MIDI piano found. Plug it in: it connects by itself.")}
           </span>
         </div>
+
+        <RecordControl />
       </div>
     </div>
   );
