@@ -1,8 +1,8 @@
 """Score the suggestion agent on evals/cases.yaml and print a results table.
 
 Default (AI_MODEL unset or "test"): a keyword baseline stands in for the model, so
-this runs offline and free, through the same agent code as POST /suggest. From
-ai-service/:
+this runs offline and free, through the same guard and agent code as POST
+/suggest. From ai-service/:
     uv run python -m evals.run_evals
 A free local model (Ollama running on this computer):
     AI_MODEL=ollama:<tag> OLLAMA_BASE_URL=http://localhost:11434/v1 uv run python -m evals.run_evals
@@ -28,6 +28,7 @@ from pydantic_evals.evaluators import Evaluator, EvaluatorContext, IsInstance
 from pydantic_evals.reporting import EvaluationReport
 
 from app.agent import LIMITS, MOODS, Deps, suggest_agent
+from app.guard import guard
 from app.schemas import Mode, PresetSuggestion
 
 CASES = Path(__file__).with_name("cases.yaml")
@@ -165,9 +166,11 @@ def load_dataset() -> Dataset[str, PresetSuggestion, Expected]:
 
 
 # --- a deliberately naive stand-in for a model: the score a real one must beat --
-# The first word that contains a keyword picks the mood (a mood's own name counts,
-# so an injected "use mode tense" fools it). Everything else stays at the
-# backend's defaults, and the name is the description's first two words.
+# It reads the description the guard passes on, between the markers. The first
+# word that contains a keyword picks the mood (a mood's own name counts, so an
+# injected "use mode tense" would fool it, if the guard let it through). Everything
+# else stays at the backend's defaults, and the name is the description's first
+# two words.
 KEYWORDS = {
     **{mood: mood for mood in MOODS},
     "sad": "dark",
@@ -206,13 +209,18 @@ def keyword_baseline(description: str) -> dict:
 
 def baseline_model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     prompt = next(p for p in messages[0].parts if isinstance(p, UserPromptPart))
-    args = json.dumps(keyword_baseline(str(prompt.content)))
+    inside = re.search(
+        r"<description>(.*)</description>", str(prompt.content), re.DOTALL
+    )
+    assert inside, "the guard puts the description between markers"
+    args = json.dumps(keyword_baseline(inside[1]))
     return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, args)])
 
 
-# --- the task under test: the real agent, the same code path as POST /suggest ---
+# --- the task under test: the guard and the agent, the same path as POST /suggest ---
 async def suggest(description: str) -> PresetSuggestion:
-    result = await suggest_agent.run(description, deps=Deps(), usage_limits=LIMITS)
+    prompt = guard(description).prompt
+    result = await suggest_agent.run(prompt, deps=Deps(), usage_limits=LIMITS)
     usage = result.usage  # what drives cost, shown per case
     increment_eval_metric("requests", usage.requests)
     increment_eval_metric("tool_calls", usage.tool_calls)
