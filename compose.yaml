@@ -52,6 +52,9 @@ services:
     depends_on:
       ai-service:
         condition: service_healthy
+        # Optional: if the AI service never becomes healthy, Compose warns and starts
+        # the backend anyway. The presets and accounts still work; only Ask AI fails.
+        required: false
     healthcheck:
       test:
         - CMD

@@ -102,6 +102,25 @@ jobs:
           uv sync --locked
           uv run playwright install --with-deps chromium
           uv run pytest e2e --base-url http://localhost:8080
+      - name: Without the AI service, the page and the presets still work
+        run: |
+          docker compose down -v
+          # The AI service exits at once (compose.ai-fails.yaml). Compose must warn
+          # and start the backend and the page anyway; this command fails if it doesn't.
+          docker compose -f compose.yaml -f compose.ai-fails.yaml up --detach
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/health
+          curl --fail --silent --show-error --output /dev/null http://localhost:8080/api/presets
+          curl --fail --silent --show-error --cookie-jar no-ai-cookies.txt \
+            --json '{"username": "no-ai", "password": "no-ai-password"}' \
+            http://localhost:8080/api/auth/register
+          # Ask AI answers 503 with its sentence's reason, instead of hanging or 502.
+          status=$(curl --silent --output reply.json --write-out '%{http_code}' \
+            --cookie no-ai-cookies.txt --json '{"description": "rainy night, a bit sad"}' \
+            http://localhost:8080/api/presets/suggest)
+          cat reply.json
+          test "$status" = 503
+          grep --quiet '"AI service unavailable"' reply.json
       - if: failure()
         run: docker compose logs
       - if: always()
