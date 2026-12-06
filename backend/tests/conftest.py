@@ -11,6 +11,13 @@ from app.main import app
 from app.models import User
 
 
+@pytest.fixture(autouse=True)
+def fresh_sign_in_limit(monkeypatch):
+    """No sign-ins counted yet, as after a restart: one test's wrong passwords must
+    never refuse another test's sign-in."""
+    monkeypatch.setattr(auth, "SIGN_IN_LIMIT", auth.SignInLimit())
+
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     # A fresh, empty in-memory database for every test. StaticPool keeps one

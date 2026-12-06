@@ -69,6 +69,20 @@ def test_error_replies_can_be_read_by_the_frontend(client):
     assert missing.headers[ALLOW_ORIGIN] == FRONTEND_ORIGIN
 
 
+def test_the_frontend_can_read_how_long_to_wait_after_too_many_sign_ins(guest):
+    # Without Access-Control-Expose-Headers, the page's JavaScript gets null for
+    # Retry-After, though the header is there.
+    body = {"username": "nobody", "password": "wrong horse battery"}
+    headers = {"Origin": FRONTEND_ORIGIN}
+    for _ in range(5):
+        guest.post("/auth/login", json=body, headers=headers)
+    r = guest.post("/auth/login", json=body, headers=headers)
+    assert r.status_code == 429
+    assert r.headers[ALLOW_ORIGIN] == FRONTEND_ORIGIN
+    assert r.headers["access-control-expose-headers"] == "Retry-After"
+    assert r.headers["retry-after"]
+
+
 def test_only_the_frontend_may_send_the_sign_in_cookie(client):
     # Development: the page (5173) and the API (8000) are two origins, so the browser
     # sends the cookie only if the reply allows credentials, and for one origin.

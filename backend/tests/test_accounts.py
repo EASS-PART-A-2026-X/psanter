@@ -150,6 +150,128 @@ def test_spaces_in_a_password_are_part_of_it(guest):
     assert guest.post("/auth/login", json=spaced).status_code == 200
 
 
+# --- the sign-in limit: 5 sign-ins per username in 15 minutes ---------------------
+WRONG_PASSWORD = {**ACCOUNT, "password": "wrong horse battery"}
+NOBODY = {**ACCOUNT, "username": "nobody"}
+LIMITED = {"detail": "Too many sign-ins for this username"}
+
+
+class Clock:
+    """A fake time.monotonic: a test moves it on instead of waiting 15 minutes."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch) -> Clock:
+    clock = Clock()
+    monkeypatch.setattr(auth, "SIGN_IN_LIMIT", auth.SignInLimit(clock=clock))
+    return clock
+
+
+@pytest.fixture
+def signed_out(guest):
+    """yam_333 exists, and this client is not signed in."""
+    guest.post("/auth/register", json=ACCOUNT)
+    guest.post("/auth/logout")
+    return guest
+
+
+def sign_in(client, body=ACCOUNT):
+    return client.post("/auth/login", json=body)
+
+
+def test_the_sixth_sign_in_is_refused_even_with_the_right_password(signed_out, clock):
+    for _ in range(5):
+        assert sign_in(signed_out, WRONG_PASSWORD).status_code == 401
+    r = sign_in(signed_out)
+    assert r.status_code == 429
+    assert r.json() == LIMITED
+    assert r.headers["retry-after"] == "900"  # 15 minutes, in seconds
+    assert auth.COOKIE not in r.cookies
+    assert signed_out.get("/auth/me").status_code == 401
+
+
+def test_each_attempt_stops_counting_15_minutes_after_it(signed_out, clock):
+    for _ in range(5):  # one a minute: at 1000, 1060, 1120, 1180 and 1240
+        sign_in(signed_out, WRONG_PASSWORD)
+        clock.now += 60
+    assert sign_in(signed_out).headers["retry-after"] == "600"  # 1000 + 900 - 1300
+    clock.now = 1000 + 900 - 0.5
+    assert sign_in(signed_out).headers["retry-after"] == "1"  # rounded up, never 0
+    # The refused ones didn't count: at 1900 the first is 15 minutes old, and there
+    # is room for exactly one more.
+    clock.now = 1000 + 900
+    assert sign_in(signed_out, WRONG_PASSWORD).status_code == 401
+    r = sign_in(signed_out)
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == "60"  # until the second is 15 minutes old
+
+
+def test_a_right_password_wipes_the_count(signed_out, clock):
+    for _ in range(4):
+        sign_in(signed_out, WRONG_PASSWORD)
+    assert sign_in(signed_out).status_code == 200
+    signed_out.post("/auth/logout")
+    replies = [sign_in(signed_out, WRONG_PASSWORD).status_code for _ in range(6)]
+    assert replies == [401] * 5 + [429]  # a whole new 5
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(WRONG_PASSWORD, id="existing-username"),
+        pytest.param(NOBODY, id="unknown-username"),
+    ],
+)
+def test_a_username_that_does_not_exist_is_limited_the_same_way(
+    signed_out, clock, body
+):
+    # Otherwise only real accounts would ever answer 429, and it would tell which
+    # usernames exist.
+    replies = [sign_in(signed_out, body) for _ in range(6)]
+    assert [r.status_code for r in replies] == [401] * 5 + [429]
+    assert replies[-1].json() == LIMITED
+    assert replies[-1].headers["retry-after"] == "900"
+
+
+def test_each_username_has_its_own_count_whatever_its_case(signed_out, clock):
+    for username in ["Yam_333", "YAM_333", "yam_333", "yAm_333", "YAM_333"]:
+        sign_in(signed_out, {**WRONG_PASSWORD, "username": username})
+    assert sign_in(signed_out).status_code == 429  # all five were yam_333
+    other = {"username": "someone_else", "password": "another password"}
+    signed_out.post("/auth/register", json=other)
+    signed_out.post("/auth/logout")
+    assert sign_in(signed_out, other).status_code == 200  # nobody else waits
+
+
+def test_a_refused_sign_in_checks_no_password(signed_out, clock, monkeypatch):
+    for _ in range(5):
+        sign_in(signed_out, WRONG_PASSWORD)
+    checked = []
+    monkeypatch.setattr(
+        auth.password_hash, "verify", lambda *args: checked.append(args)
+    )
+    assert sign_in(signed_out).status_code == 429
+    assert checked == []  # refused before the slow argon2 check: it costs nothing
+
+
+def test_trying_a_great_many_usernames_keeps_only_the_latest_ones():
+    limit = auth.SignInLimit(attempts=2, max_usernames=3, clock=Clock())
+    for username in ["a", "b", "c", "a"]:  # a has tried twice, the last time just now
+        assert limit.attempt(username) == 0
+    # A fourth username: the one idle the longest is forgotten. That is b, not a,
+    # though a was the first to try.
+    assert limit.attempt("d") == 0
+    assert limit.attempt("a") > 0  # still counted: both its attempts are used
+    assert limit.attempt("b") == 0  # forgotten, so it has 2 attempts again
+    assert limit.attempt("b") == 0
+
+
 def test_sign_out_ends_the_sign_in_on_the_server_too(guest, session):
     token = guest.post("/auth/register", json=ACCOUNT).cookies[auth.COOKIE]
     r = guest.post("/auth/logout")
