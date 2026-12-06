@@ -128,8 +128,8 @@ def test_ask_ai_puts_a_sound_on_the_table_and_saves_nothing(
     mood.get_by_role("button", name="or describe a feeling").click()
     mood.get_by_label("Describe a feeling").fill("rainy night, a bit sad")
     mood.get_by_role("button", name="Ask AI").click()
-    # The backend tries the AI service for up to 91.5 seconds, then says why not;
-    # the page itself waits 100.
+    # The backend tries the AI service for up to about a minute, then says why
+    # not; the page itself waits 100 seconds.
     suggested = page.get_by_role("status").filter(has_text="Suggested ")
     problem = mood.get_by_role("alert")
     expect(suggested.or_(problem).first).to_be_visible(timeout=100_000)

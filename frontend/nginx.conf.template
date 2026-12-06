@@ -13,9 +13,9 @@ server {
         rewrite ^/api/(.*)$ /$1 break;  # /api/presets -> /presets
         proxy_pass $backend;
         # Time budget, inside out: the AI service caps a model run at 25 s; the
-        # backend tries it at most 3 times, 30 s each, plus 1.5 s of backoff (91.5 s);
-        # nginx waits 95 s; the page 100 s. Each outwaits the worst case inside it,
-        # so the layer nearest the problem is the one that reports it.
+        # backend starts no new try after 27 s, and a try waits at most 30 s (about
+        # 60 s in all); nginx waits 95 s; the page 100 s. Each outwaits the worst case
+        # inside it, so the layer nearest the problem is the one that reports it.
         proxy_read_timeout 95s;
     }
 

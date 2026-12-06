@@ -381,7 +381,7 @@ function MoodHero({
                 <div className="ai-wait" role="status">
                   <span>
                     Asking the AI… <b>{seconds} s</b>. This can take up to a
-                    minute and a half.
+                    minute.
                   </span>
                   <button
                     type="button"
