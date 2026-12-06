@@ -30,7 +30,7 @@ URL = "http://localhost:5183"
 API = "http://localhost:8010"
 COOKIE = "psanter_session"  # the backend's sign-in cookie (backend/app/auth.py)
 AI_PORT = 8012
-SOUND_KEY = "psanter-sound"  # where the page keeps the Sound menu's choice (piano.ts)
+SOUND_KEY = "psanter-sound"  # the Sound menu's choice in the page (instruments.ts)
 
 # Runs in the page before the app. A script cannot hear, so it records what the app
 # asks the browser's audio system to do, listens in on what goes to the speakers,
@@ -51,15 +51,18 @@ window.AudioContext = class extends Original {
     return osc;
   }
   // A played recording: how long it is (the tests' stand-in recordings say their
-  // note by their length) and how much faster or slower it plays.
+  // note by their length), how much faster or slower it plays, and the part it
+  // repeats, if any, as [from, to] in seconds.
   createBufferSource() {
     const source = super.createBufferSource();
-    const record = { length: null, seconds: null, rate: null, start: null, stops: 0, stopAt: null };
+    const record = { length: null, seconds: null, rate: null, loop: null, start: null, stops: 0, stopAt: null };
     window.__audio.recordings.push(record);
     const start = source.start.bind(source), stop = source.stop.bind(source);
     source.start = (t) => {
       record.length = source.buffer.length; record.seconds = source.buffer.duration;
-      record.rate = source.playbackRate.value; record.start = t; window.__audio.live++; return start(t);
+      record.rate = source.playbackRate.value; record.start = t; window.__audio.live++;
+      if (source.loop) record.loop = [source.loopStart, source.loopEnd];
+      return start(t);
     };
     source.stop = (t) => { record.stops++; record.stopAt = t; return stop(t); };
     source.addEventListener("ended", () => { window.__audio.live--; });

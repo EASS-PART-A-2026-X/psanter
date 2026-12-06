@@ -24,7 +24,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 - A guest can play the demo presets at once, with no account. Saving presets and Ask AI need an account (a username and a password; no email).
 - Played with the computer keys, by clicking or tapping the on-screen keys, or with a MIDI piano (Chrome and Edge).
-- The sound is chosen in the Play panel's Sound menu: Classical piano, recordings of a real grand piano (about 2 MB, served by the page itself), or Synth, made in the browser (Web Audio).
+- The sound is chosen in the Play panel's Sound menu: Classical piano, Harp and Strings, recordings of real instruments (2 MB, 1.8 MB and 1 MB, served by the page itself), or Synth, made in the browser (Web Audio). The Layer menu beside it adds a second sound under the first, at its own level; both follow the same radar.
 - Psanter is an EASS Part A course project (HIT, 2026–27). The instructor evaluates it in a live demo on 11 Jan 2027 and in a narrated video of about five minutes, so every state (loading, empty, signed out, each failure) must be visible and easy to show.
 - It runs locally with one Docker Compose command, and a public HTTPS deployment is planned before the demo.
 

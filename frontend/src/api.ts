@@ -437,10 +437,11 @@ export async function getChordMap(
   );
 }
 
-/** One of the piano's recordings, such as "C4.mp3", as bytes to decode. They are
- * files served with the page itself (public/piano/), not by the backend. */
-export async function getPianoRecording(file: string): Promise<ArrayBuffer> {
-  const reply = await fetch(`${import.meta.env.BASE_URL}piano/${file}`);
+/** One of an instrument's recordings, such as "piano/C4.mp3", as bytes to decode.
+ * They are files served with the page itself (public/piano/, public/harp/ and
+ * public/strings/), not by the backend. */
+export async function getRecording(file: string): Promise<ArrayBuffer> {
+  const reply = await fetch(`${import.meta.env.BASE_URL}${file}`);
   if (!reply.ok) throw new Error(`${file}: ${reply.status}`);
   return reply.arrayBuffer();
 }

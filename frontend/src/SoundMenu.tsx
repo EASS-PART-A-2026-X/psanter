@@ -1,42 +1,41 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
   SOUNDS,
+  SOUND_NAMES,
+  SOUND_NOUNS,
   chooseSound,
   chosenSound,
-  loadPiano,
+  loadInstrument,
+  loadState,
   onSoundChange,
-  pianoState,
-} from "./piano.ts";
-import type { Sound } from "./piano.ts";
+} from "./instruments.ts";
 
-const NAMES: Record<Sound, string> = {
-  piano: "Classical piano",
-  synth: "Synth",
-};
-
-/** Which sound the keys play: recordings of a real piano, or the synth. The choice
- * is kept in this browser, like the theme. The recordings are credited in the
- * README and in public/piano/, beside the files. */
+/** Which sound the keys play: recordings of a real piano, harp or strings, or the
+ * synth. The choice is kept in this browser, like the theme. The recordings are
+ * credited in the README and beside the files, in public/. */
 function SoundMenu() {
   const sound = useSyncExternalStore(onSoundChange, chosenSound);
-  const state = useSyncExternalStore(onSoundChange, pianoState);
+  const state = useSyncExternalStore(onSoundChange, () =>
+    loadState(chosenSound()),
+  );
 
-  // The recordings start loading as soon as the piano is the choice, so they are
+  // The recordings start loading as soon as their sound is the choice, so they are
   // ready by the time the first key is pressed.
   useEffect(() => {
-    if (sound === "piano") void loadPiano();
+    void loadInstrument(sound);
   }, [sound]);
 
   let note = "";
-  if (sound === "piano" && state === "loading") note = "Loading the piano…";
-  if (sound === "piano" && state === "failed") {
-    note =
-      "The piano didn't load, so the synth plays. Reload the page to try again.";
+  if (sound !== "synth" && state === "loading") {
+    note = `Loading the ${SOUND_NOUNS[sound]}…`;
+  }
+  if (sound !== "synth" && state === "failed") {
+    note = `The ${SOUND_NOUNS[sound]} didn't load, so the synth plays. Reload the page to try again.`;
   }
 
   return (
-    // data-piano says how far the recordings have got, for the styles below.
-    <div className="sound-menu" data-piano={state}>
+    // data-state says how far the recordings have got, for the styles.
+    <div className="sound-menu" data-state={state}>
       <label className="mini-label" htmlFor="sound">
         Sound
       </label>
@@ -50,7 +49,7 @@ function SoundMenu() {
       >
         {SOUNDS.map((s) => (
           <option key={s} value={s}>
-            {NAMES[s]}
+            {SOUND_NAMES[s]}
           </option>
         ))}
       </select>

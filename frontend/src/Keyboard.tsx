@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
+import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
 import RecordControl from "./RecordControl.tsx";
 import SoundMenu from "./SoundMenu.tsx";
@@ -434,6 +435,7 @@ function Keyboard({
 
       <div className="kb-tools">
         <SoundMenu />
+        <LayerMenu />
 
         <div className="octave">
           <button

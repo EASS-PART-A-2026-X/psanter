@@ -14,6 +14,7 @@ All in `frontend/tests/`.
 | `test_radar.py` | dragging and keyboard control inside the limits, touch with one and two fingers, saving a dragged shape |
 | `test_keyboard.py` | which chord each key plays and lights up, and what its notes are called in each key, by recording the page's Web Audio calls (with the Sound menu on Synth, as in most files) |
 | `test_piano.py` | the Sound menu and the Classical piano: a new visitor gets the piano; every note plays the nearest recording at the right pitch; strength, strum, attack, ring and tone shape it as they shape the synth; the choice stays after a reload; the synth plays while the recordings load or if they fail; the menu's label, with no "?" beside it, and the same letters, edge and height as the Octave buttons beside it; the credit for the recordings in their folder and in the README; the real 29 files load, keep 10 seconds and play about as loud as the synth |
+| `test_instruments.py` | the Harp, the Strings and the Layer: every note plays the nearest recording, or an octave nearer past the ends of the instrument's range; a held strings note repeats the middle of its recording, with no click at the join; a layer plays each note again, at the same moments, sharing the level, with neither stopping the other; the level slider (10% to 100%, kept after a reload, shown only with a layer); the sound can't be its own layer; the sound plays alone while the layer loads or if it fails; a take's MIDI file lists each note once; 48 notes in each part; the real files, their licence and credit, their loudness beside the synth, and a layered chord that never clips; the Layer menu looks like the Sound menu |
 | `test_strength_and_midi.py` | press strength and a stand-in MIDI piano |
 | `test_record.py` | Record, Stop, Save audio, Save MIDI and Discard; the question before leaving with a take not saved; the 10-minute stop; a guest's take never reaching the backend; what the saved MIDI and WAV files hold, and both writers byte for byte |
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
@@ -21,7 +22,7 @@ All in `frontend/tests/`.
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
 | `test_accounts.py` | a guest plays the demos but can't save or ask; creating an account, signing out and in, a wrong password, a taken name, the page's own checks, a sign-in ended elsewhere, deleting an account |
 | `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; Stop waiting; nothing is saved until Save |
-| `test_boundary.py` | only `api.ts` talks to the network: to the backend, and to the page's own server for the piano's recordings |
+| `test_boundary.py` | only `api.ts` talks to the network: to the backend, and to the page's own server for the instruments' recordings |
 
 ## What the page shows in each state
 
@@ -62,7 +63,7 @@ While the list has failed to load, only the error is shown, with a **Reload list
 
 To see the recovery by hand: stop the backend, reload the page and read the message; start the backend again, click **Reload list**, and the list and the keyboard are back.
 
-`grep -rn "fetch(" frontend/src` prints two lines, both in `api.ts`: one for every call to the backend, one for the piano's recordings from the page's own server. No other file uses the network. `frontend/tests/test_boundary.py` checks this on every run.
+`grep -rn "fetch(" frontend/src` prints two lines, both in `api.ts`: one for every call to the backend, one for the piano's, harp's and strings' recordings from the page's own server. No other file uses the network. `frontend/tests/test_boundary.py` checks this on every run.
 
 ## Keyboard, MIDI, sound level and stress
 
@@ -123,6 +124,22 @@ Recording a take, in `frontend/tests/test_record.py`. The test reads each MIDI f
 | **Discard** while the WAV file is being made | **Record** again: the take doesn't come back when the file arrives | the file asked for |
 | **Save audio** when the browser can't decode its own recording | "This browser couldn't make the WAV file. Save MIDI still works."; leaving still asks first, and **Save MIDI** works | no file |
 | The writers on their own | | MIDI: the numbers in the MIDI standard's examples written byte for byte; one middle C of 0.5 s makes exactly the 50 bytes the standard describes; a key struck again ends before it starts again. WAV: two moments of stereo make exactly the 52 bytes of the WAV layout, with a too-loud sample cut at the edge |
+
+The harp, the strings and the layer, in `frontend/tests/test_instruments.py`. Most checks use stand-in recordings whose length says which instrument and note each is, so the test knows exactly which recording played; the last ones load the real files. Measured on 6 Dec 2026:
+
+| Check | What the page shows | What the audio system was asked to do, or measured |
+|---|---|---|
+| Harp, then Strings: the keys C2, C7, E4 and B5 in Dark with Spread 3 (notes from C1 to C8) | | each note from the nearest recording, tuned by 2 semitones at most; C1 and C8, past both ends of each range, an octave nearer |
+| Strings, Ring 10 s, a chord held | | the recording repeats from 1 s to 4 s until the note ends 10.106 s after it starts; a recording too short for that plays once through |
+| Every real strings recording, made ready as the page does it | | the sample before the jump back equals the sample before the repeated part starts, so the jump lands where the sound already is; no step in the 0.3 s blend before it is half again as big as the biggest in the 0.3 s before that |
+| Synth with a Classical piano layer at 50%, a strummed chord held | the slider reads 50% | each note on both, starting together, none stopped by the other; the layer's level half the sound's, and the squares of both add up to the square of the sound's level alone. At 100% the two are equal |
+| The Layer menu | None, Classical piano, Harp, Strings and Synth; the sound's own name can't be chosen. If the sound becomes the layer's: "The layer is the same as the sound, so it adds nothing." | the sound once, at its full level |
+| The level slider | not there with no layer; 50% at first; the arrow keys move it by 10% between 10% and 100%; the same layer and level after a reload | a letter typed on it plays nothing |
+| A layer still loading, then loaded; a layer that fails | "Loading the harp…", then nothing; "The harp didn't load, so there is no layer. Reload the page to try again." | the sound alone, at its full level, then both |
+| **Record** a chord with a layer, **Save MIDI** | | each note once |
+| 50 different notes with a layer, the longest ring | | the 2 oldest of the sound and the 2 oldest of the layer fade; each part keeps its own 48 |
+| The real files, a C major chord held 0.6 s | | average level beside the synth's: harp 0.98, strings 0.87 (the piano: 0.91) |
+| Strings with a Classical piano layer at 100%, 2, 5 and 9 keys at the loudest settings | | the highest single sample: 0.50, 0.60 and 0.72, never above 1.0 |
 
 The sound level, measured by `frontend/tests/test_levels.py` from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh. The single highest sample varies a little from run to run, so these are the ranges of three runs on 23 Nov 2026:
 
