@@ -25,6 +25,7 @@ related_targets: []
 - Page tests find parts by role, label and visible text.
 - The backend and its API don't change.
 - Recording a take happens in the Play panel's tools row (Record, Stop with the running time, then Save audio, Save MIDI and Discard). Nothing about a take reaches the backend.
+- The Play panel's tools row also holds the Sound menu (Classical piano, Harp, Strings, Synth) and the Layer menu (None or a second sound, with a level slider from 10% to 100% beside it). Both menus have the buttons' block letters, 2px ink edge and 36px height; the slider is a 2px ink rule with a 12×22 block, and on a phone it sits under the Layer menu, lined up with it. Both choices stay in the browser, not in presets.
 
 **Memorable moment:** changing the mood re-letters its name in that mood's own typeface and entrance, and the page's accent ink changes with it.
 
@@ -55,9 +56,9 @@ related_targets: []
   - a faint paper grain, drawn by SVG noise;
   - the plate for the next step (Play, then Shape, then Save) takes the mood's ink.
 
-**Unresolved:**
-- Fonts: self-host them with the @fontsource packages (a new dependency, waiting for the owner's OK) or keep loading them from Google Fonts.
-- Each mood's starting sound (the dashed outline on the radar) is new. The page would hold it as a table, because the backend has none.
+**Resolved since:**
+- Fonts: the page serves them itself, from `frontend/src/fonts/`, with their licences.
+- Each mood's starting sound (the dashed outline on the radar) is the `start` of each mood in `frontend/src/moods.ts`; the backend has none.
 
 ## Direction contract
 

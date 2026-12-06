@@ -69,7 +69,7 @@ def status(app: App):
 
 def ready(app: App, timeout: int = 5_000) -> None:
     expect(app.kb.locator(".sound-menu")).to_have_attribute(
-        "data-piano", "ready", timeout=timeout
+        "data-state", "ready", timeout=timeout
     )
 
 

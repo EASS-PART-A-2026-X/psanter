@@ -634,9 +634,10 @@ input[type="checkbox"] {
   text-transform: uppercase;
 }
 
-/* Sound, octave and MIDI share one row while there is room. */
+/* Sound, layer, octave and MIDI share one row while there is room. */
 .kb-tools,
 .sound-menu,
+.layer-menu,
 .octave,
 .midi {
   display: flex;
@@ -645,14 +646,16 @@ input[type="checkbox"] {
   gap: 8px 12px;
 }
 
-.sound-menu {
+.sound-menu,
+.layer-menu {
   gap: 8px;
 }
 
 /* The menu looks like the buttons beside it: the same block letters, ink edge,
    height, hover and focus ring, with its arrow drawn in the ink (two small
    triangles, so it follows the theme). The list that opens is the browser's. */
-.sound-menu select {
+.sound-menu select,
+.layer-menu select {
   appearance: none;
   min-height: 36px;
   padding: 0 34px 0 14px;
@@ -673,24 +676,130 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 
-.sound-menu select:hover {
+.sound-menu select:hover,
+.layer-menu select:hover {
   background-color: var(--panel-2);
 }
 
-.sound-menu select:focus-visible {
+.sound-menu select:focus-visible,
+.layer-menu select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   box-shadow: none;
 }
 
-.sound-menu option {
+.sound-menu option,
+.layer-menu option {
   background-color: var(--panel);
   color: var(--ink);
 }
 
+/* The sound itself can't be its own layer: its row in the list is greyed. */
+.layer-menu option:disabled {
+  color: var(--muted);
+}
+
 /* While the recordings load, the menu says so with the pointer too. */
-.sound-menu[data-piano="loading"] select {
+.sound-menu[data-state="loading"] select,
+.layer-menu[data-state="loading"] select {
   cursor: progress;
+}
+
+/* The layer's level: a thin ink rule with a block on it, the same ink and height
+   as the menu beside it, and the percent in the condensed numerals. */
+.layer-menu input[type="range"] {
+  appearance: none;
+  width: 112px;
+  height: 36px;
+  min-height: 0; /* not a field's box: only its track and block are drawn */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.layer-menu input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--ink);
+}
+
+.layer-menu input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: var(--ink);
+}
+
+.layer-menu input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 22px;
+  margin-top: -10px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--panel);
+}
+
+.layer-menu input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 12px;
+  height: 22px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--panel);
+}
+
+.layer-menu input[type="range"]:hover::-webkit-slider-thumb {
+  background: var(--panel-2);
+}
+
+.layer-menu input[type="range"]:hover::-moz-range-thumb {
+  background: var(--panel-2);
+}
+
+.layer-menu input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.layer-level {
+  min-width: 4ch;
+  font: 700 15px var(--font-cond);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The level and its percent stay together. */
+.layer-mix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A phone has no room for the level beside the menu: it goes under the menu,
+   lined up with it, not with the label. */
+@media (max-width: 480px) {
+  .layer-menu {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    justify-items: start;
+    gap: 0 8px;
+  }
+
+  .layer-mix {
+    grid-column: 2;
+    margin-top: 8px;
+  }
+
+  .layer-menu [role="status"] {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    contain: inline-size; /* it wraps in the width there is, never widens the menu */
+  }
+
+  .layer-menu [role="status"]:not(:empty) {
+    margin-top: 8px;
+  }
 }
 
 /* Record: the mockup's red-ink block, with a round dot. While it records it is
