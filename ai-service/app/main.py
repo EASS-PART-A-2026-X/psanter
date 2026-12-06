@@ -11,6 +11,7 @@ from pydantic_ai import (
 )
 
 from app.agent import LIMITS, Deps, suggest_agent
+from app.guard import guard
 from app.schemas import PresetSuggestion, SuggestRequest
 
 logging.basicConfig(level=logging.INFO)
@@ -37,11 +38,15 @@ def health() -> dict[str, str]:
 
 @app.post("/suggest")
 async def suggest(body: SuggestRequest, deps: DepsDep) -> PresetSuggestion:
+    # The model reads only the feeling: instructions in the description are removed.
+    guarded = guard(body.description)
+    if guarded.removed:  # how many, never what: the description stays private
+        logger.info("suggest: left out %d instruction(s)", guarded.removed)
     # Each failure gets its own status, which tells the backend whether to retry.
     try:
         async with asyncio.timeout(MODEL_TIMEOUT_SECONDS):
             result = await suggest_agent.run(
-                body.description, deps=deps, usage_limits=LIMITS
+                guarded.prompt, deps=deps, usage_limits=LIMITS
             )
     except UsageLimitExceeded as exc:  # a retry would spend a fresh budget again
         raise HTTPException(
