@@ -82,6 +82,9 @@ EXACT = {
     "attack_ms": 120,
     "ring_s": 6.5,
     "sustain_pedal": True,
+    "instrument": "harp",
+    "layer": "synth",
+    "layer_level": 70,
 }
 
 
@@ -102,6 +105,13 @@ def test_save_sends_exactly_the_sound_on_the_table_as_json(app):
     app.set_number("ring_s", 6.5)
     if app.pedal().get_attribute("aria-pressed") != "true":
         app.pedal().click()
+    app.kb.get_by_label("Sound", exact=True).select_option("harp")
+    app.kb.get_by_label("Layer", exact=True).select_option("synth")
+    level = app.kb.get_by_role("slider", name="Layer level")
+    level.press("End")
+    for _ in range(3):
+        level.press("ArrowLeft")
+    expect(level).to_have_value("70")
     save_as_new(app, "Exact JSON")
     expect(app.notice).to_have_text("Added Exact JSON.")
 

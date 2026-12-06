@@ -1,30 +1,34 @@
 """The Harp and the Strings, and the Layer: a second sound under the first, with its
-own level. Like test_piano.py, most tests serve stand-in recordings whose length says
-which instrument and note each stands for (a base for each instrument + the note's
-number of samples), so the tests can tell exactly which recording played. The last
-ones load the real files.
+own level, both saved with each preset. Like test_piano.py, most tests serve the
+stand-in recordings of conftest.py, whose length says which instrument and note each
+stands for, so the tests can tell exactly which recording played. The last ones load
+the real files.
 #   sound: harp | strings, with the notes past each end of its range
 #   strings: a held note repeats the middle of its recording, with no click
-#   layer: none | another sound | the sound itself, at 10% to 100%, after a reload
+#   layer: none | another sound | the sound itself, at 10% to 100%, saved in a preset
 #   layer recordings: loaded | still loading | failed | the real files"""
 
-import array
-import io
 import math
-import re
-import wave
-from functools import cache
 from pathlib import Path
 
 import pytest
-from conftest import App, hz, peak_for, signed_in
+from conftest import (
+    RATE,
+    App,
+    file_note,
+    hz,
+    peak_for,
+    serve_stand_ins,
+    signed_in,
+    stand_in,
+    which,
+)
 from playwright.sync_api import expect
 from test_levels import HARSHEST
 from test_piano import played, wait_for_recordings
 from test_record import notes_of, read_midi, saved, take
 
 PUBLIC = Path(__file__).parents[1] / "public"
-NOTE_NAMES = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"]
 # The notes each instrument has a recording of, as MIDI numbers (instruments.ts).
 RECORDED = {
     "piano": list(range(24, 109, 3)),
@@ -36,49 +40,9 @@ RECORDED = {
 # A note this many semitones past the lowest or highest recording is moved an
 # octave nearer.
 REACH = 2
-RATE = 44100
-# A stand-in is its instrument's base + its note samples long. The strings' are
-# 4.2 s: a held strings note repeats its recording from 1 s to 4 s.
-BASE = {"piano": 1000, "harp": 3000, "strings": int(4.2 * RATE)}
 C_MAJOR = {"mode": "bright", "key": "C", "density": 3, "spread": 1}
 LEVEL = "Layer level"
 SAME = "The layer is the same as the sound, so it adds nothing."
-
-
-def file_note(file_name: str) -> int:
-    """ "C4.mp3" is 60, "Fs4.mp3" is 66."""
-    found = re.fullmatch(r"([A-G]s?)(\d)\.mp3", file_name)
-    assert found, file_name
-    return 12 * (int(found[2]) + 1) + NOTE_NAMES.index(found[1])
-
-
-@cache
-def stand_in(length: int) -> bytes:
-    """A tone as a WAV file, `length` samples long."""
-    samples = array.array("h", (int(8000 * math.sin(i / 5)) for i in range(length)))
-    out = io.BytesIO()
-    with wave.open(out, "wb") as file:
-        file.setnchannels(1)
-        file.setsampwidth(2)
-        file.setframerate(RATE)
-        file.writeframes(samples.tobytes())
-    return out.getvalue()
-
-
-def serve_stand_ins(route) -> None:
-    instrument, name = route.request.url.rsplit("/", 2)[1:]  # "…/harp/E1.mp3"
-    body = stand_in(BASE[instrument] + file_note(name))
-    route.fulfill(status=200, content_type="audio/wav", body=body)
-
-
-def which(record: dict) -> tuple[str, int, float]:
-    """The instrument a stand-in is, the note it is a recording of, and the note it
-    plays: its own, moved by how much faster or slower it plays."""
-    for instrument, base in sorted(BASE.items(), key=lambda pair: -pair[1]):
-        if record["length"] >= base:
-            recorded = record["length"] - base
-            return instrument, recorded, recorded + 12 * math.log2(record["rate"])
-    raise AssertionError(f"not a stand-in: {record}")
 
 
 def expected(instrument: str, note: int) -> tuple[int, int]:
@@ -95,16 +59,14 @@ def expected(instrument: str, note: int) -> tuple[int, int]:
 
 @pytest.fixture
 def make_app(new_page, backend):
-    """Open the page, signed in, with this sound chosen. Every recording is a
-    stand-in, unless `recordings` serves them some other way (None: the real files).
-    At the end, no page raised an error."""
+    """Open the page, signed in: the first demo preset, on the piano with the strings
+    under it, is on the table. Every recording is a stand-in, unless `recordings`
+    serves them some other way (None: the real files). At the end, no page raised an
+    error."""
     made = []
 
-    def make(sound: str = "synth", recordings=serve_stand_ins) -> App:
-        page = new_page(sound=sound)
-        if recordings:
-            for instrument in RECORDED:
-                page.route(f"**/{instrument}/*.mp3", recordings)
+    def make(recordings=serve_stand_ins) -> App:
+        page = new_page(recordings=recordings)
         made.append(App(signed_in(page, backend), backend).open())
         return made[-1]
 
@@ -166,11 +128,11 @@ def held_level(app: App) -> float:
 def test_every_note_plays_the_nearest_recording_or_comes_an_octave_nearer(
     make_app, backend, instrument
 ):
-    app = make_app(sound=instrument)
-    ready(app)
+    app = make_app()
     # Dark with Spread 3 reaches C1 from C2 and C8 from C7: past both ends of the
     # harp (E1 to F7) and of the strings (F#1 to D6).
-    app.play_sound(mode="dark", key="C", density=6, spread=3)
+    app.play_sound(mode="dark", key="C", density=6, spread=3, instrument=instrument)
+    ready(app)
     chords = backend.get("/chord-map?mode=dark&key=C&density=6&spread=3")["chords"]
     every_note = []
     for key, pressed in (("C2", 36), ("C7", 96), ("E4", 64), ("B5", 83)):
@@ -198,9 +160,9 @@ def test_a_held_strings_note_repeats_the_middle_of_its_recording(make_app):
         else:
             serve_stand_ins(route)
 
-    app = make_app(sound="strings", recordings=one_short)
+    app = make_app(recordings=one_short)
+    app.play_sound(**C_MAJOR, ring=10, instrument="strings")
     ready(app)
-    app.play_sound(**C_MAJOR, ring=10)
     app.page.keyboard.down("a")
     wait_for_recordings(app, 3)
     app.page.wait_for_timeout(300)
@@ -222,8 +184,8 @@ def test_a_held_strings_note_repeats_the_middle_of_its_recording(make_app):
 
 
 def test_a_layer_plays_each_note_again_and_they_share_the_level(make_app):
-    app = make_app()  # the synth
-    app.play_sound(**C_MAJOR, velocity=100, strum=50, ring=10)
+    app = make_app()
+    app.play_sound(**C_MAJOR, velocity=100, strum=50, ring=10)  # the synth
     choose_layer(app, "piano")
     before = app.peak_count()
     app.page.keyboard.down("a")
@@ -252,9 +214,10 @@ def test_a_layer_plays_each_note_again_and_they_share_the_level(make_app):
     assert app.peaks(before) == pytest.approx([alone / math.sqrt(2)] * 6)
 
 
-def test_the_layer_has_its_own_level_kept_in_this_browser(make_app):
+def test_the_layer_has_its_own_level_and_a_preset_saves_both(make_app, backend):
     app = make_app()
-    expect(layer_menu(app)).to_have_value("none")  # a new visitor: no layer,
+    name = app.play_sound(**C_MAJOR)  # a preset with no layer,
+    expect(layer_menu(app)).to_have_value("none")
     expect(level(app)).to_have_count(0)  # and so no level
     layer_menu(app).select_option("harp")
     expect(level(app)).to_have_value("50")
@@ -277,11 +240,19 @@ def test_the_layer_has_its_own_level_kept_in_this_browser(make_app):
     assert app.osc_count() == 0 and played(app) == []
     for now in range(20, 80, 10):
         set_level(app, "ArrowRight", now)
+    # The layer and its level are changes to the preset, which Update saves.
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text(f"Saved changes to {name}.")
+    [stored] = [p for p in backend.presets() if p["name"] == name]
+    assert (stored["layer"], stored["layer_level"]) == ("harp", 70)
+    # Nothing is kept in the browser: after a reload the first demo preset is on
+    # the table, with its own layer, until the saved one is loaded again.
     app.page.reload()
+    expect(layer_menu(app)).to_have_value("strings")
+    expect(level(app)).to_have_value("40")
+    app.load(name)
     expect(layer_menu(app)).to_have_value("harp")
     expect(level(app)).to_have_value("70")
-    assert app.js("localStorage.getItem('psanter-layer')") == "harp"
-    assert app.js("localStorage.getItem('psanter-layer-level')") == "70"
     layer_menu(app).select_option("none")
     expect(level(app)).to_have_count(0)
 
@@ -289,7 +260,8 @@ def test_the_layer_has_its_own_level_kept_in_this_browser(make_app):
 def test_the_menus_offer_four_sounds_and_the_sound_cannot_be_its_own_layer(
     make_app,
 ):
-    app = make_app()  # the synth
+    app = make_app()
+    app.play_sound(**C_MAJOR, velocity=100)  # the synth, with no layer
     names = ["Classical piano", "Harp", "Strings", "Synth"]
     expect(sound_menu(app).locator("option")).to_have_text(names)
     expect(layer_menu(app).locator("option")).to_have_text(["None", *names])
@@ -301,7 +273,7 @@ def test_the_menus_offer_four_sounds_and_the_sound_cannot_be_its_own_layer(
     ready(app)
     expect(layer_menu(app).locator("option:disabled")).to_have_text(["Classical piano"])
     expect(layer_status(app)).to_have_text(SAME)
-    app.play_sound(**C_MAJOR, velocity=100)
+    app.focus_page()
     before = app.peak_count()
     app.press("a")
     wait_for_recordings(app, 3)
@@ -373,6 +345,7 @@ def test_a_take_with_a_layer_lists_each_note_once(make_app):
 
 def test_the_sound_and_its_layer_each_keep_48_notes(make_app):
     app = make_app()
+    app.play_sound(**C_MAJOR)
     choose_layer(app, "piano")
     # 50 different notes, more than the letter keys can hold, through sound.ts as
     # the keys play them, with the longest ring: none ends by itself.
@@ -380,7 +353,8 @@ def test_the_sound_and_its_layer_each_keep_48_notes(make_app):
         """async () => {
         const sound = await import('/src/sound.ts');
         const settings = { velocity: 80, tone: 50, space: 40, strum_ms: 0,
-                           attack_ms: 0, ring_s: 10 };
+                           attack_ms: 0, ring_s: 10, instrument: 'synth',
+                           layer: 'piano', layer_level: 50 };
         for (let note = 36; note < 86; note++) sound.playChord([note], settings);
     }"""
     )
@@ -414,9 +388,9 @@ def test_the_real_recordings_are_all_there_with_their_licence(instrument):
 def test_the_real_recordings_play_about_as_loud_as_the_synth(
     make_app, instrument, longest
 ):
-    app = make_app(sound=instrument, recordings=None)
+    app = make_app(recordings=None)
+    app.play_sound(**C_MAJOR, instrument=instrument)
     ready(app, timeout=30_000)
-    app.play_sound(**C_MAJOR)
     recorded = held_level(app)
     # Only the first seconds of each recording are kept: a harp note's longest ring,
     # and the strings' repeated part, which ends at 4 s.
@@ -432,12 +406,11 @@ def test_the_real_recordings_play_about_as_loud_as_the_synth(
 
 
 def test_layered_recordings_never_pass_the_limit(make_app):
-    app = make_app(sound="strings", recordings=None)
+    app = make_app(recordings=None)
+    # The layer as loud as the sound: the most at once.
+    app.play_sound(**HARSHEST, instrument="strings", layer="piano", layer_level=100)
     ready(app, timeout=30_000)
-    app.play_sound(**HARSHEST)
-    choose_layer(app, "piano", timeout=30_000)
-    set_level(app, "End", 100)  # the layer as loud as the sound: the most at once
-    app.focus_page()
+    ready(app, "layer", timeout=30_000)
     app.connect_piano()
     chords = ([60, 64], [48, 55, 60, 64, 67], [36, 43, 48, 52, 55, 60, 64, 67, 72])
     levels = [app.strike(keys, 127, wait_ms=1500) for keys in chords]

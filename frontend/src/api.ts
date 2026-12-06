@@ -1,6 +1,7 @@
 // The only module that talks to the network: to the backend, and to the page's own
-// server for the piano's recordings. Components call these functions and never call
-// fetch or build URLs themselves.
+// server for the instruments' recordings. Components call these functions and never
+// call fetch or build URLs themselves.
+import type { Layer, Sound } from "./instruments.ts";
 
 // Vite reads VITE_BACKEND_URL from frontend/.env when the dev server starts or the
 // app is built. The address must be reachable from the user's browser.
@@ -84,7 +85,17 @@ export type PresetInput = {
   attack_ms: number;
   ring_s: number;
   sustain_pedal: boolean;
+  instrument: Sound; // what the Sound menu plays
+  layer: Layer; // a second instrument under it, or "none"
+  layer_level: number; // the layer's level, 10 to 100 (percent of the instrument's)
 };
+
+/** What Ask AI suggests: a preset without an instrument, which stays the player's
+ * own choice (POST /presets/suggest). */
+export type Suggestion = Omit<
+  PresetInput,
+  "instrument" | "layer" | "layer_level"
+>;
 
 /** A preset as the backend returns it: the same fields plus the id it assigned. */
 export type Preset = PresetInput & { id: number };
@@ -297,8 +308,8 @@ const NUMBERS = [
   "ring_s",
 ];
 
-/** Every field, with the right type: a suggestion fills the whole form. */
-const isPresetInput = (body: unknown) =>
+/** Every field of a suggestion, with the right type: it fills the whole sound. */
+const isSuggestion = (body: unknown) =>
   isObject(body) &&
   typeof body.name === "string" &&
   MODES.includes(body.mode as Mode) &&
@@ -392,14 +403,14 @@ export async function deleteAccount(): Promise<void> {
 
 /** A preset for a feeling described in words: the backend asks the AI service and
  * checks its answer. Nothing is saved; the user decides whether to keep it. */
-export async function suggestPreset(description: string): Promise<PresetInput> {
+export async function suggestPreset(description: string): Promise<Suggestion> {
   const response = await request(
     "POST",
     ASK_AI,
     { description },
     AI_TIMEOUT_MS,
   );
-  return readJson<PresetInput>(response, isPresetInput);
+  return readJson<Suggestion>(response, isSuggestion);
 }
 
 /** The chords for these four preset values. The backend works them out. */

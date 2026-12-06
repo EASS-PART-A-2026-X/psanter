@@ -7,6 +7,7 @@ import {
 } from "react";
 import { ApiError } from "./api.ts";
 import type { Account, Preset, PresetInput } from "./api.ts";
+import { SOUND_FIELDS } from "./fields.ts";
 import { moodOf, prettyKey } from "./moods.ts";
 import { outline, ring } from "./radarGeometry.ts";
 
@@ -47,19 +48,6 @@ const OUTLINES = [
   "tab",
   "stub",
   "bow",
-];
-const FIELDS: (keyof PresetInput)[] = [
-  "mode",
-  "key",
-  "density",
-  "spread",
-  "velocity",
-  "tone",
-  "space",
-  "strum_ms",
-  "attack_ms",
-  "ring_s",
-  "sustain_pedal",
 ];
 
 function outlineOf(id: number): string {
@@ -109,7 +97,7 @@ function SavePanel({
   const loaded = presets?.find((preset) => preset.id === loadedId);
   const changed =
     loaded !== undefined &&
-    (FIELDS.some((field) => loaded[field] !== sound[field]) ||
+    (SOUND_FIELDS.some((field) => loaded[field] !== sound[field]) ||
       sound.name.trim() !== loaded.name);
   // When the loaded preset keeps its name, Update is the main action: Save as new
   // would make a second preset with the same name.

@@ -12,7 +12,10 @@ Tests that need the AI service start it on port 8012 with the built-in fake mode
 were stopped. Those five ports must be free: the run checks them first.
 """
 
+import array
+import io
 import json
+import math
 import os
 import pathlib
 import re
@@ -21,6 +24,8 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+import wave
+from functools import cache
 
 import pytest
 from playwright.sync_api import expect
@@ -30,7 +35,6 @@ URL = "http://localhost:5183"
 API = "http://localhost:8010"
 COOKIE = "psanter_session"  # the backend's sign-in cookie (backend/app/auth.py)
 AI_PORT = 8012
-SOUND_KEY = "psanter-sound"  # the Sound menu's choice in the page (instruments.ts)
 
 # Runs in the page before the app. A script cannot hear, so it records what the app
 # asks the browser's audio system to do, listens in on what goes to the speakers,
@@ -404,6 +408,11 @@ DEFAULTS = {
     "attack_ms": 0,
     "ring_s": 4,
     "sustain_pedal": False,
+    # The synth, which most tests record: its notes are oscillators, whose pitch
+    # and timing the recorder above can read.
+    "instrument": "synth",
+    "layer": "none",
+    "layer_level": 50,
 }
 # Short names the tests use for the longer field names.
 SHORT = {
@@ -554,6 +563,11 @@ class App:
     def osc_count(self) -> int:
         return self.js("window.__audio.oscillators.length")
 
+    def notes_started(self) -> int:
+        """How many notes have started, on any sound: a synth note is 3 oscillators,
+        and a recorded one is one recording."""
+        return self.osc_count() // 3 + self.js("window.__audio.recordings.length")
+
     def oscs(self, since: int = 0) -> list[dict]:
         return self.js("n => window.__audio.oscillators.slice(n)", since)
 
@@ -635,24 +649,67 @@ def peak_for(velocity: float, notes: int = 1) -> float:
     return (velocity / 127) ** 1.4 * 0.22 / notes**0.5
 
 
+# --- stand-in recordings ------------------------------------------------------------
+# The tests replace the instruments' recordings with short tones, quick to load, whose
+# length says which instrument and note each stands for: the instrument's base + the
+# note's number of samples. The strings' are 4.2 s long: a held strings note repeats
+# its recording from 1 s to 4 s.
+RATE = 44100
+BASE = {"piano": 1000, "harp": 3000, "strings": int(4.2 * RATE)}
+NOTE_NAMES = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"]
+
+
+def file_note(file_name: str) -> int:
+    """ "C4.mp3" is 60, "Fs4.mp3" is 66: the files write a sharp as "s"."""
+    found = re.fullmatch(r"([A-G]s?)(\d)\.mp3", file_name)
+    assert found, file_name
+    return 12 * (int(found[2]) + 1) + NOTE_NAMES.index(found[1])
+
+
+@cache
+def stand_in(length: int) -> bytes:
+    """A tone as a WAV file, `length` samples long."""
+    samples = array.array("h", (int(8000 * math.sin(i / 5)) for i in range(length)))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(RATE)
+        file.writeframes(samples.tobytes())
+    return out.getvalue()
+
+
+def serve_stand_ins(route) -> None:
+    instrument, name = route.request.url.rsplit("/", 2)[1:]  # "…/harp/E1.mp3"
+    body = stand_in(BASE[instrument] + file_note(name))
+    route.fulfill(status=200, content_type="audio/wav", body=body)
+
+
+def which(record: dict) -> tuple[str, int, float]:
+    """The instrument a played stand-in is, the note it is a recording of, and the
+    note it plays: its own, moved by how much faster or slower it plays."""
+    for instrument, base in sorted(BASE.items(), key=lambda pair: -pair[1]):
+        if record["length"] >= base:
+            recorded = record["length"] - base
+            return instrument, recorded, recorded + 12 * math.log2(record["rate"])
+    raise AssertionError(f"not a stand-in: {record}")
+
+
 @pytest.fixture
 def new_page(browser, frontend_server):
     """Make pages with the recorder installed. midi is "ok", "blocked" or "missing".
-    sound is the Sound menu's choice the page starts with: the synth, which most
-    tests record, or None for a new visitor's (the piano, test_piano.py)."""
+    recordings serves the instruments' recordings: stand-ins unless a test serves
+    them some other way, or None for the real files."""
     contexts = []
 
-    def make(midi: str = "ok", sound: str | None = "synth"):
+    def make(midi: str = "ok", recordings=serve_stand_ins):
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
-        choose = (
-            f'try {{ if (!localStorage.getItem("{SOUND_KEY}")) '
-            f'localStorage.setItem("{SOUND_KEY}", "{sound}"); }} catch {{}}'
-            if sound
-            else ""
-        )
-        page.add_init_script(f'window.__midiMode = "{midi}";' + choose + RECORD)
+        if recordings:
+            for instrument in BASE:
+                page.route(f"**/{instrument}/*.mp3", recordings)
+        page.add_init_script(f'window.__midiMode = "{midi}";' + RECORD)
         return page
 
     yield make

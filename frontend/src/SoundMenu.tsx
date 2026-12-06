@@ -3,34 +3,35 @@ import {
   SOUNDS,
   SOUND_NAMES,
   SOUND_NOUNS,
-  chooseSound,
-  chosenSound,
   loadInstrument,
   loadState,
-  onSoundChange,
+  onLoadChange,
 } from "./instruments.ts";
+import type { Sound } from "./instruments.ts";
 
-/** Which sound the keys play: recordings of a real piano, harp or strings, or the
- * synth. The choice is kept in this browser, like the theme. The recordings are
- * credited in the README and beside the files, in public/. */
-function SoundMenu() {
-  const sound = useSyncExternalStore(onSoundChange, chosenSound);
-  const state = useSyncExternalStore(onSoundChange, () =>
-    loadState(chosenSound()),
-  );
+type Props = {
+  value: Sound; // the instrument of the sound on the table
+  onChange: (next: Sound) => void;
+};
 
-  // The recordings start loading as soon as their sound is the choice, so they are
-  // ready by the time the first key is pressed.
+/** Which instrument the keys play: recordings of a real piano, harp or strings, or
+ * the synth. It is part of the sound on the table, so a preset saves it. The
+ * recordings are credited in the README and beside the files, in public/. */
+function SoundMenu({ value, onChange }: Props) {
+  const state = useSyncExternalStore(onLoadChange, () => loadState(value));
+
+  // The recordings start loading as soon as their instrument is on the table, so
+  // they are ready by the time the first key is pressed.
   useEffect(() => {
-    void loadInstrument(sound);
-  }, [sound]);
+    void loadInstrument(value);
+  }, [value]);
 
   let note = "";
-  if (sound !== "synth" && state === "loading") {
-    note = `Loading the ${SOUND_NOUNS[sound]}…`;
+  if (value !== "synth" && state === "loading") {
+    note = `Loading the ${SOUND_NOUNS[value]}…`;
   }
-  if (sound !== "synth" && state === "failed") {
-    note = `The ${SOUND_NOUNS[sound]} didn't load, so the synth plays. Reload the page to try again.`;
+  if (value !== "synth" && state === "failed") {
+    note = `The ${SOUND_NOUNS[value]} didn't load, so the synth plays. Reload the page to try again.`;
   }
 
   return (
@@ -41,10 +42,10 @@ function SoundMenu() {
       </label>
       <select
         id="sound"
-        value={sound}
+        value={value}
         onChange={(event) => {
           const picked = SOUNDS.find((s) => s === event.target.value);
-          if (picked) chooseSound(picked);
+          if (picked) onChange(picked);
         }}
       >
         {SOUNDS.map((s) => (

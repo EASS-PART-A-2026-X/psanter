@@ -49,7 +49,7 @@ def test_a_guest_plays_the_demos_but_cannot_save_or_ask(new_page, backend):
     # Playing needs no account.
     app.focus_page()
     app.press("a")
-    assert app.osc_count() > 0
+    assert app.notes_started() > 0
     assert app.errors == []
 
 

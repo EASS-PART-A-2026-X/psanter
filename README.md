@@ -67,7 +67,7 @@ docker compose start backend
 
 Stop the development servers below before you start Compose: they use the same ports. If port 8000 or 8080 is taken, set `BACKEND_PORT` or `FRONTEND_PORT` in `.env`.
 
-A database made before accounts (by `v1.0.0-rc.1` or earlier) is upgraded the first time the new backend starts: it gets an owner column, and the presets already there become shared demo presets, which guests see and nobody can change. Take a backup first, as above: rolling back to the old code later brings back the old code, not the old data.
+A database made before accounts (by `v1.0.0-rc.1` or earlier) is upgraded the first time the new backend starts: it gets an owner column, and the presets already there become shared demo presets, which guests see and nobody can change. A database made before presets saved their sound gets the three columns for it, and its presets play on the Classical piano with no layer. Take a backup first, as above: rolling back to the old code later brings back the old code, not the old data.
 
 #### Run with a real model (optional)
 
@@ -159,7 +159,7 @@ Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only a
 
 - Press A S D F G H J K L ; (white keys) or W E T Y U O P (black keys), or click a key on the screen. The pressed key takes the mood's ink and the other notes of the chord a lighter tint. Three good next chords get a faint wash and a number, with what each one does written under its key: press 1, 2 or 3 to play them. **Octave down** and **Octave up** move the letter keys an octave.
 - Choose the **Sound** under the keys: **Classical piano** (the default) plays recordings of a real grand piano, **Harp** and **Strings** play recordings of a concert harp and of a string section, and **Synth** plays a sound made in the browser. A sound's recordings load once, when it is first chosen (the piano about 2 MB, the harp 1.8 MB, the strings 1 MB); until they are there the synth plays. A strings note keeps sounding while its key is held, for as long as **Ring** allows.
-- Choose a **Layer** beside it to play every note on a second sound too, such as Strings under the piano, and set its level with the slider beside it, from 10% to 100% of the sound's. The two share the loudness, so a layer makes the sound fuller, not louder. Both are shaped by the same radar. Until a layer's recordings have loaded, the sound plays alone. The Sound and the Layer are kept in this browser, not in presets.
+- Choose a **Layer** beside it to play every note on a second sound too, such as Strings under the piano, and set its level with the slider beside it, from 10% to 100% of the sound's. The two share the loudness, so a layer makes the sound fuller, not louder. Both are shaped by the same radar. Until a layer's recordings have loaded, the sound plays alone. A preset keeps its Sound, its Layer and the layer's level with the rest of the sound: loading it brings them back, a change to them is saved with **Update**, and **Ask AI** leaves them as they are.
 - The piano's recordings are the Salamander Grand Piano by Alexander Holm (a Yamaha C5), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The harp's and the strings' come from VSCO 2: Community Edition by Versilian Studios (Sam Gossner), https://versilian-studios.com/vsco-community/, given to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). [frontend/public/piano/](frontend/public/piano/README.md), [harp/](frontend/public/harp/README.md) and [strings/](frontend/public/strings/README.md) have the licences and where each recording comes from.
 - Click low on a key for a hard press and high on it for a soft one. Letter keys always play at the sound's loudness.
 - To play a digital piano (Chrome or Edge), plug it in and click **Connect a MIDI piano**. Harder presses play louder and slightly brighter, and its sustain pedal works.
@@ -241,12 +241,12 @@ It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from
 From `backend/`:
 
 ```bash
-uv run pytest                  # 179 passed
+uv run pytest                  # 181 passed
 uv run ruff check .            # All checks passed!
 uv run ruff format --check .   # 20 files already formatted
 ```
 
-The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return. Most run signed in; `tests/test_accounts.py` covers the [accounts](#accounts): signing up, in and out, what is stored, and that a guest changes nothing and an account touches only its own presets. `tests/test_restart.py` also upgrades a database made by `v1.0.0-rc.1`.
+The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return. Most run signed in; `tests/test_accounts.py` covers the [accounts](#accounts): signing up, in and out, what is stored, and that a guest changes nothing and an account touches only its own presets. `tests/test_restart.py` also upgrades a database made by `v1.0.0-rc.1`, and one made before presets saved their sound.
 
 `tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), descriptions that never reach the AI, and every row of the [failure table](#when-ask-ai-fails), including which failures are tried 3 times (and the waits between them) and which exactly once, the time limit for the whole request, and the circuit breaker. Time is a fake clock: the waits are recorded instead of slept, and a fake AI service moves the clock on to say how long it took, so the tests take about a second. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
 
@@ -279,7 +279,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 209 passed, in 3 to 6 minutes
+uv run pytest                         # 211 passed, in 3 to 7 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 22 files already formatted
 ```
@@ -365,6 +365,7 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 - The harp has recordings from E1 to F7 and the strings from F♯1 to D6. A note more than two semitones past either end plays an octave nearer, so the lowest and highest notes of a wide chord can move by an octave.
 - A held strings note repeats the part of its recording from 1 s to 4 s, so a note held for long sounds the same every 3 seconds.
 - The Layer has no shape of its own: one radar shapes both sounds.
+- Ask AI never picks the Sound or the Layer: a suggestion keeps the ones on the table.
 - A MIDI piano needs Chrome or Edge, and its keys below C2 or above C7 play nothing.
 - A take lives only in its tab: a reload or a crash loses it unless it was saved, and a take stops at 10 minutes. The WAV file is big, about 11 MB a minute (115 MB for a full take), and it is made from the browser's own compressed recording, so it sounds like that recording, not better. The MIDI file holds the notes, when they start and end and how hard they were played, not the sound: a music program plays them with its own piano, without the Classical piano's recordings, the tone or the room. Its tempo is always 120 beats a minute, so the notes fall where they were played, not on the program's beats.
 - With more than about 100 presets, dragging a radar point is less smooth.
@@ -402,6 +403,9 @@ The page never repeats a request by itself. When the reply to a save is lost, th
 | `attack_ms` | integer | 0-2000 | 0 | a hammer hit, or a slow swell |
 | `ring_s` | number | 0.5-10 | 4 | how long a held note keeps sounding |
 | `sustain_pedal` | yes or no | | no | notes keep ringing after the key is released |
+| `instrument` | one of a list | piano, harp, strings, synth | piano | the Sound: what plays the chords |
+| `layer` | one of a list | none, piano, harp, strings, synth | none | the Layer: a second sound under the first |
+| `layer_level` | integer | 10-100, in steps of 10 | 50 | the layer's level, in percent of the sound's |
 
 The server sets the `id` and the owner (the signed-in account; none for the demo presets). An account can create, list, read, edit and delete its own presets. A value outside its limits, or a field that isn't in this table, gets a 422.
 
@@ -409,7 +413,7 @@ The server sets the `id` and the owner (the signed-in account; none for the demo
 
 **Input:** a description (text, 1-300 chars), for example "rainy night, a bit sad, like Debussy".
 
-**Structured output:** one preset with the same fields and limits as above, including a suggested `name`.
+**Structured output:** one preset with the same fields and limits as above, including a suggested `name`, but without `instrument`, `layer` and `layer_level`: the AI shapes the sound, and what plays it stays the player's choice.
 
 The backend checks the output before it uses it:
 - Every field passes the same validation as a preset the user makes by hand, so the model can't return a mode that doesn't exist or a number out of range.
@@ -502,7 +506,7 @@ sequenceDiagram
     A-->>B: 200, a preset (12 fields)
     Note over B: checks it against the contract,<br/>then as a preset typed by hand
     B-->>P: 200, the preset, not saved
-    Note over P: puts its sound on the table,<br/>ready to play and shape
+    Note over P: puts its sound on the table, on the<br/>player's own instrument, ready to play and shape
     P->>B: POST /presets, only if the user clicks Save
 ```
 
@@ -511,11 +515,11 @@ The contract between the backend and the AI service. Each side keeps its own Pyd
 | Part | `POST /suggest` on the AI service |
 |---|---|
 | Request | `{"description": "..."}`: 1 to 300 characters after trimming spaces, no other fields |
-| Success | `200` with all 12 preset fields (`name` to `sustain_pedal`), each within the limits of the [Preset record](#how-it-works) |
+| Success | `200` with the 12 preset fields from `name` to `sustain_pedal`, each within the limits of the [Preset record](#how-it-works); the instrument and the layer are not part of it |
 | Bad request | `422` with FastAPI's `{"detail": [...]}` |
 | Run failed | `429` budget spent, `502` output still invalid after the agent's retries, `504` no answer within 25 s, `500` the model provider failed |
 
-The backend never trusts the reply: it checks it against its copy of the contract, then again as a `PresetCreate`, the same check as a preset typed by hand. A new field in the reply is ignored, so adding one is safe; renaming, removing or retyping one is a breaking change, which `test_contract.py` catches once the snapshot is regenerated.
+The backend never trusts the reply: it checks it against its copy of the contract, then again as a `SuggestedPreset`, the same checks as a preset typed by hand, without the instrument and the layer. A new field in the reply is ignored, so adding one is safe; renaming, removing or retyping one is a breaking change, which `test_contract.py` catches once the snapshot is regenerated.
 
 ### When Ask AI fails
 
@@ -696,13 +700,13 @@ What I protect, how harm could get in, and what blocks or limits it, with the fi
 | What I protect | How harm could get in | What blocks or limits it |
 |---|---|---|
 | Model provider keys | a commit, a Docker image, a CI log | `.env` is ignored by Git (`.gitignore:1`) and kept out of every image (`backend/.dockerignore:5`, `ai-service/.dockerignore:5`, `frontend/.dockerignore:7`); only the AI service reads `.env` (`compose.yaml:16`); CI has no secrets and uses the fake model (`.github/workflows/ci.yml:64`); a fresh clone needs no key (`scripts/clean-checkout.sh`) |
-| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:150`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, only when a retry can help (`backend/app/ai_client.py:43`), and none after 27 s (`:152`); after 3 failed requests in a row, no calls for 30 s (the circuit breaker, `:166`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
+| Money and time spent on the model | the Ask AI box | at most 300 characters, checked before any call (`backend/app/models.py:174`); 5 requests, 5 tool calls and a 20,000-token threshold per run (`ai-service/app/agent.py:54`); 25 s per run (`ai-service/app/main.py:21`); at most 3 tries, only when a retry can help (`backend/app/ai_client.py:43`), and none after 27 s (`:152`); after 3 failed requests in a row, no calls for 30 s (the circuit breaker, `:166`); the tests can't reach a real model (`ai-service/tests/conftest.py:8`) |
 | The presets | the API, another account | only the backend opens the database; every body is checked and unknown fields are refused (`backend/app/models.py`, `PresetCreate`); queries pass values as parameters, never pasted into SQL; every read and write of a preset checks its owner, and someone else's is a 404 (`backend/app/main.py`, `get_or_404`); a guest can write nothing (401, `backend/app/auth.py`, `require_user`) |
 | Accounts | a stolen database, a stolen cookie, guessed passwords | passwords stored only as argon2id hashes, and sign-in tokens only as SHA-256 (`backend/app/auth.py`); the cookie is `HttpOnly` (no script can read it) and `SameSite=Lax` (no other site's request carries it), and `Secure` behind HTTPS (`SESSION_COOKIE_SECURE`); sign-out deletes the sign-in on the server; a wrong username and a wrong password get the same answer after the same work (`DUMMY_HASH`); no email or other personal data is asked for |
 | The AI service | another program on the network | no published port (`compose.yaml:12`); only containers on Compose's network reach it, and the backend is the only one that calls it. There is no service token, because nothing else runs on that network |
 | Whoever uses the page | a preset name or an AI answer with HTML or a link in it | React shows every value as plain text (a preset's name in `frontend/src/SavePanel.tsx:302`); a browser test saves `<b>b</b><img src=x onerror=alert(1)>[prize](http://e.co)` and checks it shows as typed (`frontend/tests/test_presets.py:209`) |
 | The AI's answers | instructions hidden in a description (prompt injection) | the agent is told to treat the description as data (`ai-service/app/agent.py:72`), but that is only a request, and `qwen2.5:7b` ignores it ([Evaluation](#evaluation), `ai-service/evals/cases.yaml:88`). What holds: the agent has no tool that writes or deletes; every answer is checked against the contract and again as a preset typed by hand (`backend/app/ai_client.py:189`); nothing is saved until the user clicks **Save** |
-| Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:212`); the cause goes to the log (`backend/app/main.py:210`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
+| Internal details | error messages | the user gets fixed sentences (`backend/app/main.py:213`); the cause goes to the log (`backend/app/main.py:211`); the AI service logs usage counts, never the description (`ai-service/app/main.py:73`) |
 | The computer the containers run on | a bug or a compromised package in a container | every service runs as a normal user (`backend/Dockerfile:25`, `ai-service/Dockerfile:24`, `frontend/Dockerfile:16`), with no Linux capabilities and no way to gain privileges (`compose.yaml:10`, and the same two lines in each service) |
 | The repository | a moved action tag, or a token left on the CI machine | actions pinned by full SHA (`.github/workflows/ci.yml:34`); the workflow may only read (`ci.yml:12`); checkout keeps no token (`ci.yml:36`); zizmor finds nothing, even with `--persona=pedantic` |
 | The dependencies | a known vulnerability | `uv.lock` and `package-lock.json` pin every package, and `uv sync --locked` refuses a stale lock; the `audit` job checks them on every push. On 27 Nov 2026: no known vulnerabilities in 69 (backend), 88 (AI service) and 12 (frontend) Python packages, and 0 from `npm audit` |
@@ -755,7 +759,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | Beyond the minimum: accounts, so each player's presets are their own | `backend/app/auth.py`, `backend/app/main.py`, `frontend/src/AccountMenu.tsx` | [Accounts](#accounts), `backend/tests/test_accounts.py`, `frontend/tests/test_accounts.py` |
 | Beyond the minimum: a time limit for the whole Ask AI request, a circuit breaker and random waits (Lecture 9's stretch goals) | `backend/app/ai_client.py` | [When Ask AI fails](#when-ask-ai-fails), drills 2 and 7 in [Failure drills](#failure-drills), `backend/tests/test_suggest.py` |
 | Beyond the minimum: record what you play and save it as a WAV file or a MIDI file, with nothing stored on the server | `frontend/src/RecordControl.tsx`, `frontend/src/recorder.ts` (the WAV and MIDI files, written by hand) | [Run the frontend](#run-the-frontend), `frontend/tests/test_record.py` |
-| Beyond the minimum: four sounds (recordings of a piano, a harp and strings, and the synth) and a layer: a second sound under the first, with its own level | `frontend/src/instruments.ts`, `sound.ts`, `SoundMenu.tsx`, `LayerMenu.tsx`; the recordings in `frontend/public/` | [Run the frontend](#run-the-frontend), `frontend/tests/test_piano.py`, `test_instruments.py` |
+| Beyond the minimum: four sounds (recordings of a piano, a harp and strings, and the synth) and a layer: a second sound under the first, with its own level, both saved with each preset | `frontend/src/instruments.ts`, `sound.ts`, `SoundMenu.tsx`, `LayerMenu.tsx`; the recordings in `frontend/public/`; the three fields in `backend/app/models.py` and their upgrade in `db.py` | [Run the frontend](#run-the-frontend), `frontend/tests/test_piano.py`, `test_instruments.py`, `test_editor.py`; `backend/tests/test_presets.py`, `test_restart.py` |
 | Beyond the minimum: the backend and the page start even when the AI service doesn't | `compose.yaml` (`required: false` on the backend's wait for the AI service), `compose.ai-fails.yaml` | drill 8 in [Failure drills](#failure-drills); the CI step "Without the AI service, the page and the presets still work" |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
@@ -803,6 +807,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | AI service optional at startup | the second item from the drills: `required: false` on the backend's wait for the AI service in `compose.yaml`, so a broken AI service no longer stops the presets and accounts; `compose.ai-fails.yaml`, an AI service that exits at once, for drill 8 and a new CI step that checks the page, the presets and Ask AI's `503` without it; tried three ways to start without the AI service on a separate copy of the stack, checked that the CI step fails without the change, and ran actionlint, zizmor and shellcheck | on my stack, drill 8: `docker compose -f compose.yaml -f compose.ai-fails.yaml up -d` printed `optional dependency "ai-service" failed to start` and the backend was healthy; the page loaded my presets, still signed in, and Ask AI said the AI service isn't available; the AI service's log said `broken on purpose`; `docker compose up --wait` brought it back and Ask AI worked; 2 end-to-end passed |
 | Record button | my idea: a button that records what I play and offers to save it, with nothing kept by the app. Claude Code wrote `frontend/src/recorder.ts` and `RecordControl.tsx` (Record, Stop with the running time, then Save audio, Save MIDI or Discard; the question before leaving with a take not saved; the 10-minute stop), a MIDI writer and a WAV writer by hand with no library, 17 browser tests that read the saved files back and check both writers byte for byte, and the docs; it broke the code 21 ways to see a test fail each time. It explained that no browser records MP3 and MP3 would need an encoder library, so I chose WAV; at my request the status while recording says just "Recording" | 192 passed in `frontend/`, with lint, format, build and ruff; on the rebuilt Docker stack: recorded and stopped, the `.wav` file opened and played what I had played, the `.mid` file opened, a reload with a take not saved asked first, Discard worked, and a guest could record |
 | Harp, Strings and a layer | my idea: more sounds than the radar can make, and two sounds layered. Claude Code suggested VSCO 2: Community Edition (CC0, public domain) and a light layer (a second sound and its level, kept in the browser, one radar for both) instead of two shapes in each preset, which would change the main record, the AI's answer and the evaluation; I chose the light layer with Harp and Strings. It prepared 23 harp and 18 strings recordings (the harp retuned, the strings repeating 1 s to 4 s with a blend at the join), wrote `instruments.ts` in place of `piano.ts`, `LayerMenu.tsx` and the layer in `sound.ts` (the level shared by squares, each part with its own 48-note limit, only the sound's notes in a take), set the new levels from the real files, and wrote 17 browser tests and the docs. The new 48-note test caught a bug in its first version (`slice` with a negative end faded notes too early); it broke the code 19 ways to see a test fail each time, and moved the slider under the menu on a phone after the screenshots | 209 passed in `frontend/`, with lint, format, build and ruff; on the rebuilt Docker stack: the Harp and the Strings played and a held strings note kept sounding, Strings as a layer under the Classical piano played both and the slider changed the mix, and the layer and its level were still chosen after a reload |
+| Sound in presets | I asked whether a preset should save its sound, and chose that it should. Claude Code added `instrument`, `layer` and `layer_level` to the Preset record, each with a default (12 fields become 15), and a `SuggestedPreset` that keeps Ask AI's answer to the 12 fields from before, so the AI service, its contract and the evaluation stay as they were and a suggestion keeps the player's instrument; a startup upgrade adds the three columns to an older database; the demo presets got their own sounds; the two menus now show the sound on the table instead of a choice kept in the browser. Reading the code, it found that the Save panel kept its own list of fields, so a change of instrument alone wouldn't have offered **Update**, and made one shared list. It moved the stand-in recordings into `conftest.py`, made six older tests count the notes of any sound, wrote the new backend and browser tests, and broke the change 15 ways to see a test fail each time; one of them (Ask AI answering with an instrument) first failed only for a missing import, and redone it showed that the route's own return type already keeps the instrument out | 181 passed in `backend/` and 211 in `frontend/`, with lint, format, build and ruff; `docker compose up --build -d --wait` (three healthy); on the stack, with my volume from before the change: my old presets loaded and played; Harp on a preset tagged it "edited", **Update** saved it, and after a reload loading it brought the Harp back; the same for a Layer and its level; Ask AI kept the Sound and the Layer; **Back to my sound** after loading another preset brought my instrument back |
 
 ## Open-source contributions
 

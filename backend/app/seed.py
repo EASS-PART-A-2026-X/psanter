@@ -16,6 +16,9 @@ SEED: list[dict] = [
         "attack_ms": 120,
         "ring_s": 6.0,
         "sustain_pedal": True,
+        "instrument": "piano",
+        "layer": "strings",
+        "layer_level": 40,
     },
     {
         "name": "Late study session",
@@ -30,6 +33,7 @@ SEED: list[dict] = [
         "attack_ms": 20,
         "ring_s": 3.0,
         "sustain_pedal": False,
+        "instrument": "piano",
     },
     {
         "name": "Storm warning",
@@ -44,6 +48,7 @@ SEED: list[dict] = [
         "attack_ms": 0,
         "ring_s": 2.5,
         "sustain_pedal": False,
+        "instrument": "strings",
     },
 ]
 

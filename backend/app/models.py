@@ -17,10 +17,15 @@ Mode = Literal[
     "cinematic",
 ]
 Key = Literal["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+# What plays the chords: recordings of a real piano, harp or string section, or the
+# page's own synth. A layer is a second one under it, or none.
+Instrument = Literal["piano", "harp", "strings", "synth"]
+Layer = Literal["none", "piano", "harp", "strings", "synth"]
 
 
 class PresetBase(SQLModel):
-    """Fields shared by every preset schema."""
+    """Fields shared by every preset schema: its name, its chords and how they are
+    played. Ask AI suggests all of these."""
 
     name: str = Field(min_length=1, max_length=60)
     # SQLModel can't pick a column type for a Literal, so sa_type says it's text.
@@ -35,6 +40,15 @@ class PresetBase(SQLModel):
     attack_ms: int = Field(default=0, ge=0, le=2000)  # hammer hit to slow swell
     ring_s: float = Field(default=4.0, ge=0.5, le=10)  # how long a held note sounds
     sustain_pedal: bool = False  # notes keep ringing after the key is released
+
+
+class PresetWithInstrument(PresetBase):
+    """Every field a player saves: the above, and the instrument that plays it."""
+
+    instrument: Instrument = Field(default="piano", sa_type=String)
+    layer: Layer = Field(default="none", sa_type=String)  # a second instrument
+    # The layer's level, in percent of the instrument's: 10 to 100, in steps of 10.
+    layer_level: int = Field(default=50, ge=10, le=100, multiple_of=10)
 
 
 class User(SQLModel, table=True):
@@ -54,7 +68,7 @@ class UserSession(SQLModel, table=True):
     expires_at: datetime  # UTC
 
 
-class Preset(PresetBase, table=True):
+class Preset(PresetWithInstrument, table=True):
     """The database table. Preset(...) skips validation: use model_validate."""
 
     # Without this, SQLite gives a deleted preset's id to the next new one.
@@ -65,8 +79,15 @@ class Preset(PresetBase, table=True):
     owner_id: int | None = Field(default=None, foreign_key="user.id", index=True)
 
 
-class PresetCreate(PresetBase):
+class PresetCreate(PresetWithInstrument):
     """POST body. Unknown fields -> 422 instead of being silently ignored."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class SuggestedPreset(PresetBase):
+    """What Ask AI gives back: a preset without an instrument, which stays the
+    player's own choice. The same checks as a preset typed by hand."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -88,9 +109,12 @@ class PresetUpdate(SQLModel):
     attack_ms: int | None = Field(default=None, ge=0, le=2000)
     ring_s: float | None = Field(default=None, ge=0.5, le=10)
     sustain_pedal: bool | None = None
+    instrument: Instrument | None = None
+    layer: Layer | None = None
+    layer_level: int | None = Field(default=None, ge=10, le=100, multiple_of=10)
 
 
-class PresetPublic(PresetBase):
+class PresetPublic(PresetWithInstrument):
     """Response body: what clients see (always has an id)."""
 
     id: int

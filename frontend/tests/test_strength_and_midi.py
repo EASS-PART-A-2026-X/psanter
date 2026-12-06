@@ -204,5 +204,5 @@ def test_midi_refused_or_missing_gives_a_sentence(new_page, backend, midi, sente
     expect(app.midi_status).to_have_text(sentence)
     app.focus_page()
     app.press("a")
-    assert app.osc_count() > 0  # the letter keys still play
+    assert app.notes_started() > 0  # the letter keys still play
     assert app.errors == []

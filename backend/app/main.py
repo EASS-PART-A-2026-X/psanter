@@ -23,6 +23,7 @@ from app.models import (
     PresetCreate,
     PresetPublic,
     PresetUpdate,
+    SuggestedPreset,
     SuggestRequest,
     User,
     UserSession,
@@ -198,10 +199,10 @@ def create_preset(
 @app.post("/presets/suggest")
 def suggest_preset(
     body: SuggestRequest, ai: AIClientDep, user: auth.UserDep
-) -> PresetCreate:
+) -> SuggestedPreset:
     # Signed-in users only: on a public site, a stranger must not spend the model's
-    # budget. Nothing is saved: the page fills its add form with the suggestion,
-    # and the user decides whether to keep it (POST /presets).
+    # budget. Nothing is saved: the page puts the suggestion on the table with the
+    # player's own instrument, and the player decides whether to keep it.
     try:
         return ai.suggest_preset(body.description)
     # The cause goes to our log. The reply says only what the user can act on: an

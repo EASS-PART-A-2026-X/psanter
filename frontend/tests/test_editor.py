@@ -48,6 +48,16 @@ def back_to_my_sound(app):
     return app.toast.get_by_role("button", name="Back to my sound")
 
 
+def what_plays(app) -> tuple[str, str, str]:
+    """The Sound, the Layer, and the layer's level ("" with no layer)."""
+    level = app.kb.get_by_role("slider", name="Layer level")
+    return (
+        app.kb.get_by_label("Sound", exact=True).input_value(),
+        app.kb.get_by_label("Layer", exact=True).input_value(),
+        level.input_value() if level.count() else "",
+    )
+
+
 def test_the_page_opens_with_the_first_preset_on_the_table(app):
     expect(app.origin).to_have_text("Soft rain")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
@@ -57,6 +67,7 @@ def test_the_page_opens_with_the_first_preset_on_the_table(app):
     expect(app.pedal()).to_have_attribute("aria-pressed", "true")
     expect(app.name).to_have_value("Soft rain")
     expect(app.ticket("Soft rain")).to_have_class(ON)
+    assert what_plays(app) == ("piano", "strings", "40")  # backend/app/seed.py
 
 
 def test_a_new_mood_brings_its_own_starting_sound_and_can_be_undone(app):
@@ -68,6 +79,7 @@ def test_a_new_mood_brings_its_own_starting_sound_and_can_be_undone(app):
     expect(app.hero.locator(".theory")).to_have_text("D Major")
     # Still Soft rain's ticket on the table, but changed: the tag says so.
     expect(app.origin).to_have_text("Soft rain, edited")
+    assert what_plays(app) == ("piano", "strings", "40")  # a mood keeps them
     back_to_my_sound(app).click()
     expect(app.notice).to_have_text("Back to your sound.")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
@@ -102,6 +114,15 @@ def test_a_new_mood_keeps_a_shaped_sound(app):
     expect(app.toast).to_have_count(0)  # nothing replaced, nothing to undo
 
 
+def test_another_sound_or_layer_leaves_the_shape_to_the_mood(app):
+    # What plays the sound is not its shape: a new mood still brings its own.
+    app.kb.get_by_label("Layer", exact=True).select_option("harp")
+    app.choose_mood("Lo-fi")
+    expect(app.notice).to_have_text("Lo-fi brings its own starting sound.")
+    assert shape(app) == LOFI
+    assert what_plays(app) == ("piano", "harp", "40")
+
+
 def test_the_reset_button_brings_back_the_moods_starting_sound(app):
     app.set_number("tone", 90)
     app.shape.get_by_role("button", name="Back to Dreamy's starting sound").click()
@@ -116,15 +137,36 @@ def test_the_reset_button_brings_back_the_moods_starting_sound(app):
 
 def test_loading_a_preset_over_a_changed_sound_can_be_undone(app):
     app.set_number("tone", 90)
+    app.kb.get_by_label("Layer", exact=True).select_option("harp")
     app.load("Storm warning")
     expect(app.notice).to_have_text("Loaded Storm warning.")
     expect(app.origin).to_have_text("Storm warning")
+    assert what_plays(app) == ("strings", "none", "")  # its own, from the backend
     back_to_my_sound(app).click()
     assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    assert what_plays(app) == ("piano", "harp", "40")
     expect(app.origin).to_have_text("Soft rain, edited")
     expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
     )
+
+
+def test_the_sound_and_the_layer_are_part_of_the_preset(app):
+    update = app.save.get_by_role("button", name="Update")
+    layer = app.kb.get_by_label("Layer", exact=True)
+    expect(update).to_have_count(0)
+    # Another layer, level or sound is a change to the preset, as a radar point is.
+    for change in (
+        lambda: layer.select_option("harp"),
+        lambda: app.kb.get_by_role("slider", name="Layer level").press("ArrowRight"),
+        lambda: app.kb.get_by_label("Sound", exact=True).select_option("synth"),
+    ):
+        change()
+        expect(app.origin).to_have_text("Soft rain, edited")
+        expect(update).to_be_visible()
+        app.load("Soft rain")  # as it was saved
+        expect(update).to_have_count(0)
+        assert what_plays(app) == ("piano", "strings", "40")
 
 
 def test_the_key_piano_moves_with_the_arrow_keys_and_plays_nothing(app):
@@ -143,7 +185,7 @@ def test_the_key_piano_moves_with_the_arrow_keys_and_plays_nothing(app):
     assert app.chosen_key() == "C"
     app.page.keyboard.press("Home")
     expect(app.hero.locator(".theory")).to_have_text("C Lydian")
-    assert app.osc_count() == 0 and app.held.count() == 0
+    assert app.notes_started() == 0 and app.held.count() == 0
     app.choose_key("G")
     expect(piano.get_by_role("radio", name="G", exact=True)).to_be_checked()
     expect(app.hero.locator(".theory")).to_have_text("G Lydian")
