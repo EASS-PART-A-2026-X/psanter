@@ -693,6 +693,72 @@ input[type="checkbox"] {
   cursor: progress;
 }
 
+/* Record: the mockup's red-ink block, with a round dot. While it records it is
+   filled red and the dot turns square, the sign for stop; the time runs beside it
+   behind a small light that blinks. A take waiting to be saved shows its length. */
+.recorder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.rec-button {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.rec-button:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--danger) 10%, transparent);
+}
+
+.rec-button[data-recording],
+.rec-button[data-recording]:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--panel);
+}
+
+.rec-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.rec-button[data-recording] .rec-mark {
+  border-radius: 0;
+}
+
+.take-time,
+.take-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 15px var(--font-cond);
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.take-time::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: rec-light 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-light {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.take-info {
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
 /* The radar: the sound's shape in the mood's ink, with the saved shape as a
    dashed brass outline to compare with. */
 .radar {
@@ -2439,7 +2505,8 @@ kbd {
   .ticket .p-fill,
   .ticket .preset-load,
   .now,
-  .toast {
+  .toast,
+  .take-time::before {
     animation: none !important;
   }
 

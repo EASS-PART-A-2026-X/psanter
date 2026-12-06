@@ -37,7 +37,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 - **Ask AI:** for signed-in players. A separate AI service returns a structured preset, which the player can play before saving. Every way the call can fail has a plain sentence for the player.
 - **Three services:** the frontend (React, Vite and TypeScript, served by nginx), the backend (FastAPI, the only service that touches the database), and the AI service (Pydantic AI).
 - **Tests find the page's parts by role, label and visible text.** A wording change means updating the tests in the same change, and a test is never weakened to make it pass.
-- **Not built:** recording a take. The mockup marks it "Later".
+- **Recording a take:** Record, then Stop, then save the take as a WAV file or a MIDI file, or discard it. The take stays in the browser tab; nothing is sent to the backend, so guests can record too. A take stops by itself at 10 minutes.
 - **Terms:** "mood" in the page is `mode` in the API. Use "preset", "demo presets", "sound shape" and "Ask AI".
 
 ## Brand Commitments

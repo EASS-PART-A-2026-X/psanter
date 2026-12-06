@@ -15,6 +15,7 @@ All in `frontend/tests/`.
 | `test_keyboard.py` | which chord each key plays and lights up, and what its notes are called in each key, by recording the page's Web Audio calls (with the Sound menu on Synth, as in most files) |
 | `test_piano.py` | the Sound menu and the Classical piano: a new visitor gets the piano; every note plays the nearest recording at the right pitch; strength, strum, attack, ring and tone shape it as they shape the synth; the choice stays after a reload; the synth plays while the recordings load or if they fail; the menu's label, with no "?" beside it, and the same letters, edge and height as the Octave buttons beside it; the credit for the recordings in their folder and in the README; the real 29 files load, keep 10 seconds and play about as loud as the synth |
 | `test_strength_and_midi.py` | press strength and a stand-in MIDI piano |
+| `test_record.py` | Record, Stop, Save audio, Save MIDI and Discard; the question before leaving with a take not saved; the 10-minute stop; a guest's take never reaching the backend; what the saved MIDI and WAV files hold, and both writers byte for byte |
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
@@ -104,6 +105,24 @@ Press strength and the MIDI piano, in `frontend/tests/test_strength_and_midi.py`
 | The same key from a letter key, the piano and the mouse | the key stays blue until the last one lets go | three notes |
 | The piano is unplugged while a key and the pedal are down | the key is let go; the piano is listed again when plugged back | |
 | The browser refuses MIDI, or has none | "The browser did not allow MIDI. Allow it for this page and try again." or "This browser can't use MIDI. Chrome and Edge can." | the letter keys still play |
+
+Recording a take, in `frontend/tests/test_record.py`. The test reads each MIDI file back with a small MIDI reader of its own, and each WAV file with Python's own `wave` module, as a player would:
+
+| Check | What the page shows | What the file holds |
+|---|---|---|
+| **Record**, press **A**, wait a second, **Stop** | "Recording" and the running time, then "Your take: 0:0…, 3 notes. Save it, or discard it." with **Save audio**, **Save MIDI** and **Discard**; no **Record** until the take is saved or discarded | |
+| **Record**, then **Stop** with nothing played | "Nothing was played, so there is nothing to save." and **Record** again | |
+| **Discard** | "Discarded the take." and **Record** again; after a save the button reads **Done**, since nothing would be lost | |
+| Close or reload the tab while recording, or with a take not saved | the browser asks first; once the take is saved, it doesn't | |
+| Leave a take recording for 10 minutes (on a fake clock) | "Stopped at 10:00, the longest a take can be. Save it, or discard it." | |
+| A guest records and saves both files | no request reaches the backend, and no error in the page | |
+| Two three-note chords (Bright in C, velocity 80), each key held 0.3 s, **Save MIDI** | a file named like `psanter-2026-12-06-1430.mid` | format 0, one track, 480 ticks a beat, named "Psanter take", 120 beats a minute, a grand piano; 6 notes at the pitches the synth played, at strength 80, each as long as its key was held (0.2 to 0.6 s), the second chord after the first |
+| Strum 100 ms, Ring 1 s, the pedal down, a key held 0.1 s | | the notes start 96 ticks (100 ms) apart, and each lasts 1.006 s: 6 ms of attack, then the 1 s ring, which the pedal keeps going after the key is let go |
+| Four chords, **Save audio** | a file named like `psanter-2026-12-06-1430.wav` | a WAV file: stereo, 16-bit, 48,000 samples a second, as long as the take (to within 1.5 s), and not silent |
+| **Save audio** when making the WAV file takes a second, as it does for a long take | "Making the WAV file…", and **Save audio** can't be clicked again until the file arrives | one file |
+| **Discard** while the WAV file is being made | **Record** again: the take doesn't come back when the file arrives | the file asked for |
+| **Save audio** when the browser can't decode its own recording | "This browser couldn't make the WAV file. Save MIDI still works."; leaving still asks first, and **Save MIDI** works | no file |
+| The writers on their own | | MIDI: the numbers in the MIDI standard's examples written byte for byte; one middle C of 0.5 s makes exactly the 50 bytes the standard describes; a key struck again ends before it starts again. WAV: two moments of stereo make exactly the 52 bytes of the WAV layout, with a too-loud sample cut at the edge |
 
 The sound level, measured by `frontend/tests/test_levels.py` from what the page sends to the speakers. 1.0 is the most a sound card can play; above it the wave is cut off flat, which sounds harsh. The single highest sample varies a little from run to run, so these are the ranges of three runs on 23 Nov 2026:
 

@@ -24,7 +24,7 @@ related_targets: []
 **Constraints:**
 - Page tests find parts by role, label and visible text.
 - The backend and its API don't change.
-- Recording a take is not built.
+- Recording a take happens in the Play panel's tools row (Record, Stop with the running time, then Save audio, Save MIDI and Discard). Nothing about a take reaches the backend.
 
 **Memorable moment:** changing the mood re-letters its name in that mood's own typeface and entrance, and the page's accent ink changes with it.
 
