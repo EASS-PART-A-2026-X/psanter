@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -59,6 +60,9 @@ app.add_middleware(
     allow_origins=[FRONTEND_ORIGIN],
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_credentials=True,
+    # A browser hides most reply headers from another origin's JavaScript. The page
+    # reads this one to say how long to wait after too many sign-ins.
+    expose_headers=["Retry-After"],
 )
 
 
@@ -130,7 +134,18 @@ def register(body: Credentials, session: db.SessionDep, response: Response) -> A
 
 @app.post("/auth/login")
 def login(body: Credentials, session: db.SessionDep, response: Response) -> Account:
-    query = select(User).where(User.username == body.username.lower())
+    username = body.username.lower()
+    # 5 sign-ins per username in 15 minutes: at most 480 password guesses a day,
+    # instead of as many as the server can check. It counts usernames that don't
+    # exist the same way, so a 429 doesn't tell which ones do.
+    wait_s = auth.SIGN_IN_LIMIT.attempt(username)
+    if wait_s > 0:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many sign-ins for this username",
+            headers={"Retry-After": str(math.ceil(wait_s))},  # in seconds
+        )
+    query = select(User).where(User.username == username)
     user = session.exec(query).first()
     stored = user.password_hash if user else auth.DUMMY_HASH
     # One message for both mistakes: it must not tell which usernames exist.
@@ -138,6 +153,7 @@ def login(body: Credentials, session: db.SessionDep, response: Response) -> Acco
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, detail="Wrong username or password"
         )
+    auth.SIGN_IN_LIMIT.forget(username)
     auth.set_cookie(response, auth.create_session(session, user))
     return Account(username=user.username)
 

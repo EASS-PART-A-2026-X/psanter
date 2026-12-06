@@ -20,7 +20,7 @@ All in `frontend/tests/`.
 | `test_levels.py` | the output level never clips, and a repeated chord replaces the one still ringing |
 | `test_stress.py` | attempts to break the keyboard |
 | `test_backend_address.py` | wrong values of `VITE_BACKEND_URL`, and the page built for Docker (`/api`), with Playwright in the place of nginx |
-| `test_accounts.py` | a guest plays the demos but can't save or ask; creating an account, signing out and in, a wrong password, a taken name, the page's own checks, a sign-in ended elsewhere, deleting an account |
+| `test_accounts.py` | a guest plays the demos but can't save or ask; creating an account, signing out and in, a wrong password, too many sign-ins and how long to wait, a taken name, the page's own checks, a sign-in ended elsewhere, deleting an account |
 | `test_ask_ai.py` | Ask AI with the real AI service (`TestModel`), with it stopped, and with slow, broken or refused answers; Stop waiting; nothing is saved until Save; a suggestion keeps the player's Sound and Layer |
 | `test_boundary.py` | only `api.ts` talks to the network: to the backend, and to the page's own server for the instruments' recordings |
 

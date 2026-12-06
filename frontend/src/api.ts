@@ -152,6 +152,15 @@ const TOO_SLOW =
 const mayHaveHappened = (what: string, thing = "preset") =>
   `No reply from the backend, so the ${thing} may or may not have been ${what}. Check that the backend is running, then reload this page before you try again.`;
 const WRONG_SIGN_IN = "Wrong username or password.";
+/** Retry-After is in seconds; say it in whole minutes, rounded up. */
+function tooManySignIns(retryAfter: string | null): string {
+  const seconds = Number(retryAfter);
+  const when =
+    seconds > 0
+      ? `in ${Math.ceil(seconds / 60)} minute${seconds > 60 ? "s" : ""}`
+      : "later";
+  return `Too many sign-ins for this username. Try again ${when}.`;
+}
 const TAKEN = "That username is taken. Choose another one.";
 const SIGNED_OUT =
   "You're not signed in any more. Sign in again, then try once more.";
@@ -186,6 +195,10 @@ async function describeError(
   // 401 is "who are you?": a wrong sign-in, or a sign-in that has ended.
   if (response.status === 401) {
     return path === "/auth/login" ? WRONG_SIGN_IN : SIGNED_OUT;
+  }
+  // The backend allows 5 sign-ins per username in 15 minutes.
+  if (path === "/auth/login" && response.status === 429) {
+    return tooManySignIns(response.headers.get("retry-after"));
   }
   if (path === "/auth/register" && response.status === 409) return TAKEN;
   // The backend's own words for an AI problem. Only Ask AI calls the AI service.
