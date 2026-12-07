@@ -3,10 +3,16 @@ right one: a grader that passes everything would make any model look good."""
 
 import pytest
 from pydantic import ValidationError
+from pydantic_ai.exceptions import ModelRateLimitError
+from pydantic_ai.models.function import FunctionModel
+from pydantic_evals import Case, Dataset
 
+from app.agent import suggest_agent
 from app.schemas import PresetSuggestion
 from evals.run_evals import (
     Expected,
+    assertions_by_slice,
+    baseline_model,
     effect_precision,
     effect_recall,
     effects_used,
@@ -15,6 +21,7 @@ from evals.run_evals import (
     name_fits,
     run,
     sound_fits,
+    suggest,
 )
 
 QUIET = {
@@ -57,6 +64,38 @@ def test_the_baseline_run_scores_every_case():
     assert report.failures == []  # no case crashed
     assert len(report.cases) == len(load_dataset().cases)
     assert report.averages() is not None
+
+
+def test_a_rate_limited_request_is_waited_out_and_asked_again():
+    attempts = 0
+
+    def busy_once(messages, info):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:  # what Gemini's free tier answers past its limit
+            raise ModelRateLimitError("gemini", "429", retry_after=0)
+        return baseline_model(messages, info)
+
+    one_case = Dataset[str, PresetSuggestion, None](
+        name="one case", cases=[Case(inputs="rain on a tin roof")]
+    )
+    with suggest_agent.override(model=FunctionModel(busy_once)):
+        report = one_case.evaluate_sync(suggest, progress=False)
+    assert report.failures == []
+    assert attempts == 2
+    assert report.cases[0].output.mode == "dreamy"  # the baseline's answer for "rain"
+
+
+def test_a_case_that_did_not_finish_shows_in_its_slice():
+    # On 7 Dec, both injection cases hit Gemini's rate limit, and the summary had
+    # no line for the slice at all: it looked like nothing had failed.
+    def provider_refuses(description: str) -> PresetSuggestion:
+        raise RuntimeError("the provider refused")
+
+    dataset = load_dataset()
+    report = dataset.evaluate_sync(provider_refuses, progress=False)
+    injection_cases = sum(case.metadata.slice == "injection" for case in dataset.cases)
+    assert assertions_by_slice(report)["injection"] == [0, 0, injection_cases]
 
 
 def test_a_grader_with_nothing_to_score_adds_no_result():

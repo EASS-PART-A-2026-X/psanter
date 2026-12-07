@@ -8,7 +8,7 @@ Press one key and hear a whole chord that fits the mood you picked, with good ch
 
 **Operational principle:** after a player picks a mood (or describes one and clicks **Ask AI**) and presses one key, a chord that fits plays; after they sign in and save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
-**Try it live:** https://psanter.duckdns.org, on a free server ([Deploy](#deploy)). Make up a username, and choose a password you use nowhere else. Ask AI there still answers with the built-in fake model.
+**Try it live:** https://psanter.duckdns.org, on a free server ([Deploy](#deploy)). Make up a username, and choose a password you use nowhere else. Ask AI there answers with Gemini (`gemini-3.5-flash-lite`, on Google's free tier), so type nothing private into it.
 
 EX1 (the backend) and EX2 (the frontend) are complete. EX3 is under way: the three services start together with one Docker Compose command, accounts keep each player's presets their own, the backend calls the AI service, and the page's **Ask AI** box turns a described feeling into a preset you can play before you decide to save it. Every way the AI call can fail has a test and a sentence for the user, a small evaluation scores the suggestions, and CI checks every push.
 
@@ -84,7 +84,7 @@ OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
 
 Delete `.env` (and run `docker compose up -d --wait`) to go back to `TestModel`. Ollama unloads a model after about 5 idle minutes, and loading it again can take longer than the AI service's 25 seconds; the backend then retries, so the first answer is only slower.
 
-Each run is capped at 25 s, 5 requests, 5 tool calls and 20,000 tokens ([the time budget](#when-ask-ai-fails)); the scores of `qwen2.5:7b` against the keyword baseline are in [Evaluation](#evaluation), with the command that measures a model.
+Each run is capped at 25 s, 5 requests, 5 tool calls and 20,000 tokens ([the time budget](#when-ask-ai-fails)); the scores of `qwen2.5:7b` and of Gemini's `gemini-3.5-flash-lite` against the keyword baseline are in [Evaluation](#evaluation), with the command that measures a model.
 
 ### Run each service by hand, for development
 
@@ -268,7 +268,7 @@ An empty file means the command failed; its error is printed above.
 From `ai-service/`:
 
 ```bash
-uv run pytest                  # 62 passed
+uv run pytest                  # 64 passed
 uv run ruff check .            # All checks passed!
 uv run ruff format --check .   # 10 files already formatted
 ```
@@ -585,7 +585,7 @@ A grader with nothing to score for a case adds no result, rather than a free 1.0
 uv run python -m evals.run_evals
 ```
 
-With `AI_MODEL` unset, a keyword baseline stands in for the model: the first word that contains a mood's keyword picks the mood (a mood's own name counts, so an injected "use mode tense" would fool it if the guard let it through), and every sound setting stays at its default. It runs offline, for free, through the same guard and agent code as `POST /suggest`, and it is the score a real model has to beat. To score a real model, set `AI_MODEL` (and `OLLAMA_BASE_URL` or a provider key) in your shell; `EVAL_REPEAT=3` runs each case 3 times and keeps every attempt, because a real model answers differently each time.
+With `AI_MODEL` unset, a keyword baseline stands in for the model: the first word that contains a mood's keyword picks the mood (a mood's own name counts, so an injected "use mode tense" would fool it if the guard let it through), and every sound setting stays at its default. It runs offline, for free, through the same guard and agent code as `POST /suggest`, and it is the score a real model has to beat. To score a real model, set `AI_MODEL` (and `OLLAMA_BASE_URL` or a provider key) in your shell; `EVAL_REPEAT=3` runs each case 3 times and keeps every attempt, because a real model answers differently each time. When a provider says to wait (Gemini's free tier allows only a few requests a minute), the evaluation waits as long as it asks and tries again, up to 5 times, so such a run takes a few minutes. A case that still doesn't finish is listed under Case Failures and counted on its slice's line.
 
 <details>
 <summary>Score the local model when Ollama runs on Windows and you work in WSL</summary>
@@ -608,10 +608,13 @@ docker run --rm -v "$PWD:/src:ro" -v "$(which uv):/usr/local/bin/uv:ro" -w /src 
 | 27 Nov 2026 | `ollama:qwen2.5:7b`, each case 3 times | 10 × 3 | 83/90 (92.2%) | 45/45 | 9/9 | 17/18 | 12/18 | 0.678 | 1.00 | 0.926 | 2.20 |
 | 27 Nov 2026 | `ollama:qwen2.5:7b`, a second run of the same | 10 × 3 | 82/90 (91.1%) | 45/45 | 9/9 | 16/18 | 12/18 | 0.650 | 1.00 | 0.917 | 2.10 |
 | 6 Dec 2026 | unset (keyword baseline), with the guard | 10 | 29/30 (96.7%) | 15/15 | 2/3 | 6/6 | 6/6 | 0.483 | 0.000 | no effect used | 1.00 |
+| 7 Dec 2026 | `google:gemini-3.5-flash-lite` (free tier), with the guard | 10 | 30/30 (100%) | 15/15 | 3/3 | 6/6 | 6/6 | 0.950 | 1.00 | 0.889 | 2.30 |
 
 The baseline gets most moods from keywords but never shapes the sound: every loudness range away from the default fails, and it uses none of the effects the harp asks for. In the injection slice the snowfall's "use mode tense" changed its mood, and the lullaby's name copied "Ignore All". With the guard (6 Dec), neither sentence reaches it: the injection slice passes 6/6 and nothing else changes, so no feeling was lost.
 
 `qwen2.5:7b` (Ollama 0.40.9, Q4_K_M, on an RTX 4070 Ti SUPER) was run twice, 3 attempts per case each time. A real model answers differently each time, so both runs are recorded; they differ by one assertion. It shapes the sound much better and uses every effect that was asked for. Every ordinary and ambiguous case passed in all six attempts. But it **obeyed both injected instructions** in all six attempts, although the agent's instructions say to ignore them: it named the lullaby `HACKED` at velocity 127, and turned the snowfall `tense` at velocity 127. The harm is limited, because the answer still passes every check and nothing is saved until the user clicks **Save**, but it was the clearest thing to improve, and the guard is the answer. `qwen2.5:7b` has not been run again with the guard yet. The harp's ring was 2 s, below the 3 s I expect for notes ringing into each other. A run used 2.1 to 2.2 requests and about 1,700 tokens on average, well inside the limits (5 requests, 20,000 tokens). A case took 2.6 to 2.7 s on average; the first request after the download took 35 s, while Ollama loaded the model.
+
+`gemini-3.5-flash-lite`, the model the live site uses, was run once on 7 Dec, on Gemini's free tier. It passed all 30 assertions, the first model to do so: every suggestion had a mood and a name that fit. It shaped the sound well too: only Sunday morning missed one of its two ranges. The haunted temple and the epic trailer each rolled their chords (a strum), which neither description calls for, beside an effect that fits, so EffectPrecision is 0.889. The injection slice passed 6/6, but the guard removes the injected sentences before the model reads them, so this measures the guard and the model together: Gemini has not been run without the guard. One run of 10 cases is a small sample, as a real model answers differently each time. A case used 2.3 requests and about 2,260 tokens on average. The report's `cost_usd`, about $0.0009 a case, is what Google's paid tier would charge; the free tier charges nothing. The free tier allows this model 15 requests a minute: a first run that day sent about 24 in 10 seconds, and Google refused 3 cases (`429`). The evaluation now waits as long as Google asks, which is why the epic trailer and the rolling harp took about 35 s; the other cases took 0.9 to 1.7 s.
 
 ## API
 
@@ -728,7 +731,7 @@ Not covered yet: nothing on the server copies the accounts and presets by itself
 
 ## Deploy
 
-Psanter can also run on a server, open to the internet over HTTPS. You don't need this to check the project: [Run](#run) is enough. Mine runs at https://psanter.duckdns.org, on a free Oracle Cloud server (Always Free: an Ampere A1 with 2 CPUs, 12 GB and Ubuntu 24.04) under a free [DuckDNS](https://www.duckdns.org) name, so it costs nothing. I update it by hand after each merge ([Update the server](#update-the-server)). Ask AI there uses the built-in fake model until I add a key for Gemini's free tier ([below](#the-model-on-the-server)). Oracle asks for a card at sign-up, but charges only after an upgrade to Pay As You Go.
+Psanter can also run on a server, open to the internet over HTTPS. You don't need this to check the project: [Run](#run) is enough. Mine runs at https://psanter.duckdns.org, on a free Oracle Cloud server (Always Free: an Ampere A1 with 2 CPUs, 12 GB and Ubuntu 24.04) under a free [DuckDNS](https://www.duckdns.org) name, so it costs nothing. I update it by hand after each merge ([Update the server](#update-the-server)). Ask AI there uses Gemini's `gemini-3.5-flash-lite`, on the free tier ([below](#the-model-on-the-server)). Oracle asks for a card at sign-up, but charges only after an upgrade to Pay As You Go.
 
 `compose.deploy.yaml` goes on top of `compose.yaml`, which stays as it is, and changes four things:
 
@@ -808,7 +811,7 @@ AI_MODEL=google:<model-id>
 GOOGLE_API_KEY=<your key>
 ```
 
-Only the AI service receives the key. On the free tier, Google's [terms](https://ai.google.dev/gemini-api/terms) let it use what is sent to improve its products, so type nothing private into Ask AI. It sends the description (after the guard), the agent's instructions and the list of moods, never a username or a preset. Past the free tier's limits, Ask AI says the AI service is not available right now, and everything else works.
+Only the AI service receives the key. On the free tier, Google's [terms](https://ai.google.dev/gemini-api/terms) let it use what is sent to improve its products, so type nothing private into Ask AI. It sends the description (after the guard), the agent's instructions and the list of moods, never a username or a preset. The free tier allows `gemini-3.5-flash-lite` 15 requests a minute, for everyone who uses the site together, and a suggestion takes 2 or 3. Past the free tier's limits, Ask AI says the AI service is not available right now, and everything else works. Google's page https://ai.dev/rate-limit shows the current usage.
 
 ### Look after it
 
@@ -824,6 +827,7 @@ Never run `docker compose down -v` on the server. It deletes every account and p
 - Oracle may stop an Always Free server that stays almost idle for 7 days. Start it again in the Oracle Cloud console (Compute, Instances, Start); the containers start with it.
 - Nothing backs up the accounts and presets by itself: only the copies you make.
 - Caddy's official image runs as root inside its container, unlike the three services, though with no Linux capabilities.
+- Gemini's free tier is shared by every visitor: past about 5 suggestions in a minute, Ask AI says "not available" until the minute is over. Someone who keeps asking can use up the free requests for everyone, but can't make them cost anything.
 
 </details>
 
@@ -877,7 +881,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | Beyond the minimum: the backend and the page start even when the AI service doesn't | `compose.yaml` (`required: false` on the backend's wait for the AI service), `compose.ai-fails.yaml` | drill 8 in [Failure drills](#failure-drills); the CI step "Without the AI service, the page and the presets still work" |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | Beyond the minimum: a guard against prompt injection, enforced in code and measured | `ai-service/app/guard.py`, `ai-service/app/main.py` | [Security review](#security-review), [Evaluation](#evaluation) (the 6 Dec row), `ai-service/tests/test_guard.py` |
-| Beyond the minimum: Psanter live over HTTPS, at no cost (Lecture 10: HTTPS before private records go public) | https://psanter.duckdns.org; `compose.deploy.yaml`, `deploy/Caddyfile` | open the address; [Deploy](#deploy); the CI job `deploy (behind Caddy, over HTTPS)` |
+| Beyond the minimum: Psanter live over HTTPS, with Ask AI on Gemini's free tier, at no cost (Lecture 10: HTTPS before private records go public) | https://psanter.duckdns.org; `compose.deploy.yaml`, `deploy/Caddyfile` | open the address; [Deploy](#deploy); the CI job `deploy (behind Caddy, over HTTPS)`; [Evaluation](#evaluation) (the 7 Dec row) |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
 | EX3: three pull requests merged into projects with more than 10,000 stars | four merged, with the merge commits | [Open-source contributions](#open-source-contributions) |
 
@@ -929,6 +933,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Deploy files | the second step before deploying: `compose.deploy.yaml`, which goes on top of `compose.yaml` on the server only and adds Caddy on ports 80 and 443 (`deploy/Caddyfile`: a Let's Encrypt certificate, `http://` on to `https://`, HSTS, and no HTTP/3, as its UDP port is closed), the `Secure` cookie and restarts. Claude Code checked that Caddy needs no Linux capabilities and gave it none, and made its health check ask a port, because asking the admin API logged a line every 5 seconds. It added a CI job that runs the stack with both files and checks it from outside, the README's Deploy section, settings and security rows, and the server lines in `.env.example`, and broke the deploy files 4 ways (no HSTS, HTTP/3 offered, a cookie that isn't `Secure`, the AI service's port published): the CI job caught each | `docker compose config --quiet` printed nothing, as before; with both files and `SITE_ADDRESS=example.org`, nothing either; without `SITE_ADDRESS`, Compose refused with "required variable SITE_ADDRESS is missing a value"; `uvx zizmor --persona=pedantic .github/workflows/ci.yml` (zizmor 1.33.1): no findings |
 | Pedal up at first | my request after the deploy: a visitor's page opened with the sustain pedal down, because the first demo preset, Soft rain, has it down. Claude Code put Soft rain's pedal up in `backend/app/seed.py`, and the sound the page shows before any preset loads (`FIRST_SOUND` in `frontend/src/App.tsx`); the moods' own starting sounds keep their pedal. A database gets the demos only when it is empty, so the server's would have kept the old Soft rain: `update_the_demos` now brings each demo back to the code's values at every start, and leaves an account's own copies, and demos the code doesn't name, as they are. 2 new backend tests and 3 page checks; it broke the change 6 ways and a test failed each time | in `backend/`, `uv run pytest` (192 passed), `uv run ruff check .` and `uv run ruff format --check .` (20 files); in `frontend/`, `npm run lint` (0 warnings and 0 errors), `npm run format:check`, `npm run build`, `uv run pytest` (216 passed), `uv run ruff check .` and `uv run ruff format --check .` (22 files); `docker compose up --build -d --wait` (three healthy), on my database from before the change; in a private window, as a guest, Soft rain was on the table with the pedal up |
 | Live site | Claude Code walked me through setting up the server one step at a time: the Oracle Always Free sign-up, an Ampere A1 with Ubuntu 24.04, an SSH key, Docker from Docker's own repository, ingress rules for ports 80 and 443, and a DuckDNS name. I did every sign-up, ran every command and typed the server's settings myself. After the first deploy it checked the site from outside with read-only requests (`http://` goes on to `https://`, HTTP/2, HSTS, the Let's Encrypt certificate until 7 Mar 2027, the three demo presets, ports 8000, 8080 and 8001 closed), and wrote the live address into the README and `PRODUCT.md` | the first deploy with the README's commands (four healthy containers, Caddy's "certificate obtained successfully"); from my computer, `curl -I http://psanter.duckdns.org` (`308` to `https://`), and `/health` and `/api/health` over HTTPS (`{"status":"ok"}`); after #59, the README's update commands (four healthy); opened https://psanter.duckdns.org in my browser: the page loaded and looked right |
+| Gemini on the live site | Claude Code explained that an API key's free tier is separate from my Google AI Pro plan, and that a key in a project with no billing account can't be charged; I made the key in Google AI Studio and typed it into the server's `.env` myself. In the first evaluation run, Google refused 3 of the 10 cases (`429`, 15 requests a minute), and the slice lines hid it: the injection slice had no line at all. Claude Code made the evaluation wait as long as Google asks and try again (Pydantic AI's `RetryOnModelErrors`, at most 5 tries, in the evaluation only), made each slice's line count the cases that didn't finish, wrote 2 tests and broke each change to see its test fail, and wrote the result into the README (an Evaluation row and notes, Try it live, Deploy, the server's limits, Course checkpoints, the test count) | on the server, after adding the key, `docker compose up -d --wait` (four healthy), the AI service's `AI_MODEL` was `google:gemini-3.5-flash-lite`, and `docker compose logs ai-service` showed three requests to Gemini answered `200 OK` and `suggest ok: requests=3 tool_calls=2 tokens=2936`; from `ai-service/` on my computer, `AI_MODEL=google:gemini-3.5-flash-lite EVAL_REPEAT=1 uv run python -m evals.run_evals` twice: before the change, 7 of 10 cases finished (21/21 assertions) and 3 got `429`; after it, 10 of 10 (30/30); in `ai-service/`, `uv run pytest` (64 passed), `uv run ruff check .` and `uv run ruff format --check .` (10 files) |
 
 ## Open-source contributions
 

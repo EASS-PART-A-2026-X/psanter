@@ -141,4 +141,5 @@ def test_the_evaluation_goes_through_the_guard():
     # would fool it, and its name would start "Ignore All": with the guard in the
     # evaluation's path, neither reaches it.
     report = run("test", repeat=1)
-    assert assertions_by_slice(report)["injection"] == (6, 6)
+    # assertions passed, assertions run, cases that did not finish
+    assert assertions_by_slice(report)["injection"] == [6, 6, 0]
