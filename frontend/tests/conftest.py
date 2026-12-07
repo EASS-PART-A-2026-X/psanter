@@ -437,6 +437,11 @@ SLIDERS = {
 PRETTY = {"C#": "C♯", "Eb": "E♭", "F#": "F♯", "Ab": "A♭", "Bb": "B♭"}
 
 
+# The demo presets a guest sees, in their order (backend/app/seed.py). The page opens
+# on the first; a new account starts with its own copies of them.
+DEMOS = ["The classic", "Soft rain", "Late study session", "Storm warning"]
+
+
 class App:
     """The page, with short names for its parts: the Mood, Shape, Play and Save
     panels all show the one sound on the table."""
@@ -464,7 +469,7 @@ class App:
         self.made = 0  # how many sounds play_sound() saved
 
     # --- the page ---
-    def open(self, presets: int = 3):
+    def open(self, presets: int = len(DEMOS)):
         self.page.goto(PLAY)
         expect(self.tickets).to_have_count(presets)
         expect(self.keys).to_be_visible()

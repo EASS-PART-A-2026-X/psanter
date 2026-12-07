@@ -7,7 +7,7 @@ from sqlmodel import select
 from app import db
 from app.main import app
 from app.models import Preset, PresetCreate
-from app.seed import SEED, seed_if_empty, update_the_demos
+from app.seed import SEED, seed_the_demos, update_the_demos
 
 ACCOUNT = {"username": "sunday", "password": "a long enough password"}
 DEMOS = [row["name"] for row in SEED]
@@ -50,7 +50,7 @@ def test_edits_and_deletes_survive_restart(tmp_path, monkeypatch):
     start(monkeypatch, url)
     with TestClient(app) as client:
         client.post("/auth/register", json=ACCOUNT)
-        first, second, _ = (p["id"] for p in client.get("/presets").json())
+        first, second, *_ = (p["id"] for p in client.get("/presets").json())
         client.patch(f"/presets/{first}", json={"density": 2})
         client.delete(f"/presets/{second}")
         browser = dict(client.cookies)
@@ -172,8 +172,8 @@ def test_a_database_from_before_presets_saved_their_instrument_is_upgraded(
 def test_seed_is_idempotent(session):
     for row in SEED:  # same rules as a POST body, including no unknown keys
         PresetCreate.model_validate(row)
-    assert seed_if_empty(session) == len(SEED)
-    assert seed_if_empty(session) == 0
+    assert seed_the_demos(session) == len(SEED)
+    assert seed_the_demos(session) == 0
 
 
 def soft_rain(client: TestClient) -> dict:
@@ -202,8 +202,39 @@ def test_a_demo_changed_in_the_code_changes_in_a_database_made_before(
     assert own["sustain_pedal"] is True  # the account's own copy stays its own
 
 
+def test_a_demo_added_to_the_code_reaches_a_database_made_before_it(
+    tmp_path, monkeypatch
+):
+    """The server's database had three demos when The classic was added to SEED."""
+    path = tmp_path / "app.db"
+    start(monkeypatch, f"sqlite:///{path}")
+    with TestClient(app) as client:
+        client.post("/auth/register", json=ACCOUNT)
+        old = sqlite3.connect(path)  # as it was before: no The classic anywhere
+        old.execute("DELETE FROM preset WHERE name = 'The classic'")
+        old.commit()
+        old.close()
+        # Then the account saved a sound of its own by that name, as mine did.
+        mine = {"name": "The classic", "mode": "dreamy", "key": "D"}
+        assert client.post("/presets", json=mine).status_code == 201
+
+    start(monkeypatch, f"sqlite:///{path}")  # the new code, on that database
+    with TestClient(app) as client:
+        demos = client.get("/presets").json()  # no cookie yet: what a guest sees
+        client.post("/auth/login", json=ACCOUNT)
+        own = names(client)
+    # Added last, so its id is the highest, but listed first: the page opens on it.
+    assert [demo["name"] for demo in demos] == DEMOS
+    assert demos[0]["id"] == max(demo["id"] for demo in demos)
+    added = {field: demos[0][field] for field in SEED[0]}
+    assert added == PresetCreate.model_validate(SEED[0]).model_dump()
+    # An account keeps its own list as it was, in the order it was made: it gets
+    # no new copy, and its own The classic stays last.
+    assert own == [*DEMOS[1:], "The classic"]
+
+
 def test_only_the_demos_named_in_the_code_are_updated(session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     rain = session.exec(select(Preset).where(Preset.name == "Soft rain")).one()
     rain.space, rain.layer = 0, "none"  # two fields off, as an older database could be
     # A demo from before accounts, which the code doesn't name.
@@ -212,7 +243,8 @@ def test_only_the_demos_named_in_the_code_are_updated(session):
     session.commit()
 
     assert update_the_demos(session) == 1
-    wanted = PresetCreate.model_validate(SEED[0]).model_dump()
+    [rain_row] = [row for row in SEED if row["name"] == "Soft rain"]
+    wanted = PresetCreate.model_validate(rain_row).model_dump()
     assert {field: getattr(rain, field) for field in wanted} == wanted
     assert (old.mode, old.key, old.space) == ("jazzy", "A", 40)
     assert update_the_demos(session) == 0  # nothing left to change

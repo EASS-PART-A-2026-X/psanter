@@ -19,16 +19,19 @@ FIELD = {
     "Loudness": "velocity",
     "Tone": "tone",
 }
-SOFT_RAIN = {
-    "density": 5,
+THE_CLASSIC = {
+    "density": 4,
     "spread": 2,
     "velocity": 64,
-    "tone": 35,
-    "space": 70,
-    "strum_ms": 40,
-    "attack_ms": 120,
-    "ring_s": 6,
+    "tone": 0,
+    "space": 100,
+    "strum_ms": 200,
+    "attack_ms": 30,
+    "ring_s": 10,
 }  # backend/app/seed.py
+# The touch tests first move Tone up its line: The classic's is 0, where a slide
+# to the centre would leave it as it is.
+TONE = 35
 
 
 def point(app, axis):
@@ -92,9 +95,9 @@ def values(app) -> dict[str, float]:
 
 
 def test_each_point_shows_the_sound_on_the_table(app):
-    # The page opens with the first preset, Soft rain, on the table.
-    assert {FIELD[axis]: v for axis, v in values(app).items()} == SOFT_RAIN
-    assert point(app, "Density").get_attribute("aria-valuetext") == "5 notes"
+    # The page opens with the first preset, The classic, on the table.
+    assert {FIELD[axis]: v for axis, v in values(app).items()} == THE_CLASSIC
+    assert point(app, "Density").get_attribute("aria-valuetext") == "4 notes"
     assert point(app, "Loudness").get_attribute("aria-valuemax") == "127"
     app.load("Storm warning")
     expect(point(app, "Density")).to_have_attribute("aria-valuenow", "6")
@@ -105,9 +108,9 @@ def test_keys_move_a_point_inside_its_limits(app):
     density = point(app, "Density")
     density.focus()
     density.press("ArrowUp")
-    assert value(app, "Density") == 6
-    density.press("ArrowLeft")
     assert value(app, "Density") == 5
+    density.press("ArrowLeft")
+    assert value(app, "Density") == 4
     density.press("End")
     assert value(app, "Density") == 6
     density.press("ArrowUp")  # already at the top: stays
@@ -125,11 +128,11 @@ def test_keys_move_a_point_inside_its_limits(app):
     assert value(app, "Attack") == 210
     ring = point(app, "Ring")
     ring.focus()
-    ring.press("ArrowUp")  # one step of 0.5 s
-    assert value(app, "Ring") == 6.5
-    expect(ring).to_have_attribute("aria-valuetext", "6.5 s")
+    ring.press("ArrowDown")  # one step of 0.5 s, down from the top
+    assert value(app, "Ring") == 9.5
+    expect(ring).to_have_attribute("aria-valuetext", "9.5 s")
     # The box beside the radar shows the point in hand, between its two ends.
-    expect(app.shape.locator(".axis-read")).to_have_text("Ring6.5 sshortlong")
+    expect(app.shape.locator(".axis-read")).to_have_text("Ring9.5 sshortlong")
 
 
 def test_keys_do_not_scroll_the_page(app):
@@ -148,8 +151,10 @@ def test_dragging_out_and_in_reaches_both_limits(app):
     assert value(app, "Loudness") == 127
     drag(app, "Loudness", "in")
     assert value(app, "Loudness") == 1
-    drag(app, "Ring", "out")
-    assert value(app, "Ring") == 10
+    drag(app, "Ring", "in")  # The classic's rings the longest
+    assert value(app, "Ring") == 0.5
+    drag(app, "Tone", "out")  # from the bottom of its range to the top
+    assert value(app, "Tone") == 100
     drag(app, "Spread", "in")
     assert value(app, "Spread") == 1
 
@@ -296,6 +301,7 @@ def test_one_finger_drags_a_point_without_scrolling(new_page, backend):
 
 def test_a_second_finger_does_not_take_over_the_drag(new_page, backend):
     app = App(new_page(), backend).open()
+    app.set_number("tone", TONE)
     touch = touchscreen(app.page)
     loudness, tone = point(app, "Loudness"), point(app, "Tone")
     loudness.scroll_into_view_if_needed()
@@ -305,11 +311,12 @@ def test_a_second_finger_does_not_take_over_the_drag(new_page, backend):
     touch("touchMove", mid, t)  # the first finger slides to the centre
     touch("touchEnd")
     assert value(app, "Loudness") == 1
-    assert value(app, "Tone") == SOFT_RAIN["tone"]  # untouched
+    assert value(app, "Tone") == TONE  # untouched
 
 
 def test_another_pointer_cannot_move_or_end_the_drag(new_page, backend):
     app = App(new_page(), backend).open()
+    app.set_number("tone", TONE)
     touch = touchscreen(app.page)
     loudness, tone = point(app, "Loudness"), point(app, "Tone")
     loudness.scroll_into_view_if_needed()
@@ -319,8 +326,8 @@ def test_another_pointer_cannot_move_or_end_the_drag(new_page, backend):
     touch("touchStart", v, t)
     touch("touchMove", v, mid)
     assert (value(app, "Loudness"), value(app, "Tone")) == (
-        SOFT_RAIN["velocity"],
-        SOFT_RAIN["tone"],
+        THE_CLASSIC["velocity"],
+        TONE,
     )
     touch("touchEnd")
     # While a finger drags, a mouse click on the chart (a touch-screen laptop has

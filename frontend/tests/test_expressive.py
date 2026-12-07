@@ -8,7 +8,7 @@ pass when the test says, not in real time."""
 
 import re
 
-from conftest import App
+from conftest import DEMOS, App
 from playwright.sync_api import expect
 
 MOODS = [
@@ -169,7 +169,7 @@ def test_a_note_points_to_the_button_20_seconds_after_the_first_click(
 
     # Once only: not after a reload either.
     app.page.reload()
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     app.focus_page()
     app.page.clock.run_for(60_000)
     expect(note(app)).to_have_count(0)
