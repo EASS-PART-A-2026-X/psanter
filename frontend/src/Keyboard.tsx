@@ -29,6 +29,11 @@ import type { SoundSettings, Voice } from "./sound.ts";
 const LOWEST_OCTAVE = 2;
 const HIGHEST_OCTAVE = 5;
 const SOFTEST_CLICK = 40; // a click at the very top of a key
+// A MIDI sustain pedal sends 0 to 127 for how far down it is. A plain footswitch
+// only sends 0 and 127; a half-damper pedal sends the values between too. The ends
+// of its travel count as fully up and fully down: a pedal at rest may send a little.
+const PEDAL_UP = 8; // this or less: up
+const PEDAL_DOWN = 120; // this or more: all the way down
 
 // The number keys play the three good next chords, in the order they are
 // numbered under the keyboard. The number pad works too.
@@ -57,6 +62,12 @@ const LAST_C_OCTAVE = 7; // C7, the last key, is the C of octave 7
 
 // A touch screen has no letter keys to print on the piano keys.
 const TOUCH = "(hover: none)";
+
+/** How far down a MIDI sustain pedal is, from 0 (up) to 1 (all the way down). */
+function pedalDepth(value: number): number {
+  const depth = (value - PEDAL_UP) / (PEDAL_DOWN - PEDAL_UP);
+  return Math.min(1, Math.max(0, depth));
+}
 
 /** A click low on a key is a hard hit, and high on it a soft one. */
 function strengthOfClick(event: PointerEvent<HTMLButtonElement>): number {
@@ -119,8 +130,9 @@ function Keyboard({
   const midi = useRef<MIDIAccess | null>(null); // the browser's MIDI connection
   // The sounding notes of each source. Not state: the screen does not show them.
   const voices = useRef(new Map<string, Voice[]>());
-  // A MIDI piano's own sustain pedal, and the notes it keeps ringing meanwhile.
-  const pedalDown = useRef(false);
+  // A MIDI piano's own sustain pedal: how far down it is, 0 (up) to 1 (down), and
+  // the notes it keeps ringing meanwhile.
+  const pedal = useRef(0);
   const waitingForPedal = useRef<Voice[][]>([]);
 
   const chordOf = (pressed: number) => chordMap.chords[pressed - FIRST_KEY];
@@ -150,8 +162,11 @@ function Keyboard({
     voices.current.delete(source);
     if (sustainPedal) {
       // The preset's pedal is always down: the notes ring out by themselves.
-    } else if (pedalDown.current) {
+    } else if (pedal.current > 0) {
+      // Held by the piano's pedal: all the way down, the notes ring until it
+      // comes up; partly down, they fade, more slowly than a release.
       waitingForPedal.current.push(sounding);
+      if (pedal.current < 1) releaseChord(sounding, pedal.current);
     } else {
       releaseChord(sounding);
     }
@@ -162,11 +177,13 @@ function Keyboard({
     });
   }
 
-  function movePedal(down: boolean) {
-    pedalDown.current = down;
-    if (down) return;
-    for (const group of waitingForPedal.current) releaseChord(group);
-    waitingForPedal.current = [];
+  /** The pedal moved to `depth`, 0 (up) to 1 (down). Lifting it lets the notes it
+   * holds fade sooner; all the way up, they fade as from a released key. */
+  function movePedal(depth: number) {
+    pedal.current = depth;
+    if (depth === 1) return; // all the way down: they ring on
+    for (const group of waitingForPedal.current) releaseChord(group, depth);
+    if (depth === 0) waitingForPedal.current = [];
   }
 
   async function connectMidi() {
@@ -219,7 +236,7 @@ function Keyboard({
     // If the window loses focus, the key-up never arrives: let go of everything.
     function onBlur() {
       for (const source of [...voices.current.keys()]) noteOff(source);
-      movePedal(false);
+      movePedal(0);
     }
     // A MIDI message is three numbers: what happened, which key, how hard.
     function onMidiMessage(event: MIDIMessageEvent) {
@@ -234,7 +251,7 @@ function Keyboard({
       } else if (kind === 0x80 || kind === 0x90) {
         noteOff(`midi-${key}`); // a note-on with strength 0 also means "released"
       } else if (kind === 0xb0 && key === 64) {
-        movePedal(value >= 64); // controller 64 is the sustain pedal
+        movePedal(pedalDepth(value)); // controller 64 is the sustain pedal
       }
     }
     // A piano plugged in or pulled out later: list the pianos again. The new
@@ -246,7 +263,7 @@ function Keyboard({
       for (const source of [...voices.current.keys()]) {
         if (source.startsWith("midi-")) noteOff(source);
       }
-      movePedal(false);
+      movePedal(0);
     }
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
