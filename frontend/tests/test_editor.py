@@ -64,7 +64,7 @@ def test_the_page_opens_with_the_first_preset_on_the_table(app):
     assert app.chosen_key() == "D"
     expect(app.hero.locator(".theory")).to_have_text("D Lydian")
     assert shape(app) == SOFT_RAIN
-    expect(app.pedal()).to_have_attribute("aria-pressed", "true")
+    expect(app.pedal()).to_have_attribute("aria-pressed", "false")  # up at first
     expect(app.name).to_have_value("Soft rain")
     expect(app.ticket("Soft rain")).to_have_class(ON)
     assert what_plays(app) == ("piano", "strings", "40")  # backend/app/seed.py

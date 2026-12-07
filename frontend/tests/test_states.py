@@ -64,10 +64,12 @@ def test_empty_list_says_what_to_do_first(app):
         )
     ).to_be_visible()
     expect(app.name).to_be_visible()
-    # With nothing saved, the table holds dreamy's starting sound in C.
+    # With nothing saved, the table holds dreamy's starting sound in C,
+    # with the pedal up, unlike dreamy's.
     expect(app.origin).to_have_text("Not saved")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
     assert app.chosen_key() == "C"
+    expect(app.pedal()).to_have_attribute("aria-pressed", "false")
     expect(app.keys).to_be_visible()
 
 

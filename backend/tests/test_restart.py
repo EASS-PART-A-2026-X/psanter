@@ -2,11 +2,12 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlmodel import select
 
 from app import db
 from app.main import app
-from app.models import PresetCreate
-from app.seed import SEED, seed_if_empty
+from app.models import Preset, PresetCreate
+from app.seed import SEED, seed_if_empty, update_the_demos
 
 ACCOUNT = {"username": "sunday", "password": "a long enough password"}
 DEMOS = [row["name"] for row in SEED]
@@ -173,3 +174,45 @@ def test_seed_is_idempotent(session):
         PresetCreate.model_validate(row)
     assert seed_if_empty(session) == len(SEED)
     assert seed_if_empty(session) == 0
+
+
+def soft_rain(client: TestClient) -> dict:
+    return next(p for p in client.get("/presets").json() if p["name"] == "Soft rain")
+
+
+def test_a_demo_changed_in_the_code_changes_in_a_database_made_before(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "app.db"
+    start(monkeypatch, f"sqlite:///{path}")
+    with TestClient(app) as client:
+        client.post("/auth/register", json=ACCOUNT)  # with its own copy of Soft rain
+    # Soft rain as stored before its pedal went up: the demo and the account's copy.
+    old = sqlite3.connect(path)
+    old.execute("UPDATE preset SET sustain_pedal = 1 WHERE name = 'Soft rain'")
+    old.commit()
+    old.close()
+
+    start(monkeypatch, f"sqlite:///{path}")  # the new code, on that database
+    with TestClient(app) as client:
+        demo = soft_rain(client)  # no cookie yet: what a guest sees
+        client.post("/auth/login", json=ACCOUNT)
+        own = soft_rain(client)
+    assert demo["sustain_pedal"] is False  # the demo follows the code
+    assert own["sustain_pedal"] is True  # the account's own copy stays its own
+
+
+def test_only_the_demos_named_in_the_code_are_updated(session):
+    seed_if_empty(session)
+    rain = session.exec(select(Preset).where(Preset.name == "Soft rain")).one()
+    rain.space, rain.layer = 0, "none"  # two fields off, as an older database could be
+    # A demo from before accounts, which the code doesn't name.
+    old = Preset.model_validate({"name": "Old favourite", "mode": "jazzy", "key": "A"})
+    session.add_all([rain, old])
+    session.commit()
+
+    assert update_the_demos(session) == 1
+    wanted = PresetCreate.model_validate(SEED[0]).model_dump()
+    assert {field: getattr(rain, field) for field in wanted} == wanted
+    assert (old.mode, old.key, old.space) == ("jazzy", "A", 40)
+    assert update_the_demos(session) == 0  # nothing left to change

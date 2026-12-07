@@ -29,12 +29,13 @@ import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
 
 // The sound on the table before any preset is loaded: dreamy's starting sound, on
-// the Classical piano.
+// the Classical piano, with the pedal up like the first demo preset.
 const FIRST_SOUND: PresetInput = {
   name: "",
   mode: "dreamy",
   key: "C",
   ...moodOf("dreamy").start,
+  sustain_pedal: false,
   instrument: "piano",
   layer: "none",
   layer_level: LAYER_LEVEL.first,
