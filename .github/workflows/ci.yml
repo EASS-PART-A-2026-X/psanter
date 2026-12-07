@@ -126,6 +126,65 @@ jobs:
       - if: always()
         run: docker compose down -v
 
+  deploy:
+    name: deploy (behind Caddy, over HTTPS)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # As on the server: every docker compose command uses both files. Let's Encrypt
+      # can't check a name that only this machine has, so for "localhost" Caddy signs
+      # the certificate itself, with its own authority.
+      COMPOSE_FILE: compose.yaml:compose.deploy.yaml
+      SITE_ADDRESS: localhost
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 180
+      - name: Over HTTPS through Caddy, as a visitor
+        run: |
+          # Trust Caddy's own authority, so that curl checks the certificate.
+          docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt
+          https() { curl --fail --silent --show-error --cacert caddy-root.crt "$@"; }
+          # http:// is sent on to https://.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' \
+            http://localhost/health)" = "308 https://localhost/health"
+          https https://localhost/health      # the page's nginx
+          https https://localhost/api/health  # the backend, through nginx
+          # Browsers keep to HTTPS, and aren't offered HTTP/3 (its UDP port is closed).
+          https --output /dev/null --dump-header headers.txt https://localhost/
+          cat headers.txt
+          grep --quiet --ignore-case '^strict-transport-security: max-age=31536000' headers.txt
+          if grep --quiet --ignore-case '^alt-svc:' headers.txt; then
+            echo "Caddy must not offer HTTP/3: its UDP port is closed on the server."
+            exit 1
+          fi
+          # The sign-in cookie may only travel over HTTPS. curl then sends it back over
+          # HTTPS only, as a browser does, so Ask AI also proves that it came back.
+          https --cookie-jar cookies.txt --dump-header register.txt \
+            --json '{"username": "deploy", "password": "deploy-password"}' \
+            https://localhost/api/auth/register
+          grep --quiet --ignore-case '^set-cookie: psanter_session=.*; secure' register.txt
+          https --cookie cookies.txt --json '{"description": "rainy night, a bit sad"}' \
+            https://localhost/api/presets/suggest
+      - name: From another address, only Caddy answers
+        run: |
+          # This machine's own network address: like reaching the server from outside.
+          ip=$(hostname -I | cut -d ' ' -f 1)
+          curl --fail --silent --show-error --output /dev/null "http://$ip/health"
+          for port in 8000 8080 8001; do
+            if curl --silent --max-time 3 "http://$ip:$port/health"; then
+              echo "Port $port must not answer at $ip."
+              exit 1
+            fi
+          done
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+
   audit:
     name: audit (known vulnerabilities)
     # Advisory: a newly published advisory can turn this red with no code change.

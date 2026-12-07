@@ -1,0 +1,18 @@
+# Caddy, in front of Psanter on the server. compose.deploy.yaml starts it.
+{
+	servers {
+		# HTTP/1.1 and HTTP/2 only. HTTP/3 needs UDP port 443, which the server's
+		# firewall keeps closed, so Caddy shouldn't offer it to browsers.
+		protocols h1 h2
+	}
+}
+
+# The site's name, from SITE_ADDRESS in .env. For a public name, Caddy gets the
+# certificate itself and sends http:// to https://.
+{$SITE_ADDRESS} {
+	# Browsers that have been here once use only https:// for a year, even if a
+	# link or a typed address says http://.
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip # smaller replies: the page's JavaScript and CSS shrink a lot
+	reverse_proxy frontend:8080
+}
