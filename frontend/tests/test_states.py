@@ -6,12 +6,16 @@ after the real backend has done the work. The page's api.ts still runs for real.
 """
 
 import json
+import re
 
 import pytest
 from conftest import API, URL, App, signed_in
 from playwright.sync_api import expect
 
 LIST = "**/presets?offset=0*"
+LIT = re.compile(r"\blit\b")
+# The page under a name other than localhost, as a player sees the live site.
+LIVE = "http://psanter.test"
 
 
 def opened_with(page, backend, route=None, handler=None) -> App:
@@ -82,7 +86,7 @@ def test_a_500_on_the_list_is_said_in_words_and_nothing_else_shows(new_page, bac
     )
     expect(app.save.get_by_role("alert").locator("span")).to_have_text(
         "The backend failed (error 500). Check the backend's terminal for the cause, "
-        "then reload this page."
+        "then try again."
     )
     expect(app.tickets).to_have_count(0)
     expect(app.keys).to_have_count(0)  # no chords to play without the backend
@@ -132,7 +136,7 @@ def test_an_error_page_from_a_server_in_between_says_the_backend_is_not_answerin
     )
     expect(app.save.get_by_role("alert").locator("span")).to_have_text(
         f"The backend is not answering (error {status}). Start it (uv run fastapi dev "
-        "in backend/) and reload this page."
+        "in backend/), then try again."
     )
 
 
@@ -140,7 +144,7 @@ def test_a_backend_that_hangs_shows_loading_then_too_slow(new_page, backend):
     app = opened_with(new_page(), backend, LIST, lambda route: None)  # never answered
     expect(app.save.get_by_text("Loading presets…")).to_be_visible()
     expect(app.save.get_by_role("alert").locator("span")).to_have_text(
-        "The backend took too long to answer. Reload this page to try again.",
+        "The backend took too long to answer. Try again.",
         timeout=15_000,  # the page gives up after 10 seconds
     )
 
@@ -154,6 +158,62 @@ def test_reload_list_recovers_without_reloading_the_page(new_page, backend):
     expect(app.tickets).to_have_count(3)
     expect(alert).to_have_count(0)
     expect(app.keys).to_be_visible()  # and the chords come with the list
+
+
+def test_the_play_panel_says_why_and_tries_again_when_the_list_fails(new_page, backend):
+    app = opened_with(new_page(), backend, LIST, lambda route: route.abort())
+    alert = app.kb.get_by_role("alert")
+    expect(alert).to_contain_text("Can't reach the backend")
+    expect(app.kb).not_to_have_class(LIT)  # nothing to play: not the next step yet
+    app.page.unroute(LIST)
+    alert.get_by_role("button", name="Try again").click()
+    expect(app.keys).to_be_visible()
+    expect(alert).to_have_count(0)
+    expect(app.tickets).to_have_count(3)
+    expect(app.origin).to_have_text("Soft rain")  # the first preset, as on a good start
+    expect(app.kb).to_have_class(LIT)
+
+
+def as_the_live_site(page):
+    """Serve the page at LIVE: the frontend's server answers for it."""
+    page.route(
+        f"{LIVE}/**",
+        lambda route: route.fulfill(
+            response=route.fetch(url=URL + route.request.url.removeprefix(LIVE))
+        ),
+    )
+    return page
+
+
+# The live site's backend lets the page read its replies.
+FROM_LIVE = {
+    "Access-Control-Allow-Origin": LIVE,
+    "Access-Control-Allow-Credentials": "true",
+}
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        (
+            lambda route: route.abort(),
+            "Can't reach Psanter's server. Check your connection, then try again.",
+        ),
+        (
+            lambda route: route.fulfill(status=500, body="boom", headers=FROM_LIVE),
+            "Psanter's server ran into a problem (error 500). Try again in a minute.",
+        ),
+    ],
+    ids=["unreachable", "500"],
+)
+def test_a_player_on_the_live_site_is_not_told_how_to_run_the_servers(
+    new_page, backend, reply, said
+):
+    page = as_the_live_site(new_page())
+    page.route(LIST, reply)
+    page.goto(LIVE)
+    save = page.get_by_role("region", name="Save")
+    expect(save.get_by_role("alert").locator("span")).to_have_text(said)
 
 
 # --- writes ---
@@ -201,13 +261,11 @@ def test_a_lost_reply_after_a_write_says_it_may_have_been_saved(app):
     save_as_new(app, "Lost reply")
     expect(app.save.get_by_role("alert")).to_have_text(
         "No reply from the backend, so the preset may or may not have been saved. "
-        "Check that the backend is running, then reload this page before you try again."
+        "Look for it in the list before you try again."
     )
     expect(app.name).to_have_value("Lost reply")  # the draft stays
     assert app.notice.inner_text() == ""  # no success claimed
-    # It was saved: reloading, as the message says, shows it once.
-    app.page.unroute("**/presets")
-    app.page.reload()
+    # It was saved: the page reloads the list by itself, and the list shows it once.
     expect(app.ticket("Lost reply")).to_have_count(1)
 
 
@@ -294,6 +352,42 @@ def test_the_chord_map_recovers_after_a_failure(new_page, backend):
     expect(app.kb.get_by_role("alert")).to_have_count(0)
 
 
+def test_a_chord_map_that_failed_first_can_be_asked_for_again(new_page, backend):
+    calls = []
+
+    def fail_the_first(route):
+        calls.append(1)
+        if len(calls) == 1:
+            route.fulfill(status=500, body="x")
+        else:
+            route.continue_()
+
+    app = opened_with(new_page(), backend, "**/chord-map*", fail_the_first)
+    alert = app.kb.get_by_role("alert")
+    expect(alert).to_contain_text("The backend failed (error 500)")
+    alert.get_by_role("button", name="Try again").click()
+    expect(app.keys).to_be_visible()
+    expect(alert).to_have_count(0)
+
+
+def test_chords_that_fail_later_can_be_asked_for_again(app):
+    app.page.route("**/chord-map*", lambda route: route.fulfill(status=500, body="x"))
+    app.set_number("density", 2)  # new chords are asked for, and fail
+    alert = app.kb.get_by_role("alert")
+    expect(alert).to_contain_text("The backend failed (error 500)")
+    expect(app.keys).to_be_hidden()
+    # Nor is the player told to press keys that are hidden.
+    expect(app.kb.locator(".readout")).to_be_hidden()
+    retry = alert.get_by_role("button")
+    retry.click()
+    expect(retry).to_have_text("Try again")  # it failed again, and can be pressed again
+    expect(alert).to_contain_text("The backend failed (error 500)")
+    app.page.unroute("**/chord-map*")
+    retry.click()
+    expect(app.keys).to_be_visible()
+    expect(alert).to_have_count(0)
+
+
 # --- edge cases found by QA ---
 
 
@@ -323,11 +417,10 @@ def test_a_lost_reply_after_a_delete_says_deleted_not_saved(app):
     app.save.get_by_role("button", name="Confirm: delete Storm warning").click()
     expect(app.save.get_by_role("alert")).to_have_text(
         "No reply from the backend, so the preset may or may not have been deleted. "
-        "Check that the backend is running, then reload this page before you try again."
+        "Look for it in the list before you try again."
     )
     assert all(p["id"] != storm_id for p in app.backend.presets())  # it was deleted
-    app.page.unroute(f"**/presets/{storm_id}")
-    app.page.reload()
+    # The page reloads the list by itself: the ticket is gone.
     expect(app.tickets).to_have_count(2)
 
 

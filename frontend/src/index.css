@@ -444,6 +444,9 @@ input[type="checkbox"] {
   font: 600 12px var(--font-cond);
   text-transform: uppercase;
   cursor: pointer;
+  /* A key shows its own press: the browser's flash on a tap would cover the black
+     keys beside it too. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Real ivory ages unevenly: each white key has its own, barely different tint
@@ -549,6 +552,11 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   min-height: 38px;
+}
+
+/* display: flex above would show it anyway: hidden means hidden, and not read out. */
+.readout[hidden] {
+  display: none;
 }
 
 .idle-hint {
@@ -1050,6 +1058,12 @@ kbd {
   color: var(--muted);
 }
 
+/* On a phone or a tablet, a next chord off the keys shown names its key and which way. */
+.note-away {
+  font: 700 12px var(--font-cond);
+  letter-spacing: 0.06em;
+}
+
 /* The "?" next to a field's name: a small ink square, like a printer's mark.
    Its note opens just below it, on hover, on keyboard focus or on a tap. */
 .hint {
@@ -1285,6 +1299,12 @@ kbd {
   width: 14px;
   height: 14px;
   color: var(--accent);
+}
+
+/* "Back to my sound", on the preset's line while it can undo. */
+.back-link {
+  min-height: 28px;
+  font-size: 13px;
 }
 
 /* The sunburst and the halftone dots behind the mood's name. */
@@ -2295,14 +2315,24 @@ kbd {
   --line: var(--ink);
 }
 
-.p-shape:has(.preset-load:focus-visible) {
-  --line: var(--accent);
-}
-
 .ticket.on .p-shape {
   --line: var(--ink);
   filter: drop-shadow(1.5px 0 0 var(--line)) drop-shadow(-1.5px 0 0 var(--line))
     drop-shadow(0 1.5px 0 var(--line)) drop-shadow(0 -1.5px 0 var(--line))
+    drop-shadow(3px 3px 0 var(--pi));
+}
+
+/* Keyboard focus, on every ticket, the loaded one included: the outline takes the
+   mood's ink and gets thicker. After the rules above, and weightier, so it wins. */
+.ticket .p-shape:has(.preset-load:focus-visible) {
+  --line: var(--accent);
+  filter: drop-shadow(2.5px 0 0 var(--line)) drop-shadow(-2.5px 0 0 var(--line))
+    drop-shadow(0 2.5px 0 var(--line)) drop-shadow(0 -2.5px 0 var(--line));
+}
+
+.ticket.on .p-shape:has(.preset-load:focus-visible) {
+  filter: drop-shadow(2.5px 0 0 var(--line)) drop-shadow(-2.5px 0 0 var(--line))
+    drop-shadow(0 2.5px 0 var(--line)) drop-shadow(0 -2.5px 0 var(--line))
     drop-shadow(3px 3px 0 var(--pi));
 }
 
@@ -2568,13 +2598,21 @@ kbd {
   }
 }
 
-/* On a wide screen the keyboard fills the bottom of the window: the message waits
-   in the corner, away from the middle keys. */
+/* On a wide screen the keyboard and its tools fill the bottom of the window: the
+   message comes down from the top instead, into the header's empty middle. */
 @media (min-width: 981px) {
   .toast {
-    left: auto;
-    right: 24px;
-    margin-inline: 0;
+    top: 10px;
+    bottom: auto;
+    max-width: min(640px, calc(100% - 520px));
+    animation-name: toast-down;
+  }
+}
+
+@keyframes toast-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
   }
 }
 
@@ -2640,4 +2678,92 @@ kbd {
 
 :root[data-theme="dark"] .mm-item {
   --ti: var(--td);
+}
+
+/* ----- A laptop screen: the whole instrument without scrolling ----- */
+
+/* Up to 920px tall (1366x768, 1280x800, 1536x864, 1440x900), the keys, the next
+   chords under them and the Sound row all fit in the window: the Shape plate gets
+   lower, and the chord's line moves up beside the Play tag. */
+@media (min-width: 981px) and (max-height: 920px) {
+  .wrap {
+    padding-block-start: 12px;
+    gap: 14px;
+  }
+
+  .main {
+    gap: 14px;
+  }
+
+  .top-row .plate > .in {
+    padding-block: 14px 16px;
+    gap: 10px;
+  }
+
+  .radar svg {
+    max-width: 260px;
+  }
+
+  .shape-side {
+    gap: 10px;
+  }
+
+  .axis-read {
+    min-height: 66px;
+    padding: 8px 12px;
+  }
+
+  .ar-name {
+    font-size: 18px;
+  }
+
+  .side-block {
+    gap: 6px;
+  }
+
+  .key-piano {
+    height: 60px;
+  }
+
+  .play-plate > .in {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 20px;
+    padding-block: 14px 16px;
+    gap: 10px;
+  }
+
+  .play-plate > .in > *,
+  .play-plate .keyboard-panel > * {
+    grid-column: 1 / -1;
+  }
+
+  /* Its parts join the plate's own grid, so the line can share the tag's row. */
+  .play-plate .keyboard-panel {
+    display: contents;
+  }
+
+  .play-plate > .in > .sec-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .play-plate .sec-head .rule {
+    display: none;
+  }
+
+  .play-plate .kb-say {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 0;
+  }
+
+  .play-plate .readout {
+    min-height: 34px;
+  }
+
+  /* What is left of the window's height under the plates above: the tools row
+     ends inside it, from 720 px tall. */
+  .keys {
+    height: clamp(140px, calc(100dvh - 584px), 240px);
+  }
 }

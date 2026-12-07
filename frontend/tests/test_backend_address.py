@@ -38,6 +38,11 @@ def frontend_with():
         wait_until(lambda: not answers(PAGE), "the second frontend to stop")
 
 
+def save_alert(page):
+    """The Save panel's alert: the Play panel shows the same problem."""
+    return page.get_by_role("region", name="Save").get_by_role("alert").locator("span")
+
+
 @pytest.fixture
 def backend_8011(tmp_path_factory):
     server = Backend(tmp_path_factory.mktemp("backend"), port=8011, origin=PAGE)
@@ -62,9 +67,9 @@ def test_an_address_without_http_says_it_cannot_reach(
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(PAGE)
-    expect(page.get_by_role("alert").locator("span")).to_have_text(
+    expect(save_alert(page)).to_have_text(
         "Can't reach the backend at localhost:8011. Start it (uv run fastapi dev in "
-        "backend/) and reload this page."
+        "backend/), then try again."
     )
     assert errors == []
 
@@ -75,7 +80,7 @@ def test_an_address_that_is_not_the_backend_is_named(
     frontend_with("http://localhost:5184")  # the frontend itself, by mistake
     page = new_page()
     page.goto(PAGE)
-    expect(page.get_by_role("alert").locator("span")).to_have_text(
+    expect(save_alert(page)).to_have_text(
         "The service at http://localhost:5184 did not answer like the Psanter backend. "
         "Check VITE_BACKEND_URL in frontend/.env."
     )
@@ -131,9 +136,9 @@ def test_behind_the_pages_own_server_a_stopped_backend_names_docker_compose(
         ),
     )
     page.goto(PAGE)
-    expect(page.get_by_role("alert").locator("span")).to_have_text(
-        "The backend is not answering (error 502). Start it (docker compose up) and "
-        "reload this page."
+    expect(save_alert(page)).to_have_text(
+        "The backend is not answering (error 502). Start it (docker compose up), then "
+        "try again."
     )
 
 
@@ -146,7 +151,6 @@ def test_behind_the_pages_own_server_127_0_0_1_is_not_called_the_wrong_address(
     page = new_page()
     page.route(is_api, lambda route: route.abort())
     page.goto("http://127.0.0.1:5184")
-    expect(page.get_by_role("alert").locator("span")).to_have_text(
-        "Can't reach the backend at /api. Start it (docker compose up) and reload "
-        "this page."
+    expect(save_alert(page)).to_have_text(
+        "Can't reach the backend at /api. Start it (docker compose up), then try again."
     )

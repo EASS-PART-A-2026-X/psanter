@@ -24,6 +24,7 @@ import Keyboard from "./Keyboard.tsx";
 import MoodHero from "./MoodHero.tsx";
 import { LAYER_LEVEL } from "./instruments.ts";
 import { inkThePage, moodOf, prettyKey } from "./moods.ts";
+import RetryAlert from "./RetryAlert.tsx";
 import SavePanel from "./SavePanel.tsx";
 import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
@@ -71,6 +72,27 @@ type Snapshot = {
   shaped: boolean;
 };
 
+/** A button in a message, such as the Undo of a save. */
+type NoticeAction = { label: string; run: () => Promise<void> };
+
+/** A message about a failed call, ready to show. */
+const problemText = (problem: unknown) =>
+  problem instanceof ApiError
+    ? problem.message
+    : "Something went wrong on this page. Try again.";
+
+/** True while the player types in a text field, where Ctrl+Z undoes the typing. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  return (
+    target instanceof HTMLInputElement &&
+    !["range", "radio", "checkbox", "button"].includes(target.type)
+  );
+}
+
 function App() {
   // null means the first reply has not arrived yet.
   const [presets, setPresets] = useState<Preset[] | null>(null);
@@ -88,9 +110,11 @@ function App() {
   const [undo, setUndo] = useState<Snapshot | null>(null);
   // A run of mood picks keeps the sound from before the first one.
   const moodRun = useRef(false);
+  // canUndo: the message offers "Back to my sound"; action: another button.
   const [notice, setNotice] = useState<{
     text: string;
     canUndo: boolean;
+    action?: NoticeAction;
     at: number;
   } | null>(null);
   const [toastShown, setToastShown] = useState(false);
@@ -98,6 +122,8 @@ function App() {
   const [stampId, setStampId] = useState<number | null>(null);
   const [chordMap, setChordMap] = useState<ChordMap | null>(null);
   const [chordMapError, setChordMapError] = useState<string | null>(null);
+  // Counts the requests for a chord map: only the newest one's reply is used.
+  const chordMapAsk = useRef(0);
   const [accountRequest, setAccountRequest] = useState(0);
   const [askRequest, setAskRequest] = useState(0);
   // Where a guest's "Sign in" came from, so signing in goes back there.
@@ -120,31 +146,29 @@ function App() {
   // The page's accent is the ink of the mood that is playing.
   useEffect(() => inkThePage(mode), [mode]);
 
+  /** Ask for the chord map of the sound on the table. A reply that arrives after
+   * a newer request was sent is out of date, and ignored. */
+  async function askChordMap() {
+    const ask = ++chordMapAsk.current;
+    try {
+      const map = await getChordMap(mode, key, density, spread);
+      if (ask !== chordMapAsk.current) return;
+      setChordMap(map);
+      setChordMapError(null);
+    } catch (problem) {
+      if (ask !== chordMapAsk.current) return;
+      // The old map stays, so the keyboard keeps its place; it is told why it
+      // must not play, and hides its keys until a good map arrives.
+      setChordMapError(problemText(problem));
+    }
+  }
+
   // The notes depend on these four values only. Ask the backend again when one
   // changes, and keep the old map on screen until the new one arrives.
   useEffect(() => {
-    if (!listLoaded) return;
-    let outdated = false; // a newer request was sent: ignore this reply
-    getChordMap(mode, key, density, spread).then(
-      (map) => {
-        if (outdated) return;
-        setChordMap(map);
-        setChordMapError(null);
-      },
-      (problem) => {
-        if (outdated) return;
-        // The old map stays, so the keyboard keeps its place; it is told why it
-        // must not play, and hides its keys until a good map arrives.
-        setChordMapError(
-          problem instanceof ApiError
-            ? problem.message
-            : "Something went wrong in the page. Reload it and try again.",
-        );
-      },
-    );
-    return () => {
-      outdated = true;
-    };
+    if (listLoaded) void askChordMap();
+    // askChordMap reads only these values and refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listLoaded, mode, key, density, spread]);
 
   /** Show a new list. A preset that is gone is no longer the loaded one. */
@@ -161,28 +185,38 @@ function App() {
     return result;
   }
 
+  /** The first list: its first preset goes on the table, unless the player has
+   * already begun. The keys wait for it. */
+  async function loadFirstList() {
+    const list = showList(await loadPresets());
+    if (list && list.length > 0 && !touched.current) {
+      setSound(soundOf(list[0]));
+      setLoadedId(list[0].id);
+    }
+  }
+
+  /** The list again, as the backend holds it now. */
+  const reloadList = () =>
+    listLoaded ? loadPresets().then(showList) : loadFirstList();
+
   useEffect(() => {
-    loadPresets().then((result) => {
-      const list = showList(result);
-      // The first preset goes on the table, unless the player has already begun.
-      if (list && list.length > 0 && !touched.current) {
-        setSound(soundOf(list[0]));
-        setLoadedId(list[0].id);
-      }
-    });
+    void loadFirstList();
     // A failure here also fails the list, which says why: treat it as a guest.
     getAccount().then(setAccount, () => setAccount(null));
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A message: read out at once, and shown for a while at the bottom of the page.
-  function say(text: string, canUndo = false) {
-    setNotice({ text, canUndo, at: Date.now() });
+  // A message: read out at once, and shown for a while at the edge of the page.
+  function say(text: string, canUndo = false, action?: NoticeAction) {
+    setNotice({ text, canUndo, action, at: Date.now() });
     setToastShown(true);
   }
 
   useEffect(() => {
     if (!notice) return;
-    const wait = notice.canUndo ? 10_000 : 2600 + notice.text.length * 45;
+    const wait =
+      notice.canUndo || notice.action ? 10_000 : 2600 + notice.text.length * 45;
     let timer = setTimeout(function hide() {
       // Stays while the pointer or the keyboard is on it.
       if (toast.current?.matches(":hover, :focus-within")) {
@@ -223,12 +257,34 @@ function App() {
     say("Back to your sound.");
   }
 
-  /** The player shaped the sound themselves. */
+  // Ctrl+Z (Cmd+Z on a Mac) is "Back to my sound" too, except in a text field,
+  // where it undoes the typing.
+  useEffect(() => {
+    if (!undo) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) {
+        return;
+      }
+      if (event.key.toLowerCase() !== "z" && event.code !== "KeyZ") return;
+      if (isTyping(event.target)) return;
+      event.preventDefault();
+      backToMySound();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // backToMySound reads only undo and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undo]);
+
+  /** The player shaped the sound themselves. What "Back to my sound" kept is
+   * older than this change, so it would lose it: it goes. */
   function shape(change: Partial<PresetInput>, isShape = true) {
     touched.current = true;
     moodRun.current = false;
     setSound((before) => ({ ...before, ...change }));
     if (isShape) setShaped(true);
+    setUndo(null);
+    if (notice?.canUndo) setToastShown(false);
   }
 
   function chooseMood(next: Mode) {
@@ -281,13 +337,27 @@ function App() {
     showList(await loadPresets());
   }
 
-  /** A write that may find the sign-in gone: show the guest's view, then say why. */
+  /** A write that fails shows the list as the backend holds it now, then says
+   * why: the sign-in may have ended (the guest's view), the preset may be gone
+   * (deleted in another tab), or the write may have happened without a reply. */
   async function write<T>(action: () => Promise<T>): Promise<T> {
     try {
       return await action();
     } catch (problem) {
       if (isSignedOut(problem)) await signedOutElsewhere();
+      // The sentence shows at once; the list follows when it arrives.
+      else void loadPresets().then(showList);
       throw problem;
+    }
+  }
+
+  /** Run a message's Undo. It hides the message, so it runs once. */
+  async function runAction(action: NoticeAction) {
+    setToastShown(false);
+    try {
+      await action.run();
+    } catch (problem) {
+      say(problemText(problem));
     }
   }
 
@@ -307,17 +377,46 @@ function App() {
 
   async function update() {
     if (loadedId === null) return;
+    const before = loaded; // the preset as it was stored
     const stored = await write(() => updatePreset(loadedId, sound));
     setSound(soundOf(stored));
     setShaped(false);
     stamp(stored.id);
-    await finish(`Saved changes to ${stored.name}.`);
+    showList(await loadPresets());
+    // Undo puts the preset back as it was. The new sound stays on the table.
+    say(
+      `Saved changes to ${stored.name}.`,
+      false,
+      before && {
+        label: "Undo",
+        run: async () => {
+          const back = await write(() =>
+            updatePreset(before.id, soundOf(before)),
+          );
+          await finish(
+            `${back.name} is back as it was. The new sound is still on the keyboard.`,
+          );
+        },
+      },
+    );
   }
 
   async function remove(preset: Preset) {
     await write(() => deletePreset(preset.id));
-    if (loadedId === preset.id) setLoadedId(null); // the sound stays on the table
-    await finish(`Deleted ${preset.name}.`);
+    const wasLoaded = loadedId === preset.id;
+    if (wasLoaded) setLoadedId(null); // the sound stays on the table
+    showList(await loadPresets());
+    // Undo saves it again, as a new preset at the end of the list.
+    say(`Deleted ${preset.name}.`, false, {
+      label: "Undo",
+      run: async () => {
+        const again = await write(() => createPreset(soundOf(preset)));
+        // Back on the table as before, if nothing else was loaded since.
+        if (wasLoaded) setLoadedId((id) => id ?? again.id);
+        stamp(again.id);
+        await finish(`${again.name} is back.`);
+      },
+    });
   }
 
   /** Signed in, out, or deleted: the list is another one now; the sound stays. */
@@ -333,6 +432,21 @@ function App() {
     if (next && from === "save") nameInput.current?.focus();
     if (next && from === "ask") setAskRequest((n) => n + 1);
   }
+
+  // Leaving the page would lose a signed-in player's sound that isn't saved as it
+  // is: the browser asks first. A guest can't save, so there is nothing to keep.
+  const unsaved =
+    !!account &&
+    (edited || (loadedId === null && !sameSound(sound, FIRST_SOUND)));
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
+
+  // The keys can be played: lighting Play before that would point at nothing.
+  const playable = chordMap !== null && chordMapError === null;
 
   // A loaded id with no ticket: the preset is saved, but the list on screen is
   // older than it (the refresh after the save failed). Still saved, so say so.
@@ -391,6 +505,7 @@ function App() {
             }}
             onSignedOut={signedOutElsewhere}
             askRequest={askRequest}
+            onBack={undo ? backToMySound : undefined}
           />
           <ShapePanel
             sound={sound}
@@ -406,7 +521,11 @@ function App() {
 
         <section
           aria-labelledby="play-heading"
-          className={nextStep === "play" ? "plate wide lit" : "plate wide"}
+          className={
+            nextStep === "play" && playable
+              ? "plate wide play-plate lit"
+              : "plate wide play-plate"
+          }
         >
           <div className="in">
             <div className="sec-head">
@@ -415,9 +534,12 @@ function App() {
               </h2>
               <span className="rule" aria-hidden="true" />
             </div>
+            {!listLoaded && loadError && (
+              <RetryAlert message={loadError} onRetry={reloadList} />
+            )}
             {!listLoaded && !loadError && <p>Loading the chords…</p>}
             {listLoaded && chordMap === null && chordMapError && (
-              <p role="alert">{chordMapError}</p>
+              <RetryAlert message={chordMapError} onRetry={askChordMap} />
             )}
             {listLoaded && chordMap === null && !chordMapError && (
               <p>Loading the chords…</p>
@@ -428,6 +550,7 @@ function App() {
                 settings={sound}
                 sustainPedal={sound.sustain_pedal}
                 problem={chordMapError}
+                onRetry={askChordMap}
                 onPlay={() => setPlayed(true)}
                 onChoice={(change) => shape(change, false)}
               />
@@ -448,7 +571,7 @@ function App() {
           onSaveNew={saveNew}
           onUpdate={update}
           onDelete={remove}
-          onReload={() => loadPresets().then(showList)}
+          onReload={reloadList}
           onSignIn={() => {
             signInFrom.current = "save";
             setAccountRequest((n) => n + 1);
@@ -468,6 +591,15 @@ function App() {
           {notice.canUndo && undo && (
             <button type="button" className="t-undo" onClick={backToMySound}>
               Back to my sound
+            </button>
+          )}
+          {notice.action && (
+            <button
+              type="button"
+              className="t-undo"
+              onClick={() => notice.action && runAction(notice.action)}
+            >
+              {notice.action.label}
             </button>
           )}
         </div>

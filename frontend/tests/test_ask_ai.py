@@ -205,7 +205,7 @@ def test_a_proxy_error_page_is_not_blamed_on_the_ai(app):
     ask(app)
     expect(problem(app)).to_have_text(
         "The backend is not answering (error 502). Start it (uv run fastapi dev in "
-        "backend/) and reload this page."
+        "backend/), then try again."
     )
 
 

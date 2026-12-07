@@ -725,6 +725,14 @@ def signed_in(page, backend: Backend):
     return page
 
 
+def leaving_asks(app: App) -> bool:
+    """Whether the page asks the browser to check before the page goes away."""
+    return app.js(
+        "() => { const e = new Event('beforeunload', { cancelable: true });"
+        " window.dispatchEvent(e); return e.defaultPrevented; }"
+    )
+
+
 @pytest.fixture
 def app(new_page, backend):
     """The page, signed in: most tests are about what an account does."""

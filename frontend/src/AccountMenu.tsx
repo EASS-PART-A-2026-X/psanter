@@ -76,7 +76,7 @@ function AccountMenu({ account, onChange, openRequest = 0 }: Props) {
       setError(
         problem instanceof ApiError
           ? problem.message
-          : "Something went wrong in the page. Reload it and try again.",
+          : "Something went wrong on this page. Try again.",
       );
     } finally {
       sending.current = false;
