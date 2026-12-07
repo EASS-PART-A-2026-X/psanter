@@ -32,6 +32,7 @@ from playwright.sync_api import expect
 
 REPO = pathlib.Path(__file__).resolve().parents[2]  # frontend/tests/ -> the repo
 URL = "http://localhost:5183"
+PLAY = f"{URL}/play/"  # the app; the landing page is at URL itself
 API = "http://localhost:8010"
 COOKIE = "psanter_session"  # the backend's sign-in cookie (backend/app/auth.py)
 AI_PORT = 8012
@@ -464,7 +465,7 @@ class App:
 
     # --- the page ---
     def open(self, presets: int = 3):
-        self.page.goto(URL)
+        self.page.goto(PLAY)
         expect(self.tickets).to_have_count(presets)
         expect(self.keys).to_be_visible()
         return self

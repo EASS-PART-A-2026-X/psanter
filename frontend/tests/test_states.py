@@ -9,7 +9,7 @@ import json
 import re
 
 import pytest
-from conftest import API, URL, App, signed_in
+from conftest import API, PLAY, URL, App, signed_in
 from playwright.sync_api import expect
 
 LIST = "**/presets?offset=0*"
@@ -23,7 +23,7 @@ def opened_with(page, backend, route=None, handler=None) -> App:
     app = App(page, backend)
     if route:
         app.page.route(route, handler)
-    app.page.goto(URL)
+    app.page.goto(PLAY)
     return app
 
 
@@ -211,7 +211,7 @@ def test_a_player_on_the_live_site_is_not_told_how_to_run_the_servers(
 ):
     page = as_the_live_site(new_page())
     page.route(LIST, reply)
-    page.goto(LIVE)
+    page.goto(f"{LIVE}/play/")
     save = page.get_by_role("region", name="Save")
     expect(save.get_by_role("alert").locator("span")).to_have_text(said)
 

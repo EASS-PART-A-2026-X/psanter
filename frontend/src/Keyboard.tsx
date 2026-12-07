@@ -160,8 +160,12 @@ type Props = {
   onRetry: () => Promise<unknown>;
   /** A chord was played: the page moves on from "Play" as the next step. */
   onPlay?: () => void;
-  /** The Sound or Layer menu changed the sound on the table. */
-  onChoice: (change: Partial<Choice>) => void;
+  /** The Sound or Layer menu changed the sound on the table. Without it there is
+   * no tools row under the keys, as on the landing page. */
+  onChoice?: (change: Partial<Choice>) => void;
+  /** How many octaves a wide screen shows, from the C of the chosen octave up.
+   * Without it, a wide screen shows the whole keyboard. */
+  octaves?: number;
 };
 
 /** The piano: plays the chord map's chord for each key, from the mouse, the
@@ -174,12 +178,13 @@ function Keyboard({
   onRetry,
   onPlay,
   onChoice,
+  octaves,
 }: Props) {
   const phone = useMedia(PHONE);
   const tablet = useMedia(TABLET);
   const touch = useMedia(TOUCH);
   // How many octaves show at once: null for the whole keyboard.
-  const span = phone ? 1 : tablet ? 2 : null;
+  const span = phone ? 1 : tablet ? 2 : (octaves ?? null);
   // Which piano key each source holds down. A source is one computer key, one
   // mouse pointer or one MIDI key, so several can play at once.
   const [held, setHeld] = useState<Record<string, number>>({});
@@ -497,52 +502,54 @@ function Keyboard({
         />
       )}
 
-      <div className="kb-tools">
-        <SoundMenu
-          value={settings.instrument}
-          onChange={(instrument) => onChoice({ instrument })}
-        />
-        <LayerMenu choice={settings} onChange={onChoice} />
+      {onChoice && (
+        <div className="kb-tools">
+          <SoundMenu
+            value={settings.instrument}
+            onChange={(instrument) => onChoice({ instrument })}
+          />
+          <LayerMenu choice={settings} onChange={onChoice} />
 
-        <div className="octave">
-          <button
-            type="button"
-            onClick={() => setOctave(octave - 1)}
-            disabled={octave === LOWEST_OCTAVE}
-          >
-            Octave down
-          </button>
-          <button
-            type="button"
-            onClick={() => setOctave(octave + 1)}
-            disabled={octave === highestOctave}
-          >
-            Octave up
-          </button>
-          {/* The letters are printed on the keys; this says the same for a screen reader. */}
-          <span className="sr-only">
-            The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
-            {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play the
-            good next chords.
-          </span>
+          <div className="octave">
+            <button
+              type="button"
+              onClick={() => setOctave(octave - 1)}
+              disabled={octave === LOWEST_OCTAVE}
+            >
+              Octave down
+            </button>
+            <button
+              type="button"
+              onClick={() => setOctave(octave + 1)}
+              disabled={octave === highestOctave}
+            >
+              Octave up
+            </button>
+            {/* The letters are printed on the keys; this says the same for a screen reader. */}
+            <span className="sr-only">
+              The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
+              {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play
+              the good next chords.
+            </span>
+          </div>
+
+          <div className="midi">
+            <button type="button" onClick={connectMidi}>
+              Connect a MIDI piano
+            </button>
+            <span role="status">
+              {midiNote ||
+                (midiPianos === null
+                  ? "" // nothing to say until a piano is asked for
+                  : midiPianos.length > 0
+                    ? `Connected: ${midiPianos.join(", ")}`
+                    : "No MIDI piano found. Plug it in: it connects by itself.")}
+            </span>
+          </div>
+
+          <RecordControl />
         </div>
-
-        <div className="midi">
-          <button type="button" onClick={connectMidi}>
-            Connect a MIDI piano
-          </button>
-          <span role="status">
-            {midiNote ||
-              (midiPianos === null
-                ? "" // nothing to say until a piano is asked for
-                : midiPianos.length > 0
-                  ? `Connected: ${midiPianos.join(", ")}`
-                  : "No MIDI piano found. Plug it in: it connects by itself.")}
-          </span>
-        </div>
-
-        <RecordControl />
-      </div>
+      )}
     </div>
   );
 }

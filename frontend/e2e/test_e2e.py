@@ -26,7 +26,7 @@ def open_the_app(page: Page, base_url: str | None) -> None:
     if not base_url:
         pytest.fail(f"Say where the frontend is: {COMMAND}", pytrace=False)
     try:
-        page.goto("/")
+        page.goto("/play/")
         reached = True
     except Error:
         reached = False  # said below, so the browser's own error is not shown too

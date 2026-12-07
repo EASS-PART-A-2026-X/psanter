@@ -26,11 +26,11 @@ cd psanter
 docker compose up --build --wait   # ends with three "Healthy" lines
 ```
 
-Open http://localhost:8080. The first build takes a few minutes; later starts take seconds.
+Open http://localhost:8080: the landing page, whose keys already play the chosen mood's chords. **Start playing** opens the app at http://localhost:8080/play/. The first build takes a few minutes; later starts take seconds.
 
 | Service | On your computer | Inside Compose's network |
 |---|---|---|
-| `frontend` | http://localhost:8080: the page; it forwards `/api/…` to the backend | `frontend:8080` |
+| `frontend` | http://localhost:8080: the landing page, and the app at `/play/`; it forwards `/api/…` to the backend | `frontend:8080` |
 | `backend` | http://localhost:8000 and `/docs`, for `curl` and your own checks | `backend:8000` |
 | `ai-service` | not published: only the backend can call it | `ai-service:8001` |
 
@@ -157,7 +157,9 @@ npm ci        # installs the exact packages in package-lock.json
 npm run dev   # prints Local: http://localhost:5173/
 ```
 
-Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only accepts requests from the page's own origin (`FRONTEND_ORIGIN`). The page finds the backend at `VITE_BACKEND_URL`, http://localhost:8000 unless you change it ([Settings](#settings)). It lists the three demo presets. Things to try:
+Open http://localhost:5173 for the landing page, and http://localhost:5173/play/ for the app. Use `localhost`, not `127.0.0.1`: the backend only accepts requests from the page's own origin (`FRONTEND_ORIGIN`). The page finds the backend at `VITE_BACKEND_URL`, http://localhost:8000 unless you change it ([Settings](#settings)). Things to try:
+
+- On the landing page, press a key or a letter key: it plays the chosen mood's chord, on the Classical piano, with the three good next chords written under their keys. Click another of the nine moods to hear its chords. **Start playing** opens the app as a guest, and **Create an account** (or **Sign in**) opens it with the account menu open.
 
 - Press A S D F G H J K L ; (white keys) or W E T Y U O P (black keys), or click a key on the screen. The pressed key takes the mood's ink and the other notes of the chord a lighter tint. Three good next chords get a faint wash and a number, with what each one does written under its key: press 1, 2 or 3 to play them. **Octave down** and **Octave up** move the letter keys an octave.
 - Choose the **Sound** under the keys: **Classical piano** (the default) plays recordings of a real grand piano, **Harp** and **Strings** play recordings of a concert harp and of a string section, and **Synth** plays a sound made in the browser. A sound's recordings load once, when it is first chosen (the piano about 2 MB, the harp 1.8 MB, the strings 1 MB); until they are there the synth plays. A strings note keeps sounding while its key is held, for as long as **Ring** allows.
@@ -166,7 +168,7 @@ Open http://localhost:5173. Use `localhost`, not `127.0.0.1`: the backend only a
 - Click low on a key for a hard press and high on it for a soft one. Letter keys always play at the sound's loudness.
 - To play a digital piano (Chrome or Edge), plug it in and click **Connect a MIDI piano**. Harder presses play louder and slightly brighter, and its sustain pedal works.
 - Click **Record**, play, then click **Stop**. **Save audio** downloads what you heard as a `.wav` file, which every player opens, **Save MIDI** downloads the notes as a `.mid` file that a music program can open, and **Discard** forgets the take. Both files are named after the minute you pressed Record, for example `psanter-2026-12-06-1430.mid`. The take stays in this tab and is never sent to the backend, so a guest can record too. Closing or reloading the page with a take not saved asks first, and a take stops by itself at 10 minutes.
-- The page opens with the first preset on the table: the Mood, Shape, Play and Save panels all show this one sound. The panel framed in the mood's ink is the next step: play, then shape, then save.
+- The app opens with the first preset on the table: the Mood, Shape, Play and Save panels all show this one sound. The panel framed in the mood's ink is the next step: play, then shape, then save.
 - Pick another mood from the **Mood** menu. A sound you haven't shaped yet takes the new mood's own starting sound, and **Back to my sound**, in the message and beside the preset's name under the mood, undoes it (Ctrl+Z or Cmd+Z works too, outside a text field); shaping the sound afterwards drops that way back, as going back would lose the new change; a sound you have shaped keeps its shape and only changes its chords. Pick the key on the small piano under **Key**.
 - Shape the sound in **Shape**: drag the points of the radar chart, or reach a point with Tab and use the arrow keys. You hear each change at once. The dashed outline is the mood's starting sound, and the round arrow brings it back.
 - As a guest you can play and shape the three demo presets. To save presets and use Ask AI, **Create account** at the top: a username (3 to 30 letters, digits, `_` or `-`) and a password of at least 8 characters, no email. A new account starts with its own copies of the demo presets.
@@ -284,16 +286,16 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 234 passed, in 3 to 7 minutes
+uv run pytest                         # 244 passed, in 3 to 7 minutes
 uv run ruff check .                   # All checks passed!
-uv run ruff format --check .          # 22 files already formatted
+uv run ruff format --check .          # 23 files already formatted
 ```
 
 If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands. On Linux or WSL, if the browser reports missing system libraries, run `uv run playwright install-deps chromium` once (it asks for your password).
 
 `uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
 
-The test files cover saving and loading presets, the four states, the one sound on the table (moods, undo, the reset, the key piano, the "?" notes, the lit panel), the radar, which chord each key plays, the Sound and Layer menus and the piano's, harp's and strings' recordings, press strength and MIDI, recording a take and the files it saves, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
+The test files cover the landing page, saving and loading presets, the four states, the one sound on the table (moods, undo, the reset, the key piano, the "?" notes, the lit panel), the radar, which chord each key plays, the Sound and Layer menus and the piano's, harp's and strings' recordings, press strength and MIDI, recording a take and the files it saves, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](docs/testing.md).
 
 #### End-to-end test
 
@@ -341,7 +343,7 @@ flowchart LR
     api -->|"ai-service:8001"| ai["ai-service<br/>FastAPI + Pydantic AI"]
 ```
 
-In Docker Compose, nginx in the `frontend` container serves the built page and forwards each `/api/…` call to the backend, so the browser talks to one address and no CORS is involved. In each container, `localhost` is that container itself, so services call each other by service name. Only the backend reads and writes the database, and only the backend calls the AI service, which has no port on your computer. When the services run by hand, the page (from `npm run dev`) calls the backend directly at http://localhost:8000; that is what the backend's CORS setting is for. The page plays the sound itself with Web Audio, reads a MIDI piano with Web MIDI, and records a take with MediaRecorder; the take's files are made in the browser. All of its HTTP calls go through one module, `frontend/src/api.ts`.
+In Docker Compose, nginx in the `frontend` container serves the built pages (the landing page at `/`, and the app at `/play/`, where a visit to `/play` is sent on) and forwards each `/api/…` call to the backend, so the browser talks to one address and no CORS is involved. In each container, `localhost` is that container itself, so services call each other by service name. Only the backend reads and writes the database, and only the backend calls the AI service, which has no port on your computer. When the services run by hand, the page (from `npm run dev`) calls the backend directly at http://localhost:8000; that is what the backend's CORS setting is for. The page plays the sound itself with Web Audio, reads a MIDI piano with Web MIDI, and records a take with MediaRecorder; the take's files are made in the browser. All of its HTTP calls go through one module, `frontend/src/api.ts`.
 
 The backend works out the chords. `GET /chord-map` takes the four preset fields that decide the notes (`mode`, `key`, `density`, `spread`) and returns a chord, a word for what it does, and three suggested next chords for each of the 61 keys from C2 to C7, all worked out from the mood's own scale. It also names the 12 notes as that scale spells them (G# in D Lydian, not Ab), and the page names every note that way. The page fetches a new map only when one of those four values changes and looks notes up locally after that, so a key press sounds at once. The rules and an example are in [docs/chord-map.md](docs/chord-map.md).
 
@@ -439,7 +441,9 @@ The first version left out recording and MIDI file download; the **Record** butt
 ```text
 .github/workflows/ci.yml   the checks GitHub runs on every push and pull request
 PRODUCT.md        who Psanter is for and what it must do: the product facts the design follows
-.impeccable/      the design brief for the app page, kept by the Impeccable design tool
+DESIGN.md         the design system as it ships: colours, type, shapes and rules
+.impeccable/      the design briefs for the app and the landing page, and design.json (DESIGN.md's
+                  tokens as data), kept by the Impeccable design tool
 scripts/clean-checkout.sh  the grader's path, on a fresh clone of one commit
 compose.yaml      the three services, their health checks, ports and the data volume
 compose.ai-fails.yaml  drill 8 and CI: an AI service that exits at once
@@ -453,6 +457,7 @@ backend/
   tests/          backend tests; ai_openapi.json, the AI service's contract snapshot
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
+  index.html      the landing page; play/index.html, the app
   src/            api.ts (the only file that uses the network), App.tsx (the one sound on the
                   table), MoodHero.tsx (the mood menu and Ask AI), MoodTitle.tsx, moods.ts,
                   ShapePanel.tsx, Radar.tsx, radarGeometry.ts, fields.ts, Hint.tsx (the "?"
@@ -461,7 +466,8 @@ frontend/
                   SoundMenu.tsx and LayerMenu.tsx (the Sound, the Layer and its level),
                   RecordControl.tsx and recorder.ts (Record, and the take's WAV and MIDI files),
                   SavePanel.tsx (the name and the tickets), AccountMenu.tsx,
-                  ThemeSwitch.tsx, theme.ts, ErrorBoundary.tsx, index.css (the poster look);
+                  ThemeSwitch.tsx, theme.ts, ErrorBoundary.tsx, Logo.tsx, index.css (the poster
+                  look); landing/ (the landing page: Landing.tsx, landing.css);
                   fonts/ (Barlow and each mood's lettering, served by the page, with licences)
   public/         piano/, harp/ and strings/: each instrument's recordings (29, 23 and 18),
                   with their licence and where they come from
@@ -661,7 +667,7 @@ curl -i -X PATCH --json '{"density": "z"}' localhost:8000/presets/1
 
 ## Failure drills
 
-Each drill breaks one thing on the running Compose stack, says what you should see, and brings it back. Run them from the repository root with the stack up (`docker compose up --build --wait`) and an account signed in at http://localhost:8080. The times were measured on 5 Dec 2026 (drill 8 on 6 Dec) with `TestModel`; why each failure behaves this way is in [When Ask AI fails](#when-ask-ai-fails).
+Each drill breaks one thing on the running Compose stack, says what you should see, and brings it back. Run them from the repository root with the stack up (`docker compose up --build --wait`) and an account signed in at http://localhost:8080/play/. The times were measured on 5 Dec 2026 (drill 8 on 6 Dec) with `TestModel`; why each failure behaves this way is in [When Ask AI fails](#when-ask-ai-fails).
 
 | # | What to stop | Command | What the user sees | Bring it back |
 |---|---|---|---|---|
@@ -881,6 +887,7 @@ Rolling back means running an older tag. That brings back the code, not the data
 | Beyond the minimum: the backend and the page start even when the AI service doesn't | `compose.yaml` (`required: false` on the backend's wait for the AI service), `compose.ai-fails.yaml` | drill 8 in [Failure drills](#failure-drills); the CI step "Without the AI service, the page and the presets still work" |
 | EX3: a small AI evaluation dataset with results | `ai-service/evals/` | [Evaluation](#evaluation), `ai-service/tests/test_evals.py` |
 | Beyond the minimum: a guard against prompt injection, enforced in code and measured | `ai-service/app/guard.py`, `ai-service/app/main.py` | [Security review](#security-review), [Evaluation](#evaluation) (the 6 Dec row), `ai-service/tests/test_guard.py` |
+| Beyond the minimum: a landing page whose keys play the chosen mood's chords, with the app at `/play/` | `frontend/index.html`, `frontend/src/landing/`; `absolute_redirect off` in `frontend/nginx.conf.template` | open http://localhost:8080; `frontend/tests/test_landing.py` |
 | Beyond the minimum: Psanter live over HTTPS, with Ask AI on Gemini's free tier, at no cost (Lecture 10: HTTPS before private records go public) | https://psanter.duckdns.org; `compose.deploy.yaml`, `deploy/Caddyfile` | open the address; [Deploy](#deploy); the CI job `deploy (behind Caddy, over HTTPS)`; [Evaluation](#evaluation) (the 7 Dec row) |
 | EX3: a release tag on a commit with green CI | `v1.0.0-rc.1` so far; `v1.0.0` is the version I demo | [Releases](#releases); `gh release list` |
 | EX3: three pull requests merged into projects with more than 10,000 stars | four merged, with the merge commits | [Open-source contributions](#open-source-contributions) |
@@ -889,7 +896,7 @@ Terminal output from these checks is in the descriptions of [PR #9](https://gith
 
 ## AI use
 
-Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impeccable design skill (no automatic hook, telemetry off). They helped me scope the product, write most of the code, tests and documentation, and look for bugs. I read every change, ran the checks below myself, and can explain each part. The full note for each stage is in [docs/ai-use.md](docs/ai-use.md).
+Tools: Claude (claude.ai) and Claude Code, from the design stage the Impeccable design skill (no automatic hook, telemetry off), and for the landing page's text the humanizer skill. They helped me scope the product, write most of the code, tests and documentation, and look for bugs. I read every change, ran the checks below myself, and can explain each part. The full note for each stage is in [docs/ai-use.md](docs/ai-use.md).
 
 | Stage | Help received | Checks I ran |
 |---|---|---|
@@ -935,6 +942,7 @@ Tools: Claude (claude.ai) and Claude Code, and from the design stage the Impecca
 | Live site | Claude Code walked me through setting up the server one step at a time: the Oracle Always Free sign-up, an Ampere A1 with Ubuntu 24.04, an SSH key, Docker from Docker's own repository, ingress rules for ports 80 and 443, and a DuckDNS name. I did every sign-up, ran every command and typed the server's settings myself. After the first deploy it checked the site from outside with read-only requests (`http://` goes on to `https://`, HTTP/2, HSTS, the Let's Encrypt certificate until 7 Mar 2027, the three demo presets, ports 8000, 8080 and 8001 closed), and wrote the live address into the README and `PRODUCT.md` | the first deploy with the README's commands (four healthy containers, Caddy's "certificate obtained successfully"); from my computer, `curl -I http://psanter.duckdns.org` (`308` to `https://`), and `/health` and `/api/health` over HTTPS (`{"status":"ok"}`); after #59, the README's update commands (four healthy); opened https://psanter.duckdns.org in my browser: the page loaded and looked right |
 | Gemini on the live site | Claude Code explained that an API key's free tier is separate from my Google AI Pro plan, and that a key in a project with no billing account can't be charged; I made the key in Google AI Studio and typed it into the server's `.env` myself. In the first evaluation run, Google refused 3 of the 10 cases (`429`, 15 requests a minute), and the slice lines hid it: the injection slice had no line at all. Claude Code made the evaluation wait as long as Google asks and try again (Pydantic AI's `RetryOnModelErrors`, at most 5 tries, in the evaluation only), made each slice's line count the cases that didn't finish, wrote 2 tests and broke each change to see its test fail, and wrote the result into the README (an Evaluation row and notes, Try it live, Deploy, the server's limits, Course checkpoints, the test count) | on the server, after adding the key, `docker compose up -d --wait` (four healthy), the AI service's `AI_MODEL` was `google:gemini-3.5-flash-lite`, and `docker compose logs ai-service` showed three requests to Gemini answered `200 OK` and `suggest ok: requests=3 tool_calls=2 tokens=2936`; from `ai-service/` on my computer, `AI_MODEL=google:gemini-3.5-flash-lite EVAL_REPEAT=1 uv run python -m evals.run_evals` twice: before the change, 7 of 10 cases finished (21/21 assertions) and 3 got `429`; after it, 10 of 10 (30/30); in `ai-service/`, `uv run pytest` (64 passed), `uv run ruff check .` and `uv run ruff format --check .` (10 files) |
 | Design pass | Impeccable's critique of the app page (28/40, 38 findings) and, at my request, the 4 P1 and 10 of the 11 P2 findings fixed in one pull request: the whole keyboard, the next chords and the tools on a 1366x768 laptop; one octave on a phone and two on a tablet, with keys big enough to tap; **Try again** in Play when the list or the chords fail; the keyboard focus on the loaded ticket; the player's words on the live site, with the hints about starting servers only on `localhost`; no message that says to reload the page, and a question before leaving a signed-in sound that isn't saved; a preset deleted in another tab reloads the list; **Back to my sound** beside the preset's name and on Ctrl+Z, dropped once the sound is shaped again; the message at the top on wide screens; the mood lines in feeling words; **Undo** after Update and Delete; 18 new browser tests. A "Next:" link to the lit panel was tried and removed: on a screen where the whole page fits it did nothing | in `frontend/`, `npm run lint` (0 warnings and 0 errors), `npm run format:check`, `npm run build`, `uv run ruff check .` and `uv run ruff format --check .` (22 files); `docker compose up --build -d --wait` (three healthy), and looked at the rebuilt page at http://localhost:8080: it looked right. I didn't run `uv run pytest` myself: Claude Code ran it (234 passed, before the Next link was removed and the tablet's two octaves added, then `test_editor.py` and `test_keyboard.py` after), and CI runs all 234 |
+| Landing page | my request: a landing page where a visitor can also create an account to save and load presets, in one pull request. From my answers (the landing at `/`, the app at `/play/`; players first, how it's built further down; **Start playing** as a guest first, **Create an account** second) and the sketch I chose from Impeccable's three ("the playable bill"): the landing page in `frontend/src/landing/`, whose two-octave keyboard plays the chosen mood's chords from the real chord map on the piano; the app moved to `frontend/play/`, with `/play` sent on to `/play/` by nginx; the account menu opened by `/play/#account`; the piano's recordings loaded at once on the landing (its keys first played the synth); six fixes from Impeccable's finish reviewer, all scored resolved; the page's text rewritten with the humanizer skill when I asked; `DESIGN.md`; 10 new browser tests, the existing ones moved to `/play/` | in `frontend/`, `npm run lint` (0 warnings and 0 errors), `npm run format:check`, `npm run build`, `uv run ruff check .`, `uv run ruff format --check .` (23 files) and `uv run pytest` (244 passed); after the text was rewritten, `npm run lint`, `npm run format:check`, `npm run build` and `uv run pytest tests/test_landing.py` (10 passed) again; `docker compose up --build -d --wait` (three healthy), and looked at the rebuilt page at http://localhost:8080: it looked right |
 
 ## Open-source contributions
 

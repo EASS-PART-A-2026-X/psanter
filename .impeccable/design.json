@@ -1,0 +1,936 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T13:50:38+00:00",
+  "title": "Design System: Psanter",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Grained Paper",
+        "canonical": "#e6e2d8",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#44423c",
+          "#646159",
+          "#85827a",
+          "#a7a59e",
+          "#cbc9c4",
+          "#efeeec"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Printed Panel",
+        "canonical": "#f1eee6",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#43423d",
+          "#63615b",
+          "#85827c",
+          "#a7a5a0",
+          "#cac9c5",
+          "#efeeec"
+        ]
+      },
+      "panel-quiet": {
+        "role": "neutral",
+        "displayName": "Quiet Panel",
+        "canonical": "#e2ddd1",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45423b",
+          "#656158",
+          "#868278",
+          "#a8a59d",
+          "#cbc9c3",
+          "#f0eeeb"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Press Ink",
+        "canonical": "#17150f",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#43423d",
+          "#63615a",
+          "#84827b",
+          "#a7a59f",
+          "#cac9c5",
+          "#efeeec"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#5b5548",
+        "tonalRamp": [
+          "#0c0b08",
+          "#27251f",
+          "#464239",
+          "#666155",
+          "#878275",
+          "#a9a59b",
+          "#ccc9c2",
+          "#f0eeea"
+        ]
+      },
+      "soft-rule": {
+        "role": "neutral",
+        "displayName": "Pencil Hairline",
+        "canonical": "#bdb5a4",
+        "tonalRamp": [
+          "#0c0b08",
+          "#28251e",
+          "#464138",
+          "#676153",
+          "#888273",
+          "#aaa499",
+          "#cdc9c0",
+          "#f0eee9"
+        ]
+      },
+      "brass": {
+        "role": "secondary",
+        "displayName": "Playbill Brass",
+        "canonical": "#86672f",
+        "tonalRamp": [
+          "#100a02",
+          "#2f230c",
+          "#523e1b",
+          "#775c2c",
+          "#9a7e4d",
+          "#b8a27c",
+          "#d7c7ac",
+          "#f7edde"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Warning Red",
+        "canonical": "#a3261a",
+        "tonalRamp": [
+          "#1a0402",
+          "#44120c",
+          "#72241a",
+          "#a4372a",
+          "#cb5b4b",
+          "#e3897b",
+          "#f8b7ab",
+          "#ffe4dd"
+        ]
+      },
+      "ok": {
+        "role": "neutral",
+        "displayName": "Go Green",
+        "canonical": "#2f6b3c",
+        "tonalRamp": [
+          "#040e05",
+          "#132b18",
+          "#264c2d",
+          "#3b6f45",
+          "#5c9165",
+          "#88b18e",
+          "#b5d2b9",
+          "#e3f4e5"
+        ]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "Paper on Ink",
+        "canonical": "#f4f0e6",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262521",
+          "#44423c",
+          "#646159",
+          "#85827a",
+          "#a7a59e",
+          "#cbc9c4",
+          "#efeeec"
+        ]
+      },
+      "night-paper": {
+        "role": "neutral",
+        "displayName": "Grained Paper (night)",
+        "canonical": "#12110e",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#43423f",
+          "#62615e",
+          "#83827f",
+          "#a6a5a2",
+          "#cac9c7",
+          "#efeeed"
+        ]
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Printed Panel (night)",
+        "canonical": "#1b1915",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#43423f",
+          "#63615d",
+          "#84827d",
+          "#a7a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "night-panel-quiet": {
+        "role": "neutral",
+        "displayName": "Quiet Panel (night)",
+        "canonical": "#26231d",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#44423d",
+          "#64615b",
+          "#85827b",
+          "#a7a59f",
+          "#cbc9c5",
+          "#efeeec"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Press Ink (night)",
+        "canonical": "#ece5d4",
+        "tonalRamp": [
+          "#0c0b08",
+          "#27251f",
+          "#464238",
+          "#666154",
+          "#888274",
+          "#a9a59a",
+          "#ccc9c1",
+          "#f0eeea"
+        ]
+      },
+      "night-muted-ink": {
+        "role": "neutral",
+        "displayName": "Faded Ink (night)",
+        "canonical": "#a49c8a",
+        "tonalRamp": [
+          "#0c0b08",
+          "#28251e",
+          "#464237",
+          "#676152",
+          "#898272",
+          "#aaa598",
+          "#cdc9c0",
+          "#f1eee9"
+        ]
+      },
+      "night-soft-rule": {
+        "role": "neutral",
+        "displayName": "Pencil Hairline (night)",
+        "canonical": "#3f3a31",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45423b",
+          "#656158",
+          "#878278",
+          "#a9a49d",
+          "#ccc9c3",
+          "#f0eeeb"
+        ]
+      },
+      "night-brass": {
+        "role": "secondary",
+        "displayName": "Playbill Brass (night)",
+        "canonical": "#b8945a",
+        "tonalRamp": [
+          "#110a02",
+          "#30220b",
+          "#533e19",
+          "#795b29",
+          "#9c7d4a",
+          "#baa17b",
+          "#d8c6ab",
+          "#f7eddd"
+        ]
+      },
+      "night-danger": {
+        "role": "neutral",
+        "displayName": "Warning Red (night)",
+        "canonical": "#e07462",
+        "tonalRamp": [
+          "#180503",
+          "#401610",
+          "#6c2b21",
+          "#9b4133",
+          "#c16353",
+          "#da8e81",
+          "#f1baaf",
+          "#ffe6df"
+        ]
+      },
+      "night-ok": {
+        "role": "neutral",
+        "displayName": "Go Green (night)",
+        "canonical": "#7cc08a",
+        "tonalRamp": [
+          "#030e05",
+          "#112c18",
+          "#234c2d",
+          "#367044",
+          "#579264",
+          "#85b28d",
+          "#b3d3b8",
+          "#e2f4e5"
+        ]
+      },
+      "night-on-accent": {
+        "role": "neutral",
+        "displayName": "Paper on Ink (night)",
+        "canonical": "#14120e",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#43423e",
+          "#63615c",
+          "#84827d",
+          "#a7a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "ebony-frame": {
+        "role": "neutral",
+        "displayName": "Ebony Frame",
+        "canonical": "#17150f",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#43423d",
+          "#63615a",
+          "#84827b",
+          "#a7a59f",
+          "#cac9c5",
+          "#efeeec"
+        ]
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Aged Ivory",
+        "canonical": "#f3eee2",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#44423b",
+          "#656158",
+          "#868278",
+          "#a8a59d",
+          "#cbc9c3",
+          "#f0eeeb"
+        ]
+      },
+      "ivory-lip": {
+        "role": "neutral",
+        "displayName": "Ivory Lip",
+        "canonical": "#cfc7b5",
+        "tonalRamp": [
+          "#0c0b08",
+          "#28251e",
+          "#464237",
+          "#676152",
+          "#888273",
+          "#aaa599",
+          "#cdc9c0",
+          "#f0eee9"
+        ]
+      },
+      "ebony": {
+        "role": "neutral",
+        "displayName": "Ebony Key",
+        "canonical": "#1a1813",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#43423e",
+          "#63615c",
+          "#84827c",
+          "#a7a5a0",
+          "#cac9c6",
+          "#efeeec"
+        ]
+      },
+      "ebony-top": {
+        "role": "neutral",
+        "displayName": "Ebony Key Top",
+        "canonical": "#38342c",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#44423c",
+          "#656159",
+          "#86827a",
+          "#a8a59e",
+          "#cbc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "mood-dreamy": {
+        "role": "primary",
+        "displayName": "Dreamy Violet",
+        "canonical": "#5e4b9c",
+        "tonalRamp": [
+          "#0c0818",
+          "#261f40",
+          "#43386c",
+          "#63539c",
+          "#8475c1",
+          "#a59bd8",
+          "#c9c3ee",
+          "#eeebff"
+        ]
+      },
+      "mood-dreamy-night": {
+        "role": "primary",
+        "displayName": "Dreamy Violet (night)",
+        "canonical": "#a897d9",
+        "tonalRamp": [
+          "#0c0915",
+          "#272039",
+          "#453a61",
+          "#65578d",
+          "#8678b0",
+          "#a89dcb",
+          "#cbc4e5",
+          "#efebff"
+        ]
+      },
+      "mood-bright": {
+        "role": "primary",
+        "displayName": "Bright Amber",
+        "canonical": "#96520a",
+        "tonalRamp": [
+          "#150701",
+          "#391d05",
+          "#61360d",
+          "#8c5018",
+          "#b1713d",
+          "#cc9972",
+          "#e6c1a5",
+          "#ffeada"
+        ]
+      },
+      "mood-bright-night": {
+        "role": "primary",
+        "displayName": "Bright Amber (night)",
+        "canonical": "#e2a04a",
+        "tonalRamp": [
+          "#140800",
+          "#371f00",
+          "#5f3800",
+          "#895300",
+          "#ad7527",
+          "#c89c66",
+          "#e3c39e",
+          "#feebd6"
+        ]
+      },
+      "mood-hopeful": {
+        "role": "primary",
+        "displayName": "Hopeful Blue",
+        "canonical": "#2b6690",
+        "tonalRamp": [
+          "#030c15",
+          "#102739",
+          "#214661",
+          "#33668c",
+          "#5588af",
+          "#83aaca",
+          "#b1cde4",
+          "#e1f1fe"
+        ]
+      },
+      "mood-hopeful-night": {
+        "role": "primary",
+        "displayName": "Hopeful Blue (night)",
+        "canonical": "#7fb2d6",
+        "tonalRamp": [
+          "#040c13",
+          "#142735",
+          "#27465b",
+          "#3b6684",
+          "#5c88a7",
+          "#88aac3",
+          "#b5cddf",
+          "#e3f1fb"
+        ]
+      },
+      "mood-lofi": {
+        "role": "primary",
+        "displayName": "Lo-fi Brick",
+        "canonical": "#8c4e3d",
+        "tonalRamp": [
+          "#140805",
+          "#371d16",
+          "#5e362b",
+          "#885041",
+          "#ac7161",
+          "#c8988b",
+          "#e3c0b6",
+          "#fee9e3"
+        ]
+      },
+      "mood-lofi-night": {
+        "role": "primary",
+        "displayName": "Lo-fi Brick (night)",
+        "canonical": "#cf9583",
+        "tonalRamp": [
+          "#130806",
+          "#341f18",
+          "#5a382e",
+          "#835445",
+          "#a67465",
+          "#c39a8e",
+          "#dfc2b9",
+          "#fceae5"
+        ]
+      },
+      "mood-jazzy": {
+        "role": "primary",
+        "displayName": "Jazzy Navy",
+        "canonical": "#26437a",
+        "tonalRamp": [
+          "#050b17",
+          "#18253c",
+          "#2d4166",
+          "#456194",
+          "#6582b8",
+          "#8ea6d1",
+          "#b8cae9",
+          "#e5efff"
+        ]
+      },
+      "mood-jazzy-night": {
+        "role": "primary",
+        "displayName": "Jazzy Navy (night)",
+        "canonical": "#8da3d4",
+        "tonalRamp": [
+          "#070b14",
+          "#1d2537",
+          "#35415e",
+          "#4f6088",
+          "#6f82ac",
+          "#96a5c7",
+          "#bec9e2",
+          "#e8effd"
+        ]
+      },
+      "mood-dark": {
+        "role": "primary",
+        "displayName": "Dark Wine",
+        "canonical": "#7d1e2c",
+        "tonalRamp": [
+          "#170506",
+          "#3e171a",
+          "#692b30",
+          "#984249",
+          "#bd6369",
+          "#d78e91",
+          "#efbaba",
+          "#ffe6e6"
+        ]
+      },
+      "mood-dark-night": {
+        "role": "primary",
+        "displayName": "Dark Wine (night)",
+        "canonical": "#c8606e",
+        "tonalRamp": [
+          "#180507",
+          "#3e161c",
+          "#6a2a34",
+          "#98404d",
+          "#be626d",
+          "#d88d94",
+          "#f0b9bd",
+          "#ffe5e7"
+        ]
+      },
+      "mood-mysterious": {
+        "role": "primary",
+        "displayName": "Mysterious Green",
+        "canonical": "#286f60",
+        "tonalRamp": [
+          "#030e0b",
+          "#0f2b25",
+          "#204b41",
+          "#316e60",
+          "#549081",
+          "#83b0a4",
+          "#b2d1c8",
+          "#e1f3ee"
+        ]
+      },
+      "mood-mysterious-night": {
+        "role": "primary",
+        "displayName": "Mysterious Green (night)",
+        "canonical": "#6fb5a2",
+        "tonalRamp": [
+          "#030e0b",
+          "#0f2b24",
+          "#1f4b40",
+          "#316e5f",
+          "#539080",
+          "#83b0a3",
+          "#b1d1c8",
+          "#e1f3ed"
+        ]
+      },
+      "mood-tense": {
+        "role": "primary",
+        "displayName": "Tense Red",
+        "canonical": "#b8321e",
+        "tonalRamp": [
+          "#1b0301",
+          "#451008",
+          "#742014",
+          "#a73321",
+          "#cf5743",
+          "#e68776",
+          "#fbb5a8",
+          "#ffe4db"
+        ]
+      },
+      "mood-tense-night": {
+        "role": "primary",
+        "displayName": "Tense Red (night)",
+        "canonical": "#e0654d",
+        "tonalRamp": [
+          "#1a0402",
+          "#43130a",
+          "#712617",
+          "#a23a26",
+          "#c95d48",
+          "#e18b79",
+          "#f7b8aa",
+          "#ffe5dc"
+        ]
+      },
+      "mood-cinematic": {
+        "role": "primary",
+        "displayName": "Cinematic Gold",
+        "canonical": "#74581a",
+        "tonalRamp": [
+          "#100a02",
+          "#2f230b",
+          "#513f1a",
+          "#765d29",
+          "#997e4b",
+          "#b7a27b",
+          "#d6c7ab",
+          "#f6eedd"
+        ]
+      },
+      "mood-cinematic-night": {
+        "role": "primary",
+        "displayName": "Cinematic Gold (night)",
+        "canonical": "#cfa750",
+        "tonalRamp": [
+          "#110a00",
+          "#312200",
+          "#553e00",
+          "#7c5b00",
+          "#9f7d2f",
+          "#bca16a",
+          "#dac7a1",
+          "#f8edd7"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The landing offer headline; the closing line uses it larger."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section statements on the landing page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Radar axis name, service names."
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "What the playing chord does, in the mood ink."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "The slanted ink label that opens a plate or section."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Every button and menu label."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, small headings, definition terms; muted."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text in the app."
+      },
+      "body-landing": {
+        "displayName": "Body (landing)",
+        "purpose": "Reading text on the landing page."
+      }
+    },
+    "shadows": [
+      {
+        "name": "block",
+        "value": "3px 3px 0 var(--accent)",
+        "purpose": "App main button, mood menu button, pressed pedal. 4px on hover; none while pressed."
+      },
+      {
+        "name": "landing-block",
+        "value": "4px 4px 0 var(--ink)",
+        "purpose": "Landing main button (mood-ink fill). 5px on hover; none while pressed."
+      },
+      {
+        "name": "panel-drop",
+        "value": "6px 6px 0 var(--accent)",
+        "purpose": "Menus that open over the page: mood menu, account panel."
+      },
+      {
+        "name": "toast",
+        "value": "5px 5px 0 var(--accent)",
+        "purpose": "The message bar."
+      },
+      {
+        "name": "brass-ring",
+        "value": "0 0 0 1px var(--brass)",
+        "purpose": "The keyboard frame and the waiting frame."
+      },
+      {
+        "name": "black-key",
+        "value": "inset 0 -5px 0 var(--key-b), 0 3px 5px rgb(0 0 0 / 0.35)",
+        "purpose": "Black keys only; the one blurred shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "arrive",
+        "value": "160ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "A new chord readout fades in from 40%."
+      },
+      {
+        "name": "plate-light",
+        "value": "400ms ease",
+        "purpose": "A plate and its tag take the mood ink."
+      },
+      {
+        "name": "wipe",
+        "value": "560ms cubic-bezier(0.7, 0, 0.3, 1)",
+        "purpose": "A slanted ink band crosses the title on a mood change."
+      },
+      {
+        "name": "title-enter",
+        "value": "cubic-bezier(0.2, 0.75, 0.2, 1), 440 to 1400ms per mood, 45 to 80ms stagger",
+        "purpose": "Each mood letters in its own way."
+      },
+      {
+        "name": "ripple",
+        "value": "560ms cubic-bezier(0.2, 0.7, 0.3, 1)",
+        "purpose": "A released radar point."
+      },
+      {
+        "name": "stamp",
+        "value": "340ms cubic-bezier(0.2, 0.9, 0.3, 1.25)",
+        "purpose": "A saved preset's shape stamps onto its ticket."
+      },
+      {
+        "name": "punch",
+        "value": "260ms cubic-bezier(0.3, 1.6, 0.5, 1)",
+        "purpose": "The loaded ticket's hole."
+      },
+      {
+        "name": "toast-in",
+        "value": "220ms ease-out",
+        "purpose": "The message bar arrives 8px."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone-narrow",
+        "value": "480px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      },
+      {
+        "name": "one-column",
+        "value": "980px"
+      },
+      {
+        "name": "laptop-short",
+        "value": "(min-width: 981px) and (max-height: 820px)"
+      },
+      {
+        "name": "laptop",
+        "value": "(min-width: 981px) and (max-height: 920px)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The default printed block: ink edge, condensed capitals, square.",
+      "html": "<button class=\"ds-btn\">Discard</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 14px var(--font-cond);letter-spacing:.1em;text-transform:uppercase;border-radius:0;cursor:pointer}.ds-btn:hover{background:var(--panel-2)}.ds-btn:active{translate:1px 1px}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Main Button (app)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The form's main action: ink fill with a solid block shadow in the mood ink; sinks into it when pressed.",
+      "html": "<button class=\"ds-btn-primary\">Save preset</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font:700 14px var(--font-cond);letter-spacing:.1em;text-transform:uppercase;border-radius:0;box-shadow:3px 3px 0 var(--accent);cursor:pointer}.ds-btn-primary:hover{box-shadow:4px 4px 0 var(--accent)}.ds-btn-primary:active{translate:3px 3px;box-shadow:none}.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Main Button (landing)",
+      "kind": "button",
+      "refersTo": "landing-button-primary",
+      "description": "The landing page's Start playing: mood-ink fill with an ink block shadow.",
+      "html": "<a class=\"ds-l-primary\" href=\"#\">Start playing</a>",
+      "css": ".ds-l-primary{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border:2px solid var(--ink);background:var(--accent);color:var(--on-accent);font:700 15px var(--font-cond);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;box-shadow:4px 4px 0 var(--ink)}.ds-l-primary:hover{box-shadow:5px 5px 0 var(--ink)}.ds-l-primary:active{translate:4px 4px;box-shadow:none}.ds-l-primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A printed box with a visible muted edge; ink on focus.",
+      "html": "<label class=\"ds-field\"><span>Preset name</span><input value=\"Soft rain\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px}.ds-field span{font:700 13px var(--font-cond);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}.ds-field input{min-height:38px;padding:6px 10px;border:1.5px solid var(--muted);border-radius:0;background:var(--bg);color:var(--ink);font:15px var(--font-ui)}.ds-field input:focus-visible{outline:none;border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}"
+    },
+    {
+      "name": "Section Head",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "A slanted ink tag followed by a brass double rule; opens every plate and section.",
+      "html": "<div class=\"ds-head\"><h2 class=\"ds-tag\"><span>Keep what you play</span></h2><div class=\"ds-rule\"></div></div>",
+      "css": ".ds-head{display:flex;align-items:center;gap:10px 14px}.ds-tag{margin:0;display:inline-flex;padding:5px 14px;background:var(--ink);color:var(--bg);transform:skewX(-12deg);font:700 16px/1.2 var(--font-cond);letter-spacing:.12em;text-transform:uppercase}.ds-tag>span{transform:skewX(12deg)}.ds-rule{flex:1;min-width:20px;height:5px;border-top:1px solid var(--brass);border-bottom:1px solid var(--brass)}"
+    },
+    {
+      "name": "Plate",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "A panel with two 16px cut corners inside a 1.5px ink outline; lit plates take the mood ink.",
+      "html": "<section class=\"ds-plate\"><div class=\"ds-in\"><strong>Shape</strong><p>Drag a point to change the sound.</p></div></section>",
+      "css": ".ds-plate{--c:16px;padding:1.5px;background:var(--ink);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c));transition:background-color 400ms ease}.ds-plate:hover{background:var(--accent)}.ds-in{display:grid;gap:14px;padding:18px 20px 20px;background:var(--grain),var(--panel);color:var(--ink);font:15px/1.45 var(--font-ui);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}.ds-in strong{font:800 22px/1.1 var(--font-cond);letter-spacing:.08em;text-transform:uppercase}"
+    },
+    {
+      "name": "Theme Switch",
+      "kind": "nav",
+      "refersTo": "button",
+      "description": "Three icon radio buttons in one ink frame; the chosen one is filled ink.",
+      "html": "<div class=\"ds-theme\" role=\"radiogroup\"><button aria-checked=\"true\" role=\"radio\" aria-label=\"System\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\"><circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M8 2a6 6 0 0 1 0 12z\" fill=\"currentColor\"/></svg></button><button role=\"radio\" aria-checked=\"false\" aria-label=\"Light\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\"><circle cx=\"8\" cy=\"8\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></button><button role=\"radio\" aria-checked=\"false\" aria-label=\"Dark\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\"><path d=\"M11 12A5 5 0 0 1 6 3a5 5 0 1 0 5 9z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></button></div>",
+      "css": ".ds-theme{display:inline-flex;border:1.5px solid var(--ink)}.ds-theme button{display:grid;place-items:center;width:36px;min-height:32px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}.ds-theme button+button{border-left:1.5px solid var(--ink)}.ds-theme button:hover{color:var(--ink)}.ds-theme button[aria-checked=\"true\"]{background:var(--ink);color:var(--bg)}.ds-theme button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Keyboard",
+      "kind": "custom",
+      "refersTo": "key-white",
+      "description": "Ivory and ebony keys in an ebony frame with a brass ring; the pressed key takes the mood ink and sinks 2px.",
+      "html": "<div class=\"ds-keys\"><button class=\"ds-w\" style=\"left:0\">A</button><button class=\"ds-w ds-on\" style=\"left:33.33%\">S</button><button class=\"ds-w\" style=\"left:66.66%\">D</button><button class=\"ds-b\" style=\"left:22%\">W</button><button class=\"ds-b\" style=\"left:55%\">E</button></div>",
+      "css": ".ds-keys{position:relative;width:240px;height:150px;border:10px solid var(--kb-frame);border-bottom-width:14px;background:var(--kb-frame);box-shadow:0 0 0 1px var(--brass);overflow:hidden}.ds-keys button{position:absolute;top:0;border:0;padding:0 0 6px;display:flex;align-items:flex-end;justify-content:center;font:600 12px var(--font-cond);cursor:pointer}.ds-w{width:33.33%;height:100%;background:linear-gradient(to bottom,var(--key-w-lip) 0,var(--key-w) 9px);color:var(--key-label);border-right:2px solid var(--kb-frame)!important;border-radius:0 0 4px 4px;box-shadow:inset 0 -6px 0 var(--key-w-lip)}.ds-w:hover{background:color-mix(in oklab,var(--accent) 12%,var(--key-w))}.ds-on,.ds-w:active{background:var(--accent);color:var(--on-accent);translate:0 2px;box-shadow:inset 0 -3px 0 color-mix(in oklab,var(--accent),#000 30%)}.ds-b{width:22%;height:60%;z-index:1;background:linear-gradient(to bottom,var(--key-b),var(--key-b-top));color:var(--key-ink-inv);border-radius:0 0 3px 3px;box-shadow:inset 0 -5px 0 var(--key-b),0 3px 5px rgb(0 0 0/.35)}.ds-b:active{background:var(--accent);translate:0 2px}.ds-keys button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}"
+    },
+    {
+      "name": "Mood Picker Name",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "A mood name in its own face and ink; the mood that is on sits on a panel slip edged in its own ink.",
+      "html": "<div class=\"ds-moods\"><button class=\"ds-mood\" aria-pressed=\"true\" style=\"--m:#5e4b9c;font-family:'Instrument Serif',Georgia,serif;font-style:italic;text-transform:lowercase\">Dreamy</button><button class=\"ds-mood\" aria-pressed=\"false\" style=\"--m:#b8321e;font-family:Anton,Impact,sans-serif;text-transform:uppercase\">Tense</button></div>",
+      "css": ".ds-moods{display:flex;gap:4px 6px}.ds-mood{min-height:36px;padding:0 10px;border:2px solid transparent;background:none;color:var(--m);font-size:21px;cursor:pointer}.ds-mood:hover{text-decoration:underline 1px;text-underline-offset:6px}.ds-mood[aria-pressed=\"true\"]{border-color:currentColor;background:var(--panel);text-decoration:none}.ds-mood:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "An ink bar with a mood-ink edge and block shadow, for what just happened and an undo.",
+      "html": "<div class=\"ds-toast\"><span>Preset deleted.</span><button>Undo</button></div>",
+      "css": ".ds-toast{display:inline-flex;align-items:center;gap:14px;padding:10px 16px 10px 14px;background:var(--ink);color:var(--bg);border-left:6px solid var(--accent);box-shadow:5px 5px 0 var(--accent);font:600 15px/1.4 var(--font-ui)}.ds-toast button{min-height:32px;padding:0 10px;border:1.5px solid var(--bg);background:transparent;color:var(--bg);font:700 14px var(--font-cond);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}.ds-toast button:hover{background:var(--bg);color:var(--ink)}.ds-toast button:focus-visible{outline:2px solid var(--bg);outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Playable Playbill",
+    "overview": "Psanter is set like a printed theatre bill. The page is grained paper with ink on it. Brass double rules divide it. Black slanted tags name each part. Panels are plates with two corners cut off. All UI words are Barlow Condensed block capitals. The keyboard is the instrument: ivory keys on an ebony frame, and it plays.\n\nOne mood is \"on\" at a time, and its ink colours the page: the accent, the lit plate, the pressed key, the mood's big name. Each mood's name is lettered in its own typeface, over sunburst rays and halftone dots in that ink. Changing the mood re-inks the whole page and re-letters the name.\n\nThe dark theme is the same bill at night: dark paper, light ink, brighter brass. The keyboard stays ivory and ebony in both themes. Nothing glows. Depth comes from ink lines, cut corners and hard printing-block shadows, never from soft blur.\n\nThe landing page (`/`) and the app (`/play/`) share this one world. The landing page lays it out as a single bill. The app lays it out as plates.",
+    "keyCharacteristics": [
+      "Paper and ink, with a faint noise grain on the paper and on every plate.",
+      "One mood ink at a time as the accent; every other colour is paper, ink or brass.",
+      "Hard corners everywhere (0 radius); only piano keys and a few round dots are rounded.",
+      "Barlow Condensed capitals for every label, button and heading; Barlow for reading text.",
+      "Each mood name lettered in its own face; those nine faces are used for nothing else.",
+      "Ivory and ebony keys in both themes."
+    ],
+    "rules": [
+      {
+        "name": "The One Ink Rule",
+        "body": "The page's accent is one mood's ink at a time. Another mood's ink may appear only on that mood's own name, diamond or ticket.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Sets Rule",
+        "body": "Every colour token is written twice in `index.css`: once for light and once for dark. A new colour that has no dark value is not finished.",
+        "section": "colors"
+      },
+      {
+        "name": "The Own Face Rule",
+        "body": "A mood's name is always set in its own face, weight, style and case. Those nine faces are never used for any other text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Capitals Rule",
+        "body": "Labels, buttons, tags and headings are Barlow Condensed uppercase with open letter spacing. Sentences people read are Barlow in normal case.",
+        "section": "typography"
+      },
+      {
+        "name": "The Nothing Moves Rule",
+        "body": "Space for changing text is kept from the start (the chord readout's 38px, or 62px on a phone, and the keyboard-sized frame before the chords arrive), so the keys never jump.",
+        "section": "layout"
+      },
+      {
+        "name": "The Printing Block Rule",
+        "body": "Offset shadows are solid, unblurred and offset down-right. They belong only to the main action, a pressed toggle, or something floating over the page. A button with one sinks fully into it on press (`translate: 3px 3px`, or 4px on the landing).",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Glow Rule",
+        "body": "No blurred or coloured glow on any surface. The black keys' small soft shadow is the only blur.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put the grain over every paper and panel fill (`background: var(--grain), var(--bg)`).",
+      "**Do** take every colour from a token that has a light and a dark value.",
+      "**Do** open each plate or section with a slanted ink tag and a brass double rule.",
+      "**Do** cut plates at two corners with `--cut` (16px) and keep all other corners square.",
+      "**Do** use the mood ink for the one thing to do next: the main action, the lit plate, the pressed key.",
+      "**Do** keep the keyboard ivory and ebony in both themes.",
+      "**Do** keep room for text that changes, so the keys never move."
+    ],
+    "donts": [
+      "**Don't** round the corners of buttons, fields, plates or menus.",
+      "**Don't** use blurred or glowing shadows; offset shadows are solid and go down-right.",
+      "**Don't** colour the page's accent with more than one mood ink at a time.",
+      "**Don't** use a mood's lettering face for anything except that mood's name.",
+      "**Don't** animate things on scroll. Motion answers a key, a click or a mood change. The only loops are part of a mood's lettering (Dreamy floats, Mysterious fogs), the recording light and the spinner.",
+      "**Don't** tint the keyboard frame or the keys with the theme; only the mood ink marks keys."
+    ]
+  }
+}
