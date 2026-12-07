@@ -11,7 +11,7 @@ import math
 import re
 
 import pytest
-from conftest import ACCOUNT_BUTTON, PLAY, URL, signed_in
+from conftest import ACCOUNT_BUTTON, DEMOS, PLAY, URL, signed_in
 from playwright.sync_api import expect
 
 KEYBOARD = re.compile("^A keyboard, ")
@@ -443,14 +443,14 @@ def test_start_playing_opens_the_app_as_a_guest(new_page, backend):
     page = landing(new_page)
     page.get_by_role("link", name="Start playing").first.click()
     expect(page).to_have_url(PLAY)
-    expect(page.locator(".ticket")).to_have_count(3)  # the demo presets
+    expect(page.locator(".ticket")).to_have_count(len(DEMOS))  # the demo presets
     expect(page.get_by_role("region", name="Account")).to_have_count(0)
 
 
 def test_the_apps_name_leads_back_to_the_landing_page(new_page, backend):
     page = new_page()
     page.goto(PLAY)
-    expect(page.locator(".ticket")).to_have_count(3)
+    expect(page.locator(".ticket")).to_have_count(len(DEMOS))
     page.get_by_role("banner").get_by_role("link", name="Psanter").click()
     expect(page).to_have_url(f"{URL}/")
     expect(page.get_by_role("img", name=KEYBOARD)).to_be_visible()

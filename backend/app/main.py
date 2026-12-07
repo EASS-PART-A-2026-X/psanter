@@ -29,7 +29,12 @@ from app.models import (
     User,
     UserSession,
 )
-from app.seed import copies_of_the_demos, seed_if_empty, update_the_demos
+from app.seed import (
+    IN_SEED_ORDER,
+    copies_of_the_demos,
+    seed_the_demos,
+    update_the_demos,
+)
 
 SQLITE_INT_MAX = 2**63 - 1  # past this, SQLite raises OverflowError
 # What SQLAlchemy raises when another request deletes a row while we are writing it.
@@ -44,7 +49,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     db.create_db_and_tables()
     with Session(db.engine) as session:
-        seed_if_empty(session)
+        seed_the_demos(session)
         update_the_demos(session)
     yield
     db.engine.dispose()
@@ -196,10 +201,13 @@ def list_presets(
     offset: Annotated[int, Query(ge=0, le=SQLITE_INT_MAX)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> list[Preset]:
+    # A guest sees the demo presets in their order in the code; an account sees its
+    # own in the order they were made. The page opens on the first.
+    order = (IN_SEED_ORDER, Preset.id) if user is None else (Preset.id,)
     query = (
         select(Preset)
         .where(Preset.owner_id == owner_id(user))
-        .order_by(Preset.id)
+        .order_by(*order)
         .offset(offset)
         .limit(limit)
     )

@@ -6,7 +6,15 @@ import subprocess
 from urllib.parse import urlsplit
 
 import pytest
-from conftest import VITE, Backend, answers, make_sure_free, start_server, wait_until
+from conftest import (
+    DEMOS,
+    VITE,
+    Backend,
+    answers,
+    make_sure_free,
+    start_server,
+    wait_until,
+)
 from playwright.sync_api import expect
 
 PAGE = "http://localhost:5184"
@@ -57,7 +65,7 @@ def test_a_slash_at_the_end_of_the_address_still_works(
     frontend_with("http://localhost:8011/")
     page = new_page()
     page.goto(APP)
-    expect(page.locator("ul.tickets > li")).to_have_count(3)
+    expect(page.locator("ul.tickets > li")).to_have_count(len(DEMOS))
 
 
 def test_an_address_without_http_says_it_cannot_reach(
@@ -117,7 +125,7 @@ def test_behind_the_pages_own_server_both_addresses_work(
         page = new_page()
         page.route(is_api, through_the_pages_server(backend_8011))
         page.goto(f"{address}/play/")
-        expect(page.locator("ul.tickets > li")).to_have_count(3)
+        expect(page.locator("ul.tickets > li")).to_have_count(len(DEMOS))
         expect(page.locator(".keys")).to_be_visible()  # the chord map arrived too
         expect(page.get_by_role("alert")).to_have_count(0)
         # The test backend stops when the test ends. Close the page first, so no

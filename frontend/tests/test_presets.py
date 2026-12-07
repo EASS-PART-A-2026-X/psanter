@@ -4,7 +4,7 @@ the sound on the table, with what goes wrong."""
 import json
 import re
 
-from conftest import API, PLAY, App, signed_in
+from conftest import API, DEMOS, PLAY, App, signed_in
 from playwright.sync_api import expect
 
 
@@ -14,18 +14,15 @@ def save_as_new(app, name: str) -> None:
 
 
 def test_list_shows_the_demo_presets(app):
-    assert app.tickets.locator(".p-name").all_inner_texts() == [
-        "Soft rain",
-        "Late study session",
-        "Storm warning",
-    ]
+    assert app.tickets.locator(".p-name").all_inner_texts() == DEMOS
     assert app.tickets.locator(".p-meta").all_text_contents() == [
+        "Dreamy · D",
         "Dreamy · D",
         "Lo-fi · F",
         "Tense · C♯",
     ]
     # The page opens with the first one on the table.
-    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+    expect(app.ticket("The classic").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
     )
 
@@ -36,11 +33,11 @@ def test_each_ticket_shows_its_own_sound_shape(app):
     shapes = app.tickets.locator(".p-fill").evaluate_all(
         "all => all.map(p => p.getAttribute('points'))"
     )
-    assert len(set(shapes)) == 3  # the three demos sound different
-    soft = {k: v for k, v in app.backend.presets()[0].items() if k != "id"}
-    app.backend.post({**soft, "name": "Soft rain again"})  # the same sound
+    assert len(set(shapes)) == len(DEMOS)  # the demos all sound different
+    first = {k: v for k, v in app.backend.presets()[0].items() if k != "id"}
+    app.backend.post({**first, "name": "The classic again"})  # the same sound
     app.save.get_by_role("button", name="Reload presets").click()
-    copy = app.ticket("Soft rain again").locator(".p-fill").get_attribute("points")
+    copy = app.ticket("The classic again").locator(".p-fill").get_attribute("points")
     assert copy == shapes[0]
 
 
@@ -49,13 +46,13 @@ def test_save_as_new_shows_a_message_and_the_ticket_at_once(app):
     app.choose_key("G")
     save_as_new(app, "Sunday morning")
     expect(app.notice).to_have_text("Added Sunday morning.")
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
     new = app.ticket("Sunday morning")
     expect(new.locator(".preset-load")).to_have_attribute("aria-current", "true")
     expect(new.locator(".p-meta")).to_have_text("Hopeful · G")
     expect(app.origin).to_have_text("Sunday morning")
     app.page.reload()
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
     expect(app.ticket("Sunday morning").locator(".p-meta")).to_have_text("Hopeful · G")
     assert app.backend.requests('"POST /presets HTTP/1.1" 201')
 
@@ -133,7 +130,7 @@ def test_update_survives_a_reload(app):
     app.save.get_by_role("button", name="Update").click()
     expect(app.notice).to_have_text("Saved changes to Late night.")
     expect(app.name).to_have_value("Late night")  # trimmed, as stored
-    expect(app.tickets).to_have_count(3)  # changed in place, not added
+    expect(app.tickets).to_have_count(len(DEMOS))  # changed in place, not added
     app.page.reload()
     stored = next(p for p in app.backend.presets() if p["name"] == "Late night")
     assert (stored["density"], stored["sustain_pedal"], stored["mode"]) == (
@@ -155,35 +152,35 @@ def test_update_shows_only_for_a_changed_preset_and_leads_when_the_name_stays(ap
     app.name.press("Enter")
     expect(app.notice).to_have_text("Saved changes to Late study session.")
     expect(update).to_have_count(0)
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     # A new name: Save as new is the main action again.
     app.name.fill("Late study, denser")
     expect(update).to_have_class("secondary")
     app.name.press("Enter")
     expect(app.notice).to_have_text("Added Late study, denser.")
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
 
 
 def test_delete_asks_first_and_removes_it_from_the_backend(app):
-    soft_rain_id = app.backend.preset_id("Soft rain")
-    ticket = app.ticket("Soft rain")
-    ticket.get_by_role("button", name="Delete Soft rain").click()
+    classic_id = app.backend.preset_id("The classic")
+    ticket = app.ticket("The classic")
+    ticket.get_by_role("button", name="Delete The classic").click()
     # The same button now asks, with no time limit; Escape takes it back.
-    confirm = ticket.get_by_role("button", name="Confirm: delete Soft rain")
+    confirm = ticket.get_by_role("button", name="Confirm: delete The classic")
     expect(confirm).to_be_focused()
     app.page.keyboard.press("Escape")
     expect(confirm).to_have_count(0)
-    assert len(app.backend.presets()) == 3
-    ticket.get_by_role("button", name="Delete Soft rain").click()
+    assert len(app.backend.presets()) == len(DEMOS)
+    ticket.get_by_role("button", name="Delete The classic").click()
     confirm.click()
-    expect(app.notice).to_have_text("Deleted Soft rain.")
-    expect(app.tickets).to_have_count(2)
-    assert all(p["name"] != "Soft rain" for p in app.backend.presets())
-    assert app.backend.requests(f'"DELETE /presets/{soft_rain_id} HTTP/1.1" 204')
+    expect(app.notice).to_have_text("Deleted The classic.")
+    expect(app.tickets).to_have_count(len(DEMOS) - 1)
+    assert all(p["name"] != "The classic" for p in app.backend.presets())
+    assert app.backend.requests(f'"DELETE /presets/{classic_id} HTTP/1.1" 204')
     # The ticket that is now first did not inherit the deleted one's question.
-    expect(app.tickets.nth(0).locator(".p-name")).to_have_text("Late study session")
+    expect(app.tickets.nth(0).locator(".p-name")).to_have_text("Soft rain")
     expect(
-        app.tickets.nth(0).get_by_role("button", name="Delete Late study session")
+        app.tickets.nth(0).get_by_role("button", name="Delete Soft rain")
     ).to_be_visible()
 
 
@@ -195,7 +192,7 @@ def test_a_blank_name_is_stopped_before_any_request(app):
         )
         expect(app.name).to_be_focused()
         expect(app.name).to_have_attribute("aria-invalid", "true")
-    assert len(app.backend.presets()) == 3
+    assert len(app.backend.presets()) == len(DEMOS)
     assert not app.backend.requests('"POST /presets')
 
 
@@ -212,7 +209,7 @@ def test_a_422_from_the_backend_is_shown_in_words(app):
         "Please fix: density: Input should be less than or equal to 6"
     )
     expect(app.name).to_have_value("Too dense")  # the page kept it
-    assert len(app.backend.presets()) == 3
+    assert len(app.backend.presets()) == len(DEMOS)
 
 
 def test_user_text_is_shown_as_text(app):
@@ -235,21 +232,21 @@ def test_delete_shows_only_on_the_ticket_pointed_at_or_reached(app):
         return app.ticket(name).locator(".preset-del")
 
     app.page.mouse.move(0, 0)
-    for name in ("Soft rain", "Late study session", "Storm warning"):
+    for name in DEMOS:
         expect(delete(name)).to_have_css("opacity", "0")
     app.ticket("Late study session").hover()
     expect(delete("Late study session")).to_have_css("opacity", "1")
-    expect(delete("Soft rain")).to_have_css("opacity", "0")
-    # From the keyboard: Tab from Soft rain's ticket reaches its ×, then the next
-    # ticket, whose × shows in turn.
+    expect(delete("The classic")).to_have_css("opacity", "0")
+    # From the keyboard: Tab from The classic's ticket reaches its ×, then the
+    # next ticket, whose × shows in turn.
     app.page.mouse.move(0, 0)
-    app.ticket("Soft rain").locator(".preset-load").focus()
+    app.ticket("The classic").locator(".preset-load").focus()
     app.page.keyboard.press("Tab")
-    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_be_focused()
+    expect(app.save.get_by_role("button", name="Delete The classic")).to_be_focused()
+    expect(delete("The classic")).to_have_css("opacity", "1")
+    app.page.keyboard.press("Tab")
+    expect(delete("The classic")).to_have_css("opacity", "0")
     expect(delete("Soft rain")).to_have_css("opacity", "1")
-    app.page.keyboard.press("Tab")
-    expect(delete("Soft rain")).to_have_css("opacity", "0")
-    expect(delete("Late study session")).to_have_css("opacity", "1")
 
 
 def test_on_a_touch_screen_every_delete_shows(browser, frontend_server, backend):
@@ -260,7 +257,7 @@ def test_on_a_touch_screen_every_delete_shows(browser, frontend_server, backend)
     try:
         app = App(signed_in(context.new_page(), backend), backend).open()
         assert app.js("matchMedia('(hover: none)').matches")
-        for name in ("Soft rain", "Late study session", "Storm warning"):
+        for name in DEMOS:
             expect(app.ticket(name).locator(".preset-del")).to_have_css("opacity", "1")
         assert app.errors == []
     finally:
@@ -296,9 +293,9 @@ def test_deleting_a_preset_deleted_elsewhere_says_so(app):
 
 
 def test_the_loaded_ticket_shows_the_keyboard_focus(app):
-    shape = app.ticket("Soft rain").locator(".p-shape")
+    shape = app.ticket("The classic").locator(".p-shape")
     resting = shape.evaluate("e => getComputedStyle(e).filter")
-    app.ticket("Soft rain").locator(".preset-load").focus()
+    app.ticket("The classic").locator(".preset-load").focus()
     # The outline takes the mood's ink, and is drawn thicker.
     focused = shape.evaluate("e => getComputedStyle(e).filter")
     assert focused != resting
@@ -327,7 +324,7 @@ def test_backend_stopped(app):
     )
     app.backend.start()
     alert.get_by_role("button", name="Reload list").click()
-    expect(app.tickets).to_have_count(3)  # it recovers, without a page reload
+    expect(app.tickets).to_have_count(len(DEMOS))  # it recovers, without a page reload
     expect(alert).to_have_count(0)
 
 
@@ -361,22 +358,25 @@ def test_a_half_typed_name_survives_a_list_reload(app):
     app.name.fill("Half typed")
     app.backend.post({"name": "Added elsewhere", "mode": "dark", "key": "A"})
     app.save.get_by_role("button", name="Reload presets").click()
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
     expect(app.name).to_have_value("Half typed")
-    expect(app.origin).to_have_text("Soft rain, edited")
+    expect(app.origin).to_have_text("The classic, edited")
 
 
 def test_more_than_100_presets_are_all_listed(app):
     for i in range(100):
         app.backend.post({"name": f"Bulk {i:03}", "mode": "dark", "key": "A"})
     app.page.reload()
-    expect(app.tickets).to_have_count(103)
-    save_as_new(app, "Number 104")
-    expect(app.notice).to_have_text("Added Number 104.")
+    expect(app.tickets).to_have_count(len(DEMOS) + 100)
+    last = len(DEMOS) + 101
+    save_as_new(app, f"Number {last}")
+    expect(app.notice).to_have_text(f"Added Number {last}.")
     # The message and the list arrive together: no waiting is needed here.
-    assert app.ticket("Number 104").count() == 1
-    assert app.ticket("Number 104").locator(".p-meta").text_content() == "Dreamy · D"
-    assert app.tickets.count() == 104
+    assert app.ticket(f"Number {last}").count() == 1
+    assert (
+        app.ticket(f"Number {last}").locator(".p-meta").text_content() == "Dreamy · D"
+    )
+    assert app.tickets.count() == last
 
 
 def test_page_opened_at_another_origin_is_refused_by_the_browser(new_page, backend):

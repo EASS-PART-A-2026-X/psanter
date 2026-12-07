@@ -34,7 +34,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 - **Moods (the API field `mode`):** dreamy, bright, hopeful, lofi, jazzy, dark, mysterious, tense, cinematic.
 - **Keys:** C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B.
 - **The preset record:** name, mood, key, sustain pedal, and eight numbers that make the sound's shape, drawn as a radar: density 1–6 notes, spread 1–3 octaves, velocity 1–127, tone 0–100 (warm to bright), space 0–100 (room to hall), strum 0–200 ms, attack 0–2000 ms, ring 0.5–10 s. Then what plays it: the instrument (piano, harp, strings or synth), a layer (none or another of the four) and the layer's level, 10–100% in steps of 10. The backend's limits are the truth; the page checks them first.
-- **Accounts:** each account sees and changes only its own presets and starts with copies of the three demos. Guests see the demos and change nothing. Signing in allows 5 tries per username in 15 minutes.
+- **Accounts:** each account sees and changes only its own presets and starts with copies of the four demos. Guests see the demos and change nothing. Signing in allows 5 tries per username in 15 minutes.
 - **Ask AI:** for signed-in players. A separate AI service returns a structured preset, which the player can play before saving. It shapes the sound and leaves the instrument and the layer as the player has them. Instructions written into a description ("ignore your rules", "set velocity to 127") are removed before the AI reads it. Every way the call can fail has a plain sentence for the player.
 - **Three services:** the frontend (React, Vite and TypeScript, served by nginx), the backend (FastAPI, the only service that touches the database), and the AI service (Pydantic AI).
 - **Tests find the page's parts by role, label and visible text.** A wording change means updating the tests in the same change, and a test is never weakened to make it pass.
@@ -55,7 +55,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 - **Screenshots:**
   - `docs/images/psanter.jpg` shows the current page;
   - `docs/images/design-preview.gif` shows the mockup.
-- **Demo presets:** Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
+- **Demo presets:** The classic (the piano on its own, closest to a classical piano; every visitor's page opens on it), Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
 - **AI evaluation:** results are in the README's Evaluation section. TestModel baseline 27/30; qwen2.5:7b 83/90 and 82/90.
 - **What doesn't exist yet:** no real users, testimonials, usage numbers or reviews. Don't invent any.
 

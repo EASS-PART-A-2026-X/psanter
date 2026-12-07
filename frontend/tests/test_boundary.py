@@ -6,7 +6,7 @@ service, fails here instead of slipping into the code unnoticed.
 import pathlib
 import re
 
-from conftest import API, URL
+from conftest import API, DEMOS, URL
 from playwright.sync_api import expect
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src"
@@ -54,7 +54,7 @@ def test_the_page_sends_requests_only_to_the_backend(app):
     app.save.get_by_role("button", name="Confirm: delete Storm warning").click()
     expect(app.notice).to_have_text("Deleted Storm warning.")
     app.page.reload()
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
 
     to_backend = [url for url in sent if url.startswith(API + "/")]
     elsewhere = [url for url in sent if not url.startswith((API + "/", URL + "/"))]

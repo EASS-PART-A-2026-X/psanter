@@ -5,7 +5,7 @@ backend; the real AI service (with its fake model) where a test asks for
 
 import json
 
-from conftest import App, signed_in
+from conftest import DEMOS, App, signed_in
 from playwright.sync_api import expect
 
 ASK = "**/presets/suggest"
@@ -55,7 +55,10 @@ def test_a_suggestion_puts_its_sound_on_the_table_and_saves_nothing(app, ai_serv
     sound = app.kb.get_by_label("Sound", exact=True)
     layer = app.kb.get_by_label("Layer", exact=True)
     level = app.kb.get_by_role("slider", name="Layer level")
-    sound.select_option("harp")  # Soft rain is on the piano, with the strings at 40%
+    # The classic is the piano on its own: another sound, and a layer at 40%.
+    sound.select_option("harp")
+    layer.select_option("strings")
+    expect(level).to_have_value("40")
     ask(app)
     # TestModel's answer: the smallest preset that passes every check.
     expect(app.notice).to_have_text(
@@ -74,7 +77,7 @@ def test_a_suggestion_puts_its_sound_on_the_table_and_saves_nothing(app, ai_serv
     expect(sound).to_have_value("harp")
     expect(layer).to_have_value("strings")
     expect(level).to_have_value("40")
-    assert len(app.backend.presets()) == 3  # nothing saved yet
+    assert len(app.backend.presets()) == len(DEMOS)  # nothing saved yet
     assert app.backend.requests('POST /presets/suggest HTTP/1.1" 200')
 
     app.save.get_by_role("button", name="Save", exact=True).click()
@@ -85,7 +88,7 @@ def test_a_suggestion_puts_its_sound_on_the_table_and_saves_nothing(app, ai_serv
         "strings",
         40,
     )
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
     expect(app.origin).to_have_text("a")
     expect(app.ticket("a").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
@@ -101,9 +104,9 @@ def test_with_the_ai_service_stopped_the_page_says_so_and_still_works(app):
     expect(app.hero.get_by_role("button", name="Ask AI")).not_to_have_attribute(
         "aria-disabled", "true"
     )
-    expect(app.origin).to_have_text("Soft rain")  # the sound is untouched
+    expect(app.origin).to_have_text("The classic")  # the sound is untouched
     # Everything else still works: the list, the keyboard, saving by hand.
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     app.name.fill("By hand")
     # The menu closes when the page is used, and the reason stays in sight.
     expect(problem(app)).to_have_text(UNAVAILABLE)
@@ -151,8 +154,8 @@ def test_stop_waiting_keeps_the_sound_and_ignores_the_late_answer(app):
     expect(box(app)).to_be_focused()
     held[0].fulfill(json=RAINY)  # the answer comes after all
     app.page.wait_for_timeout(300)
-    expect(app.origin).to_have_text("Soft rain")
-    expect(app.name).to_have_value("Soft rain")
+    expect(app.origin).to_have_text("The classic")
+    expect(app.name).to_have_value("The classic")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
 
 

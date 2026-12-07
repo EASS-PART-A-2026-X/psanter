@@ -5,7 +5,7 @@ person sees and can do."""
 import urllib.error
 
 import pytest
-from conftest import ACCOUNT_BUTTON, COOKIE, App, open_account
+from conftest import ACCOUNT_BUTTON, COOKIE, DEMOS, App, open_account
 from playwright.sync_api import expect
 
 NEWBIE = ("newbie", "newbie-password")
@@ -35,16 +35,16 @@ def can_sign_in(backend, username: str, password: str) -> bool:
 
 def test_a_guest_plays_the_demos_but_cannot_save_or_ask(new_page, backend):
     app = App(new_page(), backend).open()
-    expect(app.tickets).to_have_count(3)
-    # A visitor's first sound: Soft rain, with the pedal up.
-    expect(app.origin).to_have_text("Soft rain")
+    expect(app.tickets).to_have_count(len(DEMOS))
+    # A visitor's first sound: The classic, with the pedal up.
+    expect(app.origin).to_have_text("The classic")
     expect(app.pedal()).to_have_attribute("aria-pressed", "false")
     expect(
         app.save.get_by_text("These are the demo presets. Sign in to keep your own.")
     ).to_be_visible()
     expect(app.name).to_have_count(0)
     expect(app.save.get_by_role("button", name="Save", exact=True)).to_have_count(0)
-    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_have_count(0)
+    expect(app.save.get_by_role("button", name="Delete The classic")).to_have_count(0)
     # A guest still loads and shapes the demos: they are only not kept.
     app.load("Storm warning")
     expect(app.origin).to_have_text("Storm warning")
@@ -66,12 +66,12 @@ def test_create_an_account_in_the_page(new_page, backend):
         "Welcome, newbie. Your account starts with its own copies of the demo presets."
     )
     expect(account(app).get_by_text("Signed in as newbie.")).to_be_visible()
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     expect(app.name).to_be_visible()
-    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_be_visible()
-    # The sound on the table stays, and it is now the account's own Soft rain.
-    expect(app.origin).to_have_text("Soft rain")
-    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+    expect(app.save.get_by_role("button", name="Delete The classic")).to_be_visible()
+    # The sound on the table stays: now the account's own copy of The classic.
+    expect(app.origin).to_have_text("The classic")
+    expect(app.ticket("The classic").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
     )
     app.page.reload()  # the cookie keeps it signed in
@@ -88,7 +88,7 @@ def test_the_save_panels_sign_in_comes_back_to_the_name(new_page, backend):
     fill_account(app, *NEWBIE)
     panel.get_by_role("button", name="Create account").click()
     expect(app.name).to_be_focused()  # ready to name the sound and save it
-    expect(app.name).to_have_value("Soft rain")
+    expect(app.name).to_have_value("The classic")
 
 
 def test_sign_out_and_back_in(app):
@@ -97,7 +97,7 @@ def test_sign_out_and_back_in(app):
     expect(app.notice).to_have_text("Added Mine.")
     account(app).get_by_role("button", name="Sign out").click()
     expect(app.notice).to_have_text("Signed out.")
-    expect(app.tickets).to_have_count(3)  # the demos
+    expect(app.tickets).to_have_count(len(DEMOS))  # the demos
     expect(app.ticket("Mine")).to_have_count(0)
     # The sound stays on the table, but a guest has no preset called Mine.
     expect(app.origin).to_have_text("Mine · not saved")
@@ -225,7 +225,7 @@ def test_delete_the_account(app):
     bar.get_by_role("button", name="Yes, delete it").click()
     expect(app.notice).to_have_text("Deleted the account tester and its presets.")
     expect(account(app).get_by_role("button", name="Sign in")).to_be_visible()
-    expect(app.tickets).to_have_count(3)  # back to the demos
+    expect(app.tickets).to_have_count(len(DEMOS))  # back to the demos
     assert not can_sign_in(app.backend, "tester", "tester-password")
     cookies = app.page.context.cookies()
     assert [c for c in cookies if c["name"] == COOKIE] == []  # the browser forgot it

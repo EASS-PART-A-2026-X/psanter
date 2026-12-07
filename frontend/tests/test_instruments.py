@@ -59,10 +59,9 @@ def expected(instrument: str, note: int) -> tuple[int, int]:
 
 @pytest.fixture
 def make_app(new_page, backend):
-    """Open the page, signed in: the first demo preset, on the piano with the strings
-    under it, is on the table. Every recording is a stand-in, unless `recordings`
-    serves them some other way (None: the real files). At the end, no page raised an
-    error."""
+    """Open the page, signed in: the first demo preset, the piano on its own, is on
+    the table. Every recording is a stand-in, unless `recordings` serves them some
+    other way (None: the real files). At the end, no page raised an error."""
     made = []
 
     def make(recordings=serve_stand_ins) -> App:
@@ -246,10 +245,10 @@ def test_the_layer_has_its_own_level_and_a_preset_saves_both(make_app, backend):
     [stored] = [p for p in backend.presets() if p["name"] == name]
     assert (stored["layer"], stored["layer_level"]) == ("harp", 70)
     # Nothing is kept in the browser: after a reload the first demo preset is on
-    # the table, with its own layer, until the saved one is loaded again.
+    # the table, with no layer, until the saved one is loaded again.
     app.page.reload()
-    expect(layer_menu(app)).to_have_value("strings")
-    expect(level(app)).to_have_value("40")
+    expect(layer_menu(app)).to_have_value("none")
+    expect(level(app)).to_have_count(0)
     app.load(name)
     expect(layer_menu(app)).to_have_value("harp")
     expect(level(app)).to_have_value("70")

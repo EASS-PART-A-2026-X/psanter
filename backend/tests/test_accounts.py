@@ -9,7 +9,7 @@ from sqlmodel import select
 
 from app import auth
 from app.models import Preset, User, UserSession
-from app.seed import SEED, seed_if_empty
+from app.seed import SEED, seed_the_demos
 
 ACCOUNT = {"username": "Yam_333", "password": "correct horse battery"}
 DEMOS = [row["name"] for row in SEED]
@@ -29,7 +29,7 @@ def accounts_named(session, username: str) -> list[User]:
 
 # --- signing up ---------------------------------------------------------------------
 def test_sign_up_signs_in_and_starts_with_copies_of_the_demos(guest, session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     r = guest.post("/auth/register", json=ACCOUNT)
     assert r.status_code == 201
     assert r.json() == {"username": "yam_333"}  # stored in lower case
@@ -37,7 +37,8 @@ def test_sign_up_signs_in_and_starts_with_copies_of_the_demos(guest, session):
     assert names(guest) == DEMOS  # its own copies, not the shared demo rows
     [user] = accounts_named(session, "yam_333")
     owners = [p.owner_id for p in session.exec(select(Preset))]
-    assert owners == [None] * 3 + [user.id] * 3  # 3 demos and 3 copies
+    # The demos, then the account's copies of them.
+    assert owners == [None] * len(DEMOS) + [user.id] * len(DEMOS)
 
 
 def test_the_cookie_is_out_of_reach_of_scripts_and_other_sites(guest):
@@ -298,7 +299,7 @@ def test_an_expired_sign_in_is_a_guest_and_is_removed(client, session):
 
 
 def test_an_unknown_token_is_a_guest(guest, session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     guest.cookies.set(auth.COOKIE, "made-up")
     assert guest.get("/auth/me").json() == SIGN_IN_FIRST
     assert names(guest) == DEMOS
@@ -306,7 +307,7 @@ def test_an_unknown_token_is_a_guest(guest, session):
 
 # --- guests: read the demos, change nothing --------------------------------------------
 def test_a_guest_sees_only_the_demos_and_can_open_one(guest, client, session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     client.post("/presets", json=NEW)  # an account's preset is not for guests
     assert names(guest) == DEMOS
     demo = guest.get("/presets").json()[0]
@@ -314,7 +315,7 @@ def test_a_guest_sees_only_the_demos_and_can_open_one(guest, client, session):
 
 
 def test_a_guest_can_change_nothing(guest, session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     demo_id = guest.get("/presets").json()[0]["id"]
     for r in (
         guest.post("/presets", json=NEW),
@@ -346,7 +347,7 @@ def test_an_account_cannot_see_or_change_another_accounts_preset(client, other):
 
 
 def test_an_account_cannot_change_the_demos(client, session):
-    seed_if_empty(session)
+    seed_the_demos(session)
     demo_ids = [p.id for p in session.exec(select(Preset))]
     assert names(client) == []  # an account's list holds its own presets only
     for demo_id in demo_ids:

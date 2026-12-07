@@ -11,7 +11,7 @@ C_MAJOR = {"mode": "bright", "key": "C", "density": 3, "spread": 1}
 
 
 def test_starts_on_the_first_preset_and_makes_no_sound_yet(app):
-    expect(app.origin).to_have_text("Soft rain")
+    expect(app.origin).to_have_text("The classic")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
     assert app.chosen_key() == "D"
     assert app.js("window.__audio.contexts.length") == 0
@@ -61,7 +61,7 @@ def test_one_letter_key_plays_the_chord_from_the_backend(app):
 
 
 def test_the_words_come_from_the_moods_own_scale(app):
-    # Soft rain is Dreamy (Lydian) in D. From home it suggests E major, the step up
+    # The classic is Dreamy (Lydian) in D. From home it suggests E major, the step up
     # that gives Lydian its sound, not the G# diminished a major key's table gave.
     app.focus_page()
     app.page.keyboard.down("s")  # D4
@@ -447,7 +447,7 @@ def test_a_phone_shows_one_octave_with_keys_big_enough_to_tap(app):
     assert app.js("document.documentElement.scrollWidth") <= 390  # no sideways scroll
     # A good next chord off the octave shown is named, with the side it is on.
     app.focus_page()
-    app.press("s")  # D4: in Soft rain's D Lydian, two of its next chords are lower
+    app.press("s")  # D4: in The classic's D Lydian, two of its next chords are lower
     expect(app.kb.locator(".note-away")).to_have_text(["A3, lower:", "B3, lower:"])
     # The octave buttons move the window, up to C6 to C7.
     up = app.kb.get_by_role("button", name="Octave up")

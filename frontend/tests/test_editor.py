@@ -3,19 +3,19 @@ What changes it, what may be undone, and how the page shows where it came from."
 
 import re
 
-from conftest import App, leaving_asks
+from conftest import DEMOS, App, leaving_asks
 from playwright.sync_api import expect
 
 # The eight numbers and the pedal, by field name.
-SOFT_RAIN = {
-    "density": 5,
+THE_CLASSIC = {
+    "density": 4,
     "spread": 2,
     "velocity": 64,
-    "tone": 35,
-    "space": 70,
-    "strum_ms": 40,
-    "attack_ms": 120,
-    "ring_s": 6,
+    "tone": 0,
+    "space": 100,
+    "strum_ms": 200,
+    "attack_ms": 30,
+    "ring_s": 10,
 }  # backend/app/seed.py
 DREAMY = {
     "density": 4,
@@ -42,7 +42,7 @@ ON = re.compile(r"\bon\b")
 
 
 def shape(app) -> dict[str, float]:
-    return {field: app.value(field) for field in SOFT_RAIN}
+    return {field: app.value(field) for field in THE_CLASSIC}
 
 
 def back_to_my_sound(app):
@@ -60,15 +60,15 @@ def what_plays(app) -> tuple[str, str, str]:
 
 
 def test_the_page_opens_with_the_first_preset_on_the_table(app):
-    expect(app.origin).to_have_text("Soft rain")
+    expect(app.origin).to_have_text("The classic")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
     assert app.chosen_key() == "D"
     expect(app.hero.locator(".theory")).to_have_text("D Lydian")
-    assert shape(app) == SOFT_RAIN
+    assert shape(app) == THE_CLASSIC
     expect(app.pedal()).to_have_attribute("aria-pressed", "false")  # up at first
-    expect(app.name).to_have_value("Soft rain")
-    expect(app.ticket("Soft rain")).to_have_class(ON)
-    assert what_plays(app) == ("piano", "strings", "40")  # backend/app/seed.py
+    expect(app.name).to_have_value("The classic")
+    expect(app.ticket("The classic")).to_have_class(ON)
+    assert what_plays(app) == ("piano", "none", "")  # the piano on its own
 
 
 def test_a_new_mood_brings_its_own_starting_sound_and_can_be_undone(app):
@@ -78,14 +78,14 @@ def test_a_new_mood_brings_its_own_starting_sound_and_can_be_undone(app):
     assert shape(app) == LOFI
     expect(app.pedal()).to_have_attribute("aria-pressed", "false")
     expect(app.hero.locator(".theory")).to_have_text("D Major")
-    # Still Soft rain's ticket on the table, but changed: the tag says so.
-    expect(app.origin).to_have_text("Soft rain, edited")
-    assert what_plays(app) == ("piano", "strings", "40")  # a mood keeps them
+    # Still The classic's ticket on the table, but changed: the tag says so.
+    expect(app.origin).to_have_text("The classic, edited")
+    assert what_plays(app) == ("piano", "none", "")  # a mood keeps them
     back_to_my_sound(app).click()
     expect(app.notice).to_have_text("Back to your sound.")
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
-    assert shape(app) == SOFT_RAIN
-    expect(app.origin).to_have_text("Soft rain")
+    assert shape(app) == THE_CLASSIC
+    expect(app.origin).to_have_text("The classic")
     expect(back_to_my_sound(app)).to_have_count(0)  # one undo, then it is gone
 
 
@@ -102,7 +102,7 @@ def test_a_run_of_mood_picks_goes_back_to_the_sound_before_the_first(app):
     back_to_my_sound(app).click()
     # Not Hopeful's sound: the one from before the menu was opened.
     expect(app.mood_button()).to_have_accessible_name("Mood: Dreamy")
-    assert shape(app) == SOFT_RAIN
+    assert shape(app) == THE_CLASSIC
 
 
 def test_a_new_mood_keeps_a_shaped_sound(app):
@@ -110,7 +110,7 @@ def test_a_new_mood_keeps_a_shaped_sound(app):
     app.choose_mood("Lo-fi")
     expect(app.mood_button()).to_have_accessible_name("Mood: Lo-fi")
     # The player's own shape stays; only the chords change.
-    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    assert shape(app) == {**THE_CLASSIC, "tone": 90}
     expect(app.hero.locator(".theory")).to_have_text("D Major")
     expect(app.toast).to_have_count(0)  # nothing replaced, nothing to undo
 
@@ -130,7 +130,7 @@ def test_the_reset_button_brings_back_the_moods_starting_sound(app):
     expect(app.notice).to_have_text("Back to Dreamy's starting sound.")
     assert shape(app) == DREAMY
     back_to_my_sound(app).click()
-    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    assert shape(app) == {**THE_CLASSIC, "tone": 90}
     # And it is shaped again, as before the reset: a new mood keeps it.
     app.choose_mood("Lo-fi")
     assert app.value("tone") == 90
@@ -144,10 +144,10 @@ def test_loading_a_preset_over_a_changed_sound_can_be_undone(app):
     expect(app.origin).to_have_text("Storm warning")
     assert what_plays(app) == ("strings", "none", "")  # its own, from the backend
     back_to_my_sound(app).click()
-    assert shape(app) == {**SOFT_RAIN, "tone": 90}
+    assert shape(app) == {**THE_CLASSIC, "tone": 90}
     assert what_plays(app) == ("piano", "harp", "40")
-    expect(app.origin).to_have_text("Soft rain, edited")
-    expect(app.ticket("Soft rain").locator(".preset-load")).to_have_attribute(
+    expect(app.origin).to_have_text("The classic, edited")
+    expect(app.ticket("The classic").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
     )
 
@@ -155,6 +155,7 @@ def test_loading_a_preset_over_a_changed_sound_can_be_undone(app):
 def test_the_sound_and_the_layer_are_part_of_the_preset(app):
     update = app.save.get_by_role("button", name="Update")
     layer = app.kb.get_by_label("Layer", exact=True)
+    app.load("Soft rain")  # the piano with a layer, the strings at 40%
     expect(update).to_have_count(0)
     # Another layer, level or sound is a change to the preset, as a radar point is.
     for change in (
@@ -235,35 +236,37 @@ def test_the_next_step_lights_its_panel(app):
     expect(app.save).to_have_class(LIT)  # changed: keep it
     assert lit() == ["save"]
     app.save.get_by_role("button", name="Update").click()
-    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    expect(app.notice).to_have_text("Saved changes to The classic.")
     expect(app.shape).to_have_class(LIT)  # saved as it is: shape it again
     assert lit() == ["shape"]
 
 
 def test_the_loaded_ticket_is_punched_and_moves_with_each_load(app):
-    soft, storm = app.ticket("Soft rain"), app.ticket("Storm warning")
-    expect(soft).to_have_class(ON)
+    classic, storm = app.ticket("The classic"), app.ticket("Storm warning")
+    expect(classic).to_have_class(ON)
     expect(storm).not_to_have_class(ON)
     app.load("Storm warning")
     expect(storm).to_have_class(ON)
-    expect(soft).not_to_have_class(ON)
-    expect(soft.locator(".preset-load")).not_to_have_attribute("aria-current", "true")
+    expect(classic).not_to_have_class(ON)
+    expect(classic.locator(".preset-load")).not_to_have_attribute(
+        "aria-current", "true"
+    )
     app.set_number("tone", 10)
     expect(storm).to_have_class(ON)  # changed, but it still came from this ticket
 
 
 def test_the_tag_says_where_the_sound_came_from(app):
-    app.name.fill("Rain two")
-    expect(app.origin).to_have_text("Soft rain, edited")
+    app.name.fill("Classic two")
+    expect(app.origin).to_have_text("The classic, edited")
     app.save.get_by_role("button", name="Save as new").click()
-    expect(app.notice).to_have_text("Added Rain two.")
-    expect(app.origin).to_have_text("Rain two")
+    expect(app.notice).to_have_text("Added Classic two.")
+    expect(app.origin).to_have_text("Classic two")
     expect(back_to_my_sound(app)).to_have_count(0)  # a save replaces nothing
-    app.save.get_by_role("button", name="Delete Rain two").click()
-    app.save.get_by_role("button", name="Confirm: delete Rain two").click()
-    expect(app.notice).to_have_text("Deleted Rain two.")
+    app.save.get_by_role("button", name="Delete Classic two").click()
+    app.save.get_by_role("button", name="Confirm: delete Classic two").click()
+    expect(app.notice).to_have_text("Deleted Classic two.")
     # The sound stays on the table, but nothing keeps it now.
-    expect(app.origin).to_have_text("Rain two · not saved")
+    expect(app.origin).to_have_text("Classic two · not saved")
     expect(app.save.get_by_role("button", name="Save", exact=True)).to_be_visible()
     app.name.fill("")
     expect(app.origin).to_have_text("Not saved")
@@ -290,8 +293,8 @@ def test_back_to_my_sound_stays_on_the_preset_line_after_the_message_goes(app):
     expect(back).to_be_visible()
     back.click()
     expect(app.notice).to_have_text("Back to your sound.")
-    assert shape(app) == SOFT_RAIN
-    expect(app.origin).to_have_text("Soft rain")
+    assert shape(app) == THE_CLASSIC
+    expect(app.origin).to_have_text("The classic")
     expect(back).to_have_count(0)  # one undo, then it is gone
 
 
@@ -303,7 +306,7 @@ def test_ctrl_z_goes_back_to_my_sound_except_in_a_text_field(app):
     app.focus_page()
     app.page.keyboard.press("Control+z")
     expect(app.notice).to_have_text("Back to your sound.")
-    expect(app.origin).to_have_text("Soft rain")
+    expect(app.origin).to_have_text("The classic")
 
 
 def test_shaping_after_a_load_drops_the_way_back(app):
@@ -322,32 +325,32 @@ def test_shaping_after_a_load_drops_the_way_back(app):
 def test_saved_changes_can_be_undone(app):
     app.set_number("tone", 90)
     app.save.get_by_role("button", name="Update").click()
-    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    expect(app.notice).to_have_text("Saved changes to The classic.")
     app.toast.get_by_role("button", name="Undo").click()
     expect(app.notice).to_have_text(
-        "Soft rain is back as it was. The new sound is still on the keyboard."
+        "The classic is back as it was. The new sound is still on the keyboard."
     )
-    [stored] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
-    assert stored["tone"] == SOFT_RAIN["tone"]
+    [stored] = [p for p in app.backend.presets() if p["name"] == "The classic"]
+    assert stored["tone"] == THE_CLASSIC["tone"]
     assert app.value("tone") == 90  # still on the table, one Update from saved
-    expect(app.origin).to_have_text("Soft rain, edited")
+    expect(app.origin).to_have_text("The classic, edited")
     expect(app.save.get_by_role("button", name="Update")).to_be_visible()
 
 
 def test_a_deleted_preset_can_be_brought_back(app):
-    [before] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
-    app.save.get_by_role("button", name="Delete Soft rain").click()
-    app.save.get_by_role("button", name="Confirm: delete Soft rain").click()
-    expect(app.notice).to_have_text("Deleted Soft rain.")
-    expect(app.origin).to_have_text("Soft rain · not saved")
+    [before] = [p for p in app.backend.presets() if p["name"] == "The classic"]
+    app.save.get_by_role("button", name="Delete The classic").click()
+    app.save.get_by_role("button", name="Confirm: delete The classic").click()
+    expect(app.notice).to_have_text("Deleted The classic.")
+    expect(app.origin).to_have_text("The classic · not saved")
     app.toast.get_by_role("button", name="Undo").click()
-    expect(app.notice).to_have_text("Soft rain is back.")
-    expect(app.tickets).to_have_count(3)
+    expect(app.notice).to_have_text("The classic is back.")
+    expect(app.tickets).to_have_count(len(DEMOS))
     # Saved again as it was, and on the table again, as before the delete.
-    [again] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
+    [again] = [p for p in app.backend.presets() if p["name"] == "The classic"]
     assert {**again, "id": 0} == {**before, "id": 0}
-    expect(app.origin).to_have_text("Soft rain")
-    expect(app.ticket("Soft rain")).to_have_class(ON)
+    expect(app.origin).to_have_text("The classic")
+    expect(app.ticket("The classic")).to_have_class(ON)
 
 
 def test_leaving_with_a_sound_not_saved_as_it_is_asks_first(app):
@@ -355,7 +358,7 @@ def test_leaving_with_a_sound_not_saved_as_it_is_asks_first(app):
     app.set_number("tone", 90)
     assert leaving_asks(app), "changed"
     app.save.get_by_role("button", name="Update").click()
-    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    expect(app.notice).to_have_text("Saved changes to The classic.")
     assert not leaving_asks(app), "saved"
 
 

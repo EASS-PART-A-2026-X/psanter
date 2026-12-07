@@ -15,7 +15,7 @@ import Examples from "./Examples.tsx";
 import PauseButton from "./PauseButton.tsx";
 import ShowKeys from "./ShowKeys.tsx";
 
-// Every mood plays in D here, the key of the first demo preset, Soft rain.
+// Every mood plays in D here, the key of the first demo preset, The classic.
 const KEY: Key = "D";
 const APP = "/play/";
 const MOST_TRIES = 3; // sets of arrows on the page at once
@@ -294,8 +294,9 @@ function Landing() {
               <dd>
                 Save a sound as a preset in your own account, with its mood, key
                 and shape, and what plays it. Tomorrow it's still in your list
-                and plays the same chords. There are three demo presets to start
-                with: Soft rain, Late study session and Storm warning.
+                and plays the same chords. There are four demo presets to start
+                with: The classic, Soft rain, Late study session and Storm
+                warning.
               </dd>
             </div>
             <div>

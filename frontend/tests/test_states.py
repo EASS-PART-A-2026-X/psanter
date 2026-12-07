@@ -9,7 +9,7 @@ import json
 import re
 
 import pytest
-from conftest import API, PLAY, URL, App, signed_in
+from conftest import API, DEMOS, PLAY, URL, App, signed_in
 from playwright.sync_api import expect
 
 LIST = "**/presets?offset=0*"
@@ -53,7 +53,7 @@ def test_loading_then_content(new_page, backend):
     expect(app.kb.get_by_text("Loading the chords…")).to_be_visible()
     assert app.tickets.count() == 0
     held[0].continue_()
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     expect(app.keys).to_be_visible()
     expect(app.page.get_by_text("Loading presets…")).to_have_count(0)
 
@@ -155,7 +155,7 @@ def test_reload_list_recovers_without_reloading_the_page(new_page, backend):
     expect(alert).to_contain_text("Can't reach the backend")
     app.page.unroute(LIST)
     alert.get_by_role("button", name="Reload list").click()
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
     expect(alert).to_have_count(0)
     expect(app.keys).to_be_visible()  # and the chords come with the list
 
@@ -169,8 +169,8 @@ def test_the_play_panel_says_why_and_tries_again_when_the_list_fails(new_page, b
     alert.get_by_role("button", name="Try again").click()
     expect(app.keys).to_be_visible()
     expect(alert).to_have_count(0)
-    expect(app.tickets).to_have_count(3)
-    expect(app.origin).to_have_text("Soft rain")  # the first preset, as on a good start
+    expect(app.tickets).to_have_count(len(DEMOS))
+    expect(app.origin).to_have_text("The classic")  # the first, as on a good start
     expect(app.kb).to_have_class(LIT)
 
 
@@ -227,7 +227,7 @@ def test_saving_is_shown_while_the_write_is_on_its_way(app):
     update.click()
     expect(app.save.get_by_role("button", name="Saving…")).to_be_disabled()
     expect(app.save.get_by_role("button", name="Save as new")).to_be_disabled()
-    expect(app.save.get_by_role("button", name="Delete Soft rain")).to_be_disabled()
+    expect(app.save.get_by_role("button", name="Delete The classic")).to_be_disabled()
     held[0].continue_()
     expect(app.notice).to_have_text("Saved changes to Late study session.")
     # Saved as it is now: nothing left to update, and Save as new is free again.
@@ -247,7 +247,7 @@ def test_deleting_is_shown_while_the_delete_is_on_its_way(app):
     expect(app.save.get_by_role("button", name="Save as new")).to_be_disabled()
     held[0].continue_()
     expect(app.notice).to_have_text("Deleted Storm warning.")
-    expect(app.tickets).to_have_count(2)
+    expect(app.tickets).to_have_count(len(DEMOS) - 1)
 
 
 def test_a_lost_reply_after_a_write_says_it_may_have_been_saved(app):
@@ -283,7 +283,7 @@ def test_a_500_on_a_write_is_said_in_words(app):
         "The backend failed (error 500)"
     )
     expect(app.name).to_have_value("Will fail")
-    expect(app.tickets).to_have_count(3)
+    expect(app.tickets).to_have_count(len(DEMOS))
 
 
 # --- the keyboard's chords ---
@@ -299,7 +299,7 @@ def test_a_failed_chord_map_is_said_in_words(new_page, backend):
     expect(app.kb.get_by_role("alert")).to_contain_text(
         "The backend failed (error 500)"
     )
-    expect(app.tickets).to_have_count(3)  # the presets still work
+    expect(app.tickets).to_have_count(len(DEMOS))  # the presets still work
     assert app.errors == []
 
 
@@ -347,7 +347,7 @@ def test_the_chord_map_recovers_after_a_failure(new_page, backend):
 
     app = opened_with(new_page(), backend, "**/chord-map*", fail_the_first)
     expect(app.kb.get_by_role("alert")).to_be_visible()
-    app.set_number("density", 4)  # Soft rain has 5: a new map is asked for
+    app.set_number("density", 5)  # The classic has 4: a new map is asked for
     expect(app.keys).to_be_visible()
     expect(app.kb.get_by_role("alert")).to_have_count(0)
 
@@ -421,7 +421,7 @@ def test_a_lost_reply_after_a_delete_says_deleted_not_saved(app):
     )
     assert all(p["id"] != storm_id for p in app.backend.presets())  # it was deleted
     # The page reloads the list by itself: the ticket is gone.
-    expect(app.tickets).to_have_count(2)
+    expect(app.tickets).to_have_count(len(DEMOS) - 1)
 
 
 def test_a_save_that_hangs_ends_in_a_sentence_and_free_buttons(app):
@@ -449,7 +449,7 @@ def test_a_write_that_worked_followed_by_a_failed_refresh(app):
     assert any(p["name"] == "Refresh fails" for p in app.backend.presets())
     app.page.unroute(LIST)
     app.save.get_by_role("button", name="Reload list").click()
-    expect(app.tickets).to_have_count(4)
+    expect(app.tickets).to_have_count(len(DEMOS) + 1)
     expect(app.ticket("Refresh fails").locator(".preset-load")).to_have_attribute(
         "aria-current", "true"
     )
@@ -477,7 +477,7 @@ def test_a_crash_in_the_page_shows_a_sentence_not_a_blank_page(new_page, backend
     )
     page.evaluate("window.__crash = false")
     page.reload()
-    expect(app.tickets).to_have_count(3)  # and a reload brings it back
+    expect(app.tickets).to_have_count(len(DEMOS))  # and a reload brings it back
 
 
 def test_empty_list_then_the_first_preset(app):

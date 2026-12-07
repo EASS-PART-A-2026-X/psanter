@@ -21,8 +21,8 @@ PIANO = {**C_MAJOR, "instrument": "piano"}
 
 
 def piano_page(new_page, backend, recordings=serve_stand_ins) -> App:
-    """The page as a new visitor opens it, signed in: the first demo preset, Soft
-    rain, is on the table, on the piano with the strings under it."""
+    """The page as a new visitor opens it, signed in: the first demo preset, The
+    classic, is on the table, the piano on its own."""
     page = new_page(recordings=recordings)
     return App(signed_in(page, backend), backend).open()
 
@@ -55,10 +55,10 @@ def nearest_recorded(note: int) -> int:
 
 def test_a_new_visitor_hears_the_piano(new_page, backend):
     app = piano_page(new_page, backend)
-    # The first demo preset is on the piano, with the strings under it.
+    # The first demo preset is the piano on its own.
     expect(menu(app)).to_have_value("piano")
     expect(menu(app).locator("option:checked")).to_have_text("Classical piano")
-    expect(app.kb.get_by_label("Layer", exact=True)).to_have_value("strings")
+    expect(app.kb.get_by_label("Layer", exact=True)).to_have_value("none")
     ready(app)
     expect(status(app)).to_have_text("")
     app.play_sound(**PIANO)
@@ -162,7 +162,7 @@ def test_until_the_piano_has_loaded_the_synth_plays(new_page, backend):
     app.play_sound(**PIANO)
     app.press("a")
     assert app.osc_count() == 9 and played(app) == []  # a key always sounds
-    while len(held) < len(RECORDED) + 18:  # the piano's files and the strings'
+    while len(held) < len(RECORDED):  # every piano file has been asked for
         app.page.wait_for_timeout(50)
     for route in held:
         serve_stand_ins(route)
