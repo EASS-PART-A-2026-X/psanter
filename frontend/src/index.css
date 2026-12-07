@@ -168,6 +168,20 @@ select {
   text-transform: uppercase;
 }
 
+/* In the app the name is a link to the landing page: ink, like the header. */
+.brand a {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand a:hover,
+a.brand:hover {
+  color: var(--accent);
+}
+
 .logo {
   width: 34px;
   height: 26px;

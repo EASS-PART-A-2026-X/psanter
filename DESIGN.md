@@ -187,6 +187,8 @@ The dark theme is the same bill at night: dark paper, light ink, brighter brass.
 
 The landing page (`/`) and the app (`/play/`) share this one world. The landing page lays it out as a single bill. The app lays it out as plates.
 
+Two things step outside the bill on purpose, both chosen by the player or switched off by less motion. On the landing page, each chord the keyboard plays by itself lights its keys with the mood's own effect, drawn on a canvas over the keys. In the app, **expressive mode** (off until the player turns it on) gives each mood a scene of its own: a dark ground with the mood's pattern, panels of tinted glass that let the scene show through, and frames in the mood's colour.
+
 **Key Characteristics:**
 - Paper and ink, with a faint noise grain on the paper and on every plate.
 - One mood ink at a time as the accent; every other colour is paper, ink or brass.
@@ -279,7 +281,7 @@ The system is flat paper. Depth is shown by ink outlines, the cut corners and ha
 ### Named Rules
 **The Printing Block Rule.** Offset shadows are solid, unblurred and offset down-right. They belong only to the main action, a pressed toggle, or something floating over the page. A button with one sinks fully into it on press (`translate: 3px 3px`, or 4px on the landing).
 
-**The No Glow Rule.** No blurred or coloured glow on any surface. The black keys' small soft shadow is the only blur.
+**The No Glow Rule.** No blurred or coloured glow on any surface. The black keys' small soft shadow is the only blur. Two exceptions, both outside the bill on purpose: the landing keyboard's effects, and expressive mode's glass panels.
 
 ## Shapes
 
@@ -330,6 +332,15 @@ Ivory and ebony keys in a 10px ebony frame (14px at the bottom), with a 1px bras
 ### The Mood Title (signature)
 The mood's name in its own lettering and ink, over sunburst rays and halftone dots in the ink. On a mood change, a slanted band of ink wipes across (560ms), and the letters enter in the mood's own way (drift, pop, rise, type, swing, sink, fade, slam). Some moods add a device: Lo-fi sits on masking tape, Jazzy between brass double rules, Dark on a black slab, Cinematic between letterbox bars, Tense as cut-out ransom letters.
 
+### The Landing Keyboard's Effects
+A canvas over the landing keyboard, reaching 160px above it (its top 120px fade out). Each chord draws specks in the mood's ink from the middle of each of its keys, and moves the keys or the keyboard a little (Web Animations): Dreamy blooms soft lights and bubbles; Bright flashes and throws sparks that fall back; Hopeful sends beams up through the keys; Lo-fi sheds dust, rolls scan lines across and wobbles like tape; Jazzy pops rings one key after another and bounces the keys; Dark rolls up smoke and dims the keyboard; Mysterious drifts fog and small lights; Tense cracks with bolts and shakes; Cinematic sweeps a flare across and swells. Chords come every 0.6 to 3.4 s, by mood. A mood change lets the last mood's specks finish in their own colour. Nothing is drawn with reduced motion; **Pause** stops the chords, which also wait out of sight.
+
+### Expressive Mode (app)
+An icon button (a brush with a drop) beside the theme switch, 36px, in the same 1.5px frame; on, it fills with the mood's colour. Each mood has its own scene (`expressive.css`): Dreamy a violet and rose haze, Bright a sun and rays from the top, Hopeful night turning to a gold dawn below, Lo-fi tape lines over a warm room, Jazzy two spotlights over a dotted wall, Dark curtains and a red floor glow, Mysterious low fog and a few stars, Tense warning stripes and a red centre, Cinematic black bars and a gold flare. Panels are the mood's dark glass (76 to 86% opaque, 10px backdrop blur); the lit plate's frame takes the full mood colour and the others a half-mix with the ground. Ink is 14:1 or more on the panels and secondary text 9:1 or more. While it is on, the theme switch is dimmed and disabled. A note hangs under the button once, 20 s after the first click or key press: a panel with a 2px ink edge, a point at the button and a soft drop shadow, **Turn it on** and **No thanks**; it doesn't take the focus.
+
+### Account Window (landing)
+A native modal dialog, up to 420px wide: the grained panel in a 2px ink edge with a 6px ink block shadow, over the page dimmed to 55%. The heading is Barlow Condensed 800, 30px, capitals, beside a close button. It holds the same form as the app's account menu, with the button the visitor chose first.
+
 ### Mood Picker (landing)
 The nine names in a row, each in its own face and ink, 21px (18px on a phone, where the row scrolls sideways and fades at the end). The mood that is on sits on a slip of panel paper edged 2px in its own ink. Hover underlines the name.
 
@@ -337,7 +348,7 @@ The nine names in a row, each in its own face and ink, 21px (18px on a phone, wh
 An ink bar with paper text, a 6px mood-ink left edge and the Toast shadow. It rises from the bottom on a phone, and drops from the top on a wide screen.
 
 ### Motion
-Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, a saved preset's shape is stamped, a released radar point ripples. There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner. With reduced motion, all of these stop and the information stays.
+Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, a saved preset's shape is stamped, a released radar point ripples. There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner, and on the landing page the keyboard playing by itself and the Ask AI example typing itself; those two each have a **Pause** (WCAG 2.2.2). With reduced motion, all of these stop and the information stays: the landing keyboard still changes chords, without effects, and the example appears whole.
 
 ## Do's and Don'ts
 
@@ -355,5 +366,5 @@ Motion answers something the player did: a new chord fades in from 40% (160ms), 
 - **Don't** use blurred or glowing shadows; offset shadows are solid and go down-right.
 - **Don't** colour the page's accent with more than one mood ink at a time.
 - **Don't** use a mood's lettering face for anything except that mood's name.
-- **Don't** animate things on scroll. Motion answers a key, a click or a mood change. The only loops are part of a mood's lettering (Dreamy floats, Mysterious fogs), the recording light and the spinner.
+- **Don't** animate things on scroll. Motion answers a key, a click or a mood change. The only loops are part of a mood's lettering (Dreamy floats, Mysterious fogs), the recording light, the spinner, and the landing page's self-playing keyboard and example, which have a **Pause**.
 - **Don't** tint the keyboard frame or the keys with the theme; only the mood ink marks keys.

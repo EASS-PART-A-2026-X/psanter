@@ -1,0 +1,348 @@
+/* Expressive mode (expressive.ts): each mood gets a scene of its own. A dark
+   ground with the mood's pattern, panels of tinted glass that let the scene show
+   through, and frames in the mood's colour. It sets every colour token, so the
+   light and dark themes wait until it is off. The keyboard stays ivory and ebony.
+   Every scene's text keeps 4.5:1 or more on its panels (test_expressive.py). */
+
+/* ----- The button, and the note that points to it ----- */
+
+.expressive {
+  position: relative;
+}
+
+.expressive-btn {
+  width: 36px;
+  min-height: 35px;
+  padding: 0;
+  border-width: 1.5px;
+  color: var(--muted);
+}
+
+.expressive-btn:hover {
+  color: var(--ink);
+}
+
+.expressive-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.expressive-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.expressive-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* While expressive mode sets the colours, the theme's choice waits. */
+.theme-switch[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.theme-switch button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+/* The note hangs under the button, its point on the button's middle. */
+.x-offer {
+  position: absolute;
+  top: calc(100% + 14px);
+  right: -8px;
+  z-index: 30;
+  display: grid;
+  gap: 8px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 14px 16px 16px;
+  border: 2px solid var(--ink);
+  background: var(--panel);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.28);
+  animation: x-offer-in 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.x-offer::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  right: 19px;
+  width: 14px;
+  height: 14px;
+  border-top: 2px solid var(--ink);
+  border-left: 2px solid var(--ink);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+.x-offer-title {
+  font: 800 19px/1.1 var(--font-cond);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.x-offer p {
+  font-size: 14px;
+}
+
+.x-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.x-offer-actions button:not(.secondary) {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+.x-offer-actions button:not(.secondary):hover {
+  background: var(--ink);
+}
+
+/* On a phone the button sits mid-row: the note lines up with the row's right edge
+   instead, its point still on the button (the theme switch, 110px, and the 10px
+   gap are to the button's right). */
+@media (max-width: 640px) {
+  .expressive {
+    position: static;
+  }
+
+  .x-offer {
+    right: 0;
+  }
+
+  .x-offer::before {
+    right: calc(110px + 10px + 18px - 7px);
+  }
+}
+
+@keyframes x-offer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-offer {
+    animation: none;
+  }
+}
+
+/* ----- The scenes ----- */
+
+html[data-expressive] {
+  color-scheme: dark;
+  --grain: none;
+  --danger: #ff8a78;
+  --ok: #8fd19c;
+}
+
+html[data-expressive] body {
+  background: var(--scene), var(--bg);
+  background-attachment: fixed;
+}
+
+/* Frames in the mood's colour: the next step's (.lit) in full, the rest softer. */
+html[data-expressive] .plate:not(.lit) {
+  background: color-mix(in oklab, var(--accent) 50%, var(--bg));
+}
+
+/* Glass: the scene shows through each panel, softened. */
+html[data-expressive] .plate > .in {
+  backdrop-filter: blur(10px);
+}
+
+/* Dreamy: a violet and rose haze, as if seen half asleep. */
+html[data-expressive][data-mood="dreamy"] {
+  --bg: #110e22;
+  --panel: rgb(30 24 62 / 0.76);
+  --panel-2: rgb(52 42 98 / 0.84);
+  --ink: #f1ecff;
+  --muted: #c0b4ea;
+  --rule-soft: #4a3f80;
+  --brass: #d9b8f0;
+  --accent: #b9a5ff;
+  --on-accent: #110e22;
+  --kb-frame: #0b0918;
+  --scene:
+    radial-gradient(45% 40% at 15% 12%, rgb(168 151 255 / 0.45), transparent),
+    radial-gradient(40% 50% at 88% 25%, rgb(230 150 210 / 0.32), transparent),
+    radial-gradient(60% 50% at 50% 105%, rgb(110 90 230 / 0.45), transparent);
+}
+
+/* Bright: a sun rising over the top of the page, its rays fanning down. */
+html[data-expressive][data-mood="bright"] {
+  --bg: #160f05;
+  --panel: rgb(40 27 10 / 0.8);
+  --panel-2: rgb(64 44 16 / 0.86);
+  --ink: #fff4e0;
+  --muted: #e6cb9f;
+  --rule-soft: #5e4520;
+  --brass: #ffcf7a;
+  --accent: #ffbf5e;
+  --on-accent: #160f05;
+  --kb-frame: #0c0803;
+  --scene:
+    radial-gradient(70% 55% at 50% -5%, rgb(255 190 90 / 0.5), transparent),
+    repeating-conic-gradient(
+      from 0deg at 50% -8%,
+      rgb(255 200 110 / 0.09) 0deg 5deg,
+      transparent 5deg 11deg
+    );
+}
+
+/* Hopeful: night giving way to dawn, gold light on the horizon below. */
+html[data-expressive][data-mood="hopeful"] {
+  --bg: #08131f;
+  --panel: rgb(14 32 50 / 0.8);
+  --panel-2: rgb(24 52 78 / 0.86);
+  --ink: #eef7ff;
+  --muted: #b0cde2;
+  --rule-soft: #2c4a64;
+  --brass: #f0c987;
+  --accent: #8fcbf0;
+  --on-accent: #08131f;
+  --kb-frame: #050b12;
+  --scene:
+    radial-gradient(90% 45% at 50% 112%, rgb(255 205 140 / 0.55), transparent),
+    linear-gradient(180deg, transparent 45%, rgb(240 190 120 / 0.22)),
+    linear-gradient(180deg, #08131f, #133a5a);
+}
+
+/* Lo-fi: a warm room on an old tape, its lines rolling across the picture. */
+html[data-expressive][data-mood="lofi"] {
+  --bg: #1a100b;
+  --panel: rgb(44 29 21 / 0.84);
+  --panel-2: rgb(66 44 32 / 0.88);
+  --ink: #f7e9dc;
+  --muted: #d6baa6;
+  --rule-soft: #5d4233;
+  --brass: #e6b58c;
+  --accent: #eda48b;
+  --on-accent: #1a100b;
+  --kb-frame: #0f0906;
+  --scene:
+    repeating-linear-gradient(
+      0deg,
+      rgb(0 0 0 / 0.22) 0 1px,
+      transparent 1px 4px
+    ),
+    radial-gradient(80% 70% at 50% 25%, #5a3b29, #1a100b);
+}
+
+/* Jazzy: a club at night, two spotlights from above, a dotted wall. */
+html[data-expressive][data-mood="jazzy"] {
+  --bg: #070b18;
+  --panel: rgb(16 22 44 / 0.82);
+  --panel-2: rgb(28 38 72 / 0.86);
+  --ink: #eef2ff;
+  --muted: #b6c2e4;
+  --rule-soft: #2f3b66;
+  --brass: #e8c27a;
+  --accent: #a9bcf0;
+  --on-accent: #070b18;
+  --kb-frame: #04060e;
+  --scene:
+    radial-gradient(28% 70% at 18% -10%, rgb(169 188 240 / 0.35), transparent),
+    radial-gradient(28% 70% at 82% -10%, rgb(232 194 122 / 0.26), transparent),
+    radial-gradient(rgb(169 188 240 / 0.14) 1.5px, transparent 2px) 0 0 / 24px
+      24px;
+}
+
+/* Dark: heavy curtains, and a red glow from the floor. */
+html[data-expressive][data-mood="dark"] {
+  --bg: #0b0406;
+  --panel: rgb(28 10 14 / 0.84);
+  --panel-2: rgb(48 16 22 / 0.88);
+  --ink: #fbeef0;
+  --muted: #dcadb4;
+  --rule-soft: #4f1d26;
+  --brass: #d6959e;
+  --accent: #e07583;
+  --on-accent: #0b0406;
+  --kb-frame: #050203;
+  --scene:
+    radial-gradient(90% 60% at 50% 115%, rgb(140 32 48 / 0.7), transparent),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.35) 0 36px,
+      rgb(224 117 131 / 0.07) 60px,
+      rgb(0 0 0 / 0.35) 84px
+    );
+}
+
+/* Mysterious: fog low and drifting, a few stars through it. */
+html[data-expressive][data-mood="mysterious"] {
+  --bg: #04100d;
+  --panel: rgb(10 30 26 / 0.82);
+  --panel-2: rgb(18 48 42 / 0.86);
+  --ink: #e9fbf5;
+  --muted: #a8d4c7;
+  --rule-soft: #234d43;
+  --brass: #b9e6d8;
+  --accent: #7fd0b9;
+  --on-accent: #04100d;
+  --kb-frame: #020806;
+  --scene:
+    radial-gradient(55% 30% at 25% 75%, rgb(127 208 185 / 0.25), transparent),
+    radial-gradient(45% 25% at 78% 35%, rgb(127 208 185 / 0.18), transparent),
+    radial-gradient(rgb(220 255 245 / 0.55) 1px, transparent 1.6px) 0 0 / 97px
+      97px,
+    radial-gradient(rgb(220 255 245 / 0.35) 1px, transparent 1.6px) 40px 60px /
+      151px 151px;
+}
+
+/* Tense: warning stripes, and a red glow at the middle. */
+html[data-expressive][data-mood="tense"] {
+  --bg: #0b0302;
+  --panel: rgb(30 9 6 / 0.86);
+  --panel-2: rgb(52 16 11 / 0.88);
+  --ink: #fff0ec;
+  --muted: #e9ad9f;
+  --rule-soft: #5c2219;
+  --brass: #ff7a5c;
+  --accent: #ff6a4d;
+  --on-accent: #0b0302;
+  --kb-frame: #050101;
+  --scene:
+    repeating-linear-gradient(
+      -45deg,
+      rgb(255 106 77 / 0.13) 0 16px,
+      transparent 16px 32px
+    ),
+    radial-gradient(70% 70% at 50% 40%, #300c07, #0b0302);
+}
+
+/* Cinematic: the wide screen's black bars, and a gold flare across it. */
+html[data-expressive][data-mood="cinematic"] {
+  --bg: #080604;
+  --panel: rgb(24 19 10 / 0.82);
+  --panel-2: rgb(42 33 17 / 0.86);
+  --ink: #fbf3df;
+  --muted: #d8c7a0;
+  --rule-soft: #4d3f20;
+  --brass: #e2bd62;
+  --accent: #e2bd62;
+  --on-accent: #080604;
+  --kb-frame: #030201;
+  --scene:
+    linear-gradient(
+      180deg,
+      #000 0 48px,
+      transparent 48px calc(100% - 48px),
+      #000 calc(100% - 48px)
+    ),
+    linear-gradient(
+        90deg,
+        transparent 5%,
+        rgb(226 189 98 / 0.45),
+        transparent 95%
+      )
+      0 22% / 100% 2px no-repeat,
+    radial-gradient(60% 22% at 50% 22%, rgb(226 189 98 / 0.22), transparent);
+}

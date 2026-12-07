@@ -194,11 +194,12 @@
   font-size: 14px;
 }
 
-/* The PLAY tag shares its row with the readout; the keys run the whole width. */
+/* NOW PLAYING, the chord's name and Pause share a row; the keys run the whole
+   width under them. */
 .l-play {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px 18px;
   min-width: 0;
@@ -212,11 +213,16 @@
   color: var(--on-accent);
 }
 
-.l-play .keyboard-panel {
+.l-play > .l-pause {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.l-play .show {
   display: contents;
 }
 
-.l-play .keyboard-panel > *,
+.l-play .show > *,
 .l-play > [role="alert"],
 .l-play > .l-waiting {
   grid-column: 1 / -1;
@@ -232,23 +238,64 @@
   min-height: 34px;
 }
 
+/* The words stay above the effects, which may rise behind them. */
+.l-play > .tag,
+.l-play > .l-pause,
+.l-play .kb-say,
+.l-offer,
+.l-mood {
+  position: relative;
+  z-index: 3;
+}
+
 .landing .keys {
   height: var(--keys-h);
 }
 
-/* The letters that play the keys, and the hint that names them, are what the
-   page asks a visitor to read first: at reading size here. */
+/* The C's names on the keys, at reading size here. Nobody plays these keys. */
 .landing .key {
   font-size: 16px;
+  cursor: default;
 }
 
-.landing .idle-hint {
-  font-size: 17px;
+/* The canvas for the mood's effect lies over the keys and the 160px above them
+   (HEAD in ShowKeys.tsx), fading out towards its top. Clicks pass through it. */
+.show-stage {
+  position: relative;
 }
 
-.landing .idle-hint kbd {
-  padding: 0 5px;
-  font-size: 15px;
+.show-canvas {
+  position: absolute;
+  inset: -160px 0 0;
+  width: 100%;
+  height: calc(100% + 160px);
+  z-index: 2;
+  pointer-events: none;
+  color: var(--accent); /* the ink the effects are drawn in */
+  mask-image: linear-gradient(to top, #000 calc(100% - 120px), transparent);
+}
+
+/* Pause and Resume: small, like the header's Sign in. */
+.l-pause {
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  font: 700 13px var(--font-cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.l-pause:hover {
+  background: var(--panel-2);
+}
+
+.l-pause svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* Before the chords arrive: the keyboard's frame, the same size, saying so. */
@@ -314,15 +361,47 @@
   padding: 18px 22px 22px;
 }
 
-.l-slip figcaption {
+.l-slip-caption {
+  margin: 0;
   font: 700 13px var(--font-cond);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
+.l-slip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.l-slip-head .l-pause {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* Room for two lines from the start, so nothing moves as a description types. */
 .l-said {
+  min-height: 2.5em;
   font: 500 24px/1.25 var(--font-ui);
+}
+
+.l-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--accent);
+  animation: caret 0.9s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
 }
 
 .l-slip .rule {
@@ -340,6 +419,54 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+/* The answer comes in once the description is typed, one field after another.
+   It leaves at once when the next example starts. */
+.l-answer > div {
+  opacity: 0;
+  translate: 0 6px;
+}
+
+.l-answer.shown > div {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.4s ease-out,
+    translate 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.l-answer.shown > div:nth-child(2) {
+  transition-delay: 0.12s;
+}
+
+.l-answer.shown > div:nth-child(3) {
+  transition-delay: 0.24s;
+}
+
+.l-answer.shown > div:nth-child(4) {
+  transition-delay: 0.36s;
+}
+
+/* The mood is written in its own lettering and ink, as in the picker. */
+.l-answer .l-answer-mood {
+  color: var(--m-lt);
+  font-family: var(--word-font);
+  font-style: var(--word-style);
+  font-weight: var(--word-wght);
+  font-size: 21px;
+  letter-spacing: 0;
+  text-transform: var(--word-case);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .l-answer .l-answer-mood {
+    color: var(--m-dk);
+  }
+}
+
+:root[data-theme="dark"] .l-answer .l-answer-mood {
+  color: var(--m-dk);
 }
 
 .l-answer dt {
@@ -502,6 +629,68 @@
   font-size: 13px;
 }
 
+/* ----- The account dialog ----- */
+
+/* A plate floating over the dimmed page, with the world's printing-block shadow,
+   as anything that floats over the page has. */
+.l-dialog {
+  width: min(100% - 32px, 420px);
+  padding: 0;
+  border: 2px solid var(--ink);
+  background: var(--grain), var(--panel);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.l-dialog[open] {
+  animation: dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.l-dialog::backdrop {
+  background: rgb(23 21 15 / 0.55);
+}
+
+.l-dialog-in {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px 22px;
+}
+
+.l-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.l-dialog-head h2 {
+  font: 800 30px/1 var(--font-cond);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* Less motion: no caret blinking, no answer sliding in, no dialog rising. The
+   keyboard's effects are left out in ShowKeys.tsx. */
+@media (prefers-reduced-motion: reduce) {
+  .l-caret,
+  .l-dialog[open] {
+    animation: none;
+  }
+
+  .l-answer > div {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}
+
 /* ----- Narrower screens ----- */
 
 /* A laptop: a lower title and a tighter offer, so the keys stay in view. */
@@ -648,10 +837,15 @@
     letter-spacing: 0.08em;
   }
 
-  /* The PLAY tag is left to screen readers: the chord's name gets the whole
-     width, two lines tall from the start as in the app, so the keys never move. */
+  /* The NOW PLAYING tag is left to screen readers: the chord's name gets the
+     row beside Pause, two lines tall from the start, so the keys never move. */
   .l-play {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .l-play > .l-pause {
+    grid-column: 2;
+    align-self: end;
   }
 
   .l-play > .tag {
@@ -665,7 +859,7 @@
 
   .l-play .kb-say {
     grid-column: 1;
-    grid-row: auto;
+    grid-row: 1;
   }
 
   .l-play .readout {

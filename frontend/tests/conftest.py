@@ -542,7 +542,11 @@ class App:
         return self.kb.get_by_role("button", name=name, exact=True)
 
     def focus_page(self) -> None:
-        self.page.locator("h1").click()
+        """A click on the Play panel's heading, which does nothing, so no field or
+        button has the focus. (It used to be the page's title, which is now a link
+        to the landing page.) A locator's click first waits until the page is
+        still, as the click on the title did."""
+        self.kb.get_by_role("heading", name="Play").click()
 
     def press(self, letter: str, hold_ms: int = 0) -> None:
         self.page.keyboard.down(letter)
@@ -700,10 +704,12 @@ def which(record: dict) -> tuple[str, int, float]:
 def new_page(browser, frontend_server):
     """Make pages with the recorder installed. midi is "ok", "blocked" or "missing".
     recordings serves the instruments' recordings: stand-ins unless a test serves
-    them some other way, or None for the real files."""
+    them some other way, or None for the real files. offer: let the app offer
+    expressive mode 20 s after the first click. Only its own tests want that: in
+    any other test that runs long, the note would sit over the header's corner."""
     contexts = []
 
-    def make(midi: str = "ok", recordings=serve_stand_ins):
+    def make(midi: str = "ok", recordings=serve_stand_ins, offer: bool = False):
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
@@ -711,6 +717,11 @@ def new_page(browser, frontend_server):
             for instrument in BASE:
                 page.route(f"**/{instrument}/*.mp3", recordings)
         page.add_init_script(f'window.__midiMode = "{midi}";' + RECORD)
+        if not offer:
+            # As if the app had offered it already (expressive.ts).
+            page.add_init_script(
+                "localStorage.setItem('psanter-expressive-offered', 'yes')"
+            )
         return page
 
     yield make

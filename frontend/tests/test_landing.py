@@ -1,28 +1,79 @@
 """The landing page at /: the offer, a keyboard that plays the chosen mood's chords
-with the real backend's chord map, and the two ways into the app at /play/."""
+by itself (from the real backend's chord map, without a sound), Ask AI examples
+that change by themselves, an account window, and the ways into the app at /play/.
+
+Some tests stop the page's clock (Playwright's page.clock): the keyboard's and the
+examples' timers then run only when the test moves the clock on, so they don't
+wait in real time and every run sees the same thing."""
 
 import re
 
 import pytest
-from conftest import PLAY, URL
+from conftest import ACCOUNT_BUTTON, PLAY, URL, signed_in
 from playwright.sync_api import expect
 
-# What a screen reader hears about the chord played last.
-READOUT = ".readout > .sr-only"
+KEYBOARD = re.compile("^A keyboard, ")
+
+# Counts the chords the landing keyboard has played: each new one puts a new
+# readout on the page. The count is kept on <html>, where expect() can wait for it.
+COUNT_CHORDS = """
+let chords = 0;
+new MutationObserver((changes) => {
+  for (const change of changes)
+    for (const node of change.addedNodes)
+      if (node.nodeType === 1 && node.matches(".readout .now"))
+        document.documentElement.dataset.testChords = ++chords;
+}).observe(document, { childList: true, subtree: true });
+"""
+
+# How many of the effects canvas's pixels have anything drawn on them.
+INKED = """() => {
+  const canvas = document.querySelector(".show-canvas");
+  const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  let inked = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i]) inked++;
+  return inked;
+}"""
 
 
-def landing(new_page, size=None):
+def landing(new_page, size=None, clock=False, still=False):
+    """The landing page, with its chords in. clock: stop the page's clock once it
+    has loaded. still: the visitor asked for less motion."""
     page = new_page()
     if size:
         page.set_viewport_size(size)
+    if still:
+        page.emulate_media(reduced_motion="reduce")
+    if clock:
+        page.clock.install()
+    page.add_init_script(COUNT_CHORDS)
     page.goto(URL)
-    expect(page.get_by_role("group", name=re.compile("^Piano keys"))).to_be_visible()
+    expect(page.get_by_role("img", name=KEYBOARD)).to_be_visible()
+    if clock:
+        page.clock.pause_at(page.evaluate("Date.now()") + 100)
     return page
 
 
-def notes_started(page) -> int:
-    """Notes the audio system was asked to play (the piano plays recordings)."""
-    return page.evaluate("window.__audio.recordings.length")
+def expect_chords(page, count: int) -> None:
+    expect(page.locator("html")).to_have_attribute("data-test-chords", str(count))
+
+
+def play_until(page, chords: int, seconds: float = 5) -> None:
+    """Moves the stopped clock on a tenth of a second at a time, until the
+    keyboard has played `chords` chords: so the test sees each one as it lands."""
+    for _ in range(int(seconds * 10)):
+        if page.locator("html").get_attribute("data-test-chords") == str(chords):
+            return
+        page.clock.run_for(100)
+    expect_chords(page, chords)
+
+
+def keys_marked(page, mark: str) -> list[int]:
+    """Which keys, counted from the left, have the class `mark` ("pressed", "next")."""
+    return page.eval_on_selector_all(
+        ".keys .key",
+        f"keys => keys.flatMap((key, i) => key.classList.contains('{mark}') ? [i] : [])",
+    )
 
 
 def test_the_landing_page_says_what_psanter_does_and_links_to_the_app(
@@ -34,43 +85,72 @@ def test_the_landing_page_says_what_psanter_does_and_links_to_the_app(
         "Play a feeling. One key, a whole chord."
     )
     start = page.get_by_role("link", name="Start playing")
-    create = page.get_by_role("link", name="Create an account")
     expect(start).to_have_count(2)  # at the top, and again at the end
-    expect(create).to_have_count(2)
     for link in start.all():
         expect(link).to_have_attribute("href", "/play/")
-    for link in create.all():
-        expect(link).to_have_attribute("href", "/play/#account")
-    expect(page.get_by_role("link", name="Sign in")).to_have_attribute(
-        "href", "/play/#account"
+    # The account opens in a window on this page, not in the app.
+    expect(page.get_by_role("button", name="Create an account")).to_have_count(2)
+    expect(
+        page.get_by_role("banner").get_by_role("button", name="Sign in")
+    ).to_be_visible()
+
+
+def test_the_keyboard_plays_the_moods_chords_by_itself_without_a_sound(
+    new_page, backend
+):
+    page = landing(new_page, clock=True)
+    keyboard = page.get_by_role(
+        "img",
+        name="A keyboard, C4 to C6, playing D Lydian chords by itself, without sound",
     )
+    expect(keyboard.locator(".key")).to_have_count(25)  # two octaves, C to C
+    # Nothing on it to press: playing is for the app. Its only button is Pause.
+    expect(page.locator(".l-play").get_by_role("button")).to_have_count(1)
 
-
-def test_a_key_on_the_landing_page_plays_the_moods_chord(new_page, backend):
-    page = landing(new_page)
-    keys = page.get_by_role("group", name="Piano keys, C4 to C6")
-    expect(keys.get_by_role("button")).to_have_count(25)  # two octaves, C to C
-    # Only the keys: the app's tools stay in the app.
-    expect(page.get_by_role("button", name="Octave up")).to_have_count(0)
-    expect(page.get_by_role("button", name="Record")).to_have_count(0)
-
-    page.wait_for_load_state("networkidle")  # the piano's recordings are in
-    keys.get_by_role("button", name="D4", exact=True).click()
-    expect(page.locator(READOUT)).to_have_text(
-        "D4: home, chord I in D Lydian, notes D4 F#4 A4 E5"
+    # First the mood's home chord, D in dreamy, with its good next chords
+    # numbered 1 to 3 on their keys.
+    play_until(page, 1)
+    expect(page.locator(".readout")).to_have_text(
+        re.compile(r"home\s*I\s*D4 F#4 A4 E5", re.IGNORECASE)
     )
-    # On the piano, as in the app: 4 recordings, as dreamy starts with 4 notes.
-    page.wait_for_function("window.__audio.recordings.length >= 4")
-    assert notes_started(page) == 4
-    # Its three good next chords are written under their keys.
-    expect(page.get_by_role("list", name="Good chords to play next")).to_be_visible()
+    marked = keys_marked(page, "next")
+    assert len(marked) == 3
+    # Then one of those three, by itself.
+    play_until(page, 2)
+    assert keys_marked(page, "pressed")[0] in marked
+
+    # Not a sound: the page never even starts the browser's audio.
+    assert page.evaluate("window.__audio.contexts.length") == 0
+    # A screen reader hears the keyboard's name, not a new chord every 2 s.
+    expect(page.locator(".l-play .kb-say")).to_have_attribute("aria-hidden", "true")
 
 
-def test_the_letter_keys_play_on_the_landing_page(new_page, backend):
-    page = landing(new_page)
-    page.get_by_role("heading", level=1).click()  # the page has the focus
-    page.keyboard.press("d")  # the third white key from C4: E4
-    expect(page.locator(READOUT)).to_contain_text("E4:")
+def test_pause_stops_the_keyboard_and_resume_starts_it_again(new_page, backend):
+    page = landing(new_page, clock=True)
+    play_until(page, 1)
+
+    page.get_by_role("button", name="Pause the keyboard").click()
+    page.clock.run_for(20_000)
+    page.wait_for_timeout(200)  # time for a chord to show, if one had come
+    expect_chords(page, 1)
+
+    page.get_by_role("button", name="Resume the keyboard").click()
+    play_until(page, 2, seconds=1)  # 0.3 s after the keyboard is back
+
+
+def test_the_keyboard_waits_while_it_is_out_of_sight(new_page, backend):
+    page = landing(new_page, clock=True)
+    play_until(page, 1)
+
+    page.get_by_role("contentinfo").scroll_into_view_if_needed()
+    page.wait_for_timeout(200)  # the browser says the keys are out of sight
+    page.clock.run_for(20_000)
+    page.wait_for_timeout(200)
+    expect_chords(page, 1)
+
+    page.evaluate("scrollTo(0, 0)")
+    page.wait_for_timeout(200)
+    play_until(page, 2, seconds=1)  # 0.3 s after the keyboard is back
 
 
 def test_choosing_a_mood_changes_the_chords(new_page, backend):
@@ -90,22 +170,169 @@ def test_choosing_a_mood_changes_the_chords(new_page, backend):
     )
     expect(page.locator(".scale")).to_contain_text("Sharp, on edge · in D")
     expect(page.locator(".scale .theory")).to_have_text("D Harmonic minor")
-    page.get_by_role("button", name="D4", exact=True).click()
-    expect(page.locator(READOUT)).to_contain_text("in D Harmonic minor")
+    expect(page.get_by_role("img", name=KEYBOARD)).to_have_accessible_name(
+        re.compile("playing D Harmonic minor chords")
+    )
+    # The walk starts again from tense's own home chord.
+    expect(page.locator(".readout")).to_contain_text("D4 F4 A4 C#5")
 
 
-def test_create_an_account_opens_the_app_with_the_account_menu(new_page, backend):
+def test_every_mood_has_an_effect_of_its_own(new_page, backend):
+    """effects.ts, straight from Vite: each mood's specks for the same chord, drawn
+    on a canvas of the test's own."""
     page = landing(new_page)
-    page.get_by_role("link", name="Create an account").first.click()
-    expect(page).to_have_url(PLAY)  # the #account is gone from the address
-    account = page.get_by_role("region", name="Account")
-    expect(account.get_by_role("button", name="Create account")).to_be_visible()
-    expect(account.get_by_label("Username")).to_be_focused()
+    moods = page.evaluate(
+        """async () => {
+          const { EFFECTS, step, draw } = await import("/src/landing/effects.ts");
+          const hit = { keys: [100, 160, 220], top: 200, bottom: 400, keyWidth: 50, width: 600 };
+          const moods = {};
+          for (const [mood, effect] of Object.entries(EFFECTS)) {
+            const specks = effect.burst(hit);
+            const canvas = document.createElement("canvas");
+            canvas.width = 600;
+            canvas.height = 500;
+            const ctx = canvas.getContext("2d");
+            for (const speck of specks) {
+              step(speck, effect, 0.3);
+              draw(ctx, speck, [200, 40, 40]);
+            }
+            const { data } = ctx.getImageData(0, 0, 600, 500);
+            let inked = 0;
+            for (let i = 3; i < data.length; i += 4) if (data[i]) inked++;
+            moods[mood] = {
+              look: [...new Set(specks.map((speck) => speck.shape))].sort().join(" ")
+                + " " + JSON.stringify(effect.move ?? null),
+              every: effect.every,
+              inked,
+            };
+          }
+          return moods;
+        }"""
+    )
+    assert len(moods) == 9
+    for mood, effect in moods.items():
+        assert effect["inked"] > 500, f"{mood} draws next to nothing"
+        low, high = effect["every"]
+        assert 500 <= low < high <= 4000, f"{mood}'s chords come too fast or too slow"
+    # No two moods look alike: their specks or their move differ.
+    assert len({effect["look"] for effect in moods.values()}) == 9
 
-    # A reload doesn't open it again.
-    page.reload()
-    expect(page.locator(".ticket")).to_have_count(3)
-    expect(account).to_have_count(0)
+
+def test_each_chord_lights_the_keys_unless_the_visitor_asks_for_less_motion(
+    new_page, backend
+):
+    page = landing(new_page)
+    page.wait_for_function(f"({INKED})() > 0", timeout=5000)
+
+    still = landing(new_page, still=True)
+    expect_chords(still, 2)
+    assert still.evaluate(INKED) == 0
+    # The example is there whole at once, not typed a letter at a time.
+    expect(still.locator(".l-caret")).to_have_count(0)
+    expect(still.locator(".l-said [aria-hidden]")).to_have_text(
+        still.locator(".l-said .sr-only").inner_text()
+    )
+
+
+def test_the_example_types_itself_then_another_takes_its_place(new_page, backend):
+    page = landing(new_page, clock=True)
+    slip = page.get_by_role("figure", name="An example")
+    said = slip.locator(".l-said .sr-only")  # the whole description, for screen readers
+    typed = slip.locator(".l-said [aria-hidden]")  # what the eye sees so far
+    first = said.inner_text()
+    expect(slip.locator(".l-answer")).not_to_have_class(re.compile("shown"))
+
+    page.clock.run_for(3000)  # a letter every 34 ms
+    expect(typed).to_have_text(first)
+    expect(slip.locator(".l-answer")).to_have_class(re.compile("shown"))
+    expect(slip.get_by_role("definition").first).to_be_visible()
+
+    page.clock.run_for(7000)  # an example stays 6.5 s
+    expect(said).not_to_have_text(first)
+
+
+def test_pause_or_the_mouse_on_it_holds_the_example(new_page, backend):
+    page = landing(new_page, clock=True)
+    slip = page.get_by_role("figure", name="An example")
+    said = slip.locator(".l-said .sr-only")
+    first = said.inner_text()
+
+    slip.get_by_role("button", name="Pause the examples").click()
+    page.mouse.move(0, 0)  # only the Pause button holds it now
+    page.clock.run_for(20_000)
+    expect(said).to_have_text(first)
+
+    slip.get_by_role("button", name="Resume the examples").click()
+    # The mouse is still on it, after the click: it waits until the mouse leaves.
+    page.clock.run_for(20_000)
+    expect(said).to_have_text(first)
+    page.mouse.move(0, 0)
+    page.clock.run_for(7000)
+    expect(said).not_to_have_text(first)
+
+
+def test_create_an_account_in_a_window_on_the_landing_page(new_page, backend):
+    page = landing(new_page)
+    opener = page.get_by_role("button", name="Create an account").first
+    opener.click()
+    window = page.get_by_role("dialog", name="Create an account")
+    expect(window).to_be_visible()
+    expect(window.get_by_label("Username")).to_be_focused()
+    expect(page).to_have_url(f"{URL}/")  # still on the landing page
+
+    # Escape closes it, and the focus goes back to the button that opened it.
+    page.keyboard.press("Escape")
+    expect(window).to_be_hidden()
+    expect(opener).to_be_focused()
+    # So do the close button, and a click on the dimmed page around it.
+    opener.click()
+    window.get_by_role("button", name="Close").click()
+    expect(window).to_be_hidden()
+    opener.click()
+    page.mouse.click(5, 5)
+    expect(window).to_be_hidden()
+
+    opener.click()
+    window.get_by_label("Username").fill("newbie")
+    window.get_by_label("Password").fill("newbie-password")
+    window.get_by_role("button", name="Create account").click()
+    # Into the app, signed in.
+    expect(page).to_have_url(PLAY)
+    expect(
+        page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON)
+    ).to_have_accessible_name("Account: newbie")
+
+
+def test_sign_in_in_a_window_on_the_landing_page(new_page, backend):
+    backend.sign_up("tester", "tester-password")
+    page = landing(new_page)
+    page.get_by_role("banner").get_by_role("button", name="Sign in").click()
+    window = page.get_by_role("dialog", name="Sign in")
+    expect(window).to_be_visible()
+
+    # A wrong password is said in the window, which stays open.
+    window.get_by_label("Username").fill("tester")
+    window.get_by_label("Password").fill("not-the-password")
+    window.get_by_role("button", name="Sign in").click()
+    expect(window.get_by_role("alert")).to_have_text("Wrong username or password.")
+    expect(page).to_have_url(f"{URL}/")
+
+    window.get_by_label("Password").fill("tester-password")
+    window.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(PLAY)
+    expect(
+        page.get_by_role("banner").get_by_role("button", name=ACCOUNT_BUTTON)
+    ).to_have_accessible_name("Account: tester")
+
+
+def test_a_signed_in_visitor_goes_straight_to_their_presets(new_page, backend):
+    page = signed_in(new_page(), backend)
+    page.goto(URL)
+    expect(page.get_by_role("link", name="My presets")).to_have_attribute(
+        "href", "/play/"
+    )
+    expect(page.get_by_role("button", name="Sign in")).to_have_count(0)
+    expect(page.get_by_role("button", name="Create an account")).to_have_count(0)
 
 
 def test_start_playing_opens_the_app_as_a_guest(new_page, backend):
@@ -114,6 +341,15 @@ def test_start_playing_opens_the_app_as_a_guest(new_page, backend):
     expect(page).to_have_url(PLAY)
     expect(page.locator(".ticket")).to_have_count(3)  # the demo presets
     expect(page.get_by_role("region", name="Account")).to_have_count(0)
+
+
+def test_the_apps_name_leads_back_to_the_landing_page(new_page, backend):
+    page = new_page()
+    page.goto(PLAY)
+    expect(page.locator(".ticket")).to_have_count(3)
+    page.get_by_role("banner").get_by_role("link", name="Psanter").click()
+    expect(page).to_have_url(f"{URL}/")
+    expect(page.get_by_role("img", name=KEYBOARD)).to_be_visible()
 
 
 def test_without_the_chords_the_landing_page_says_so_and_tries_again(new_page, backend):
@@ -130,7 +366,7 @@ def test_without_the_chords_the_landing_page_says_so_and_tries_again(new_page, b
 
     down[0] = False
     alert.get_by_role("button", name="Try again").click()
-    expect(page.get_by_role("group", name="Piano keys, C4 to C6")).to_be_visible()
+    expect(page.get_by_role("img", name=KEYBOARD)).to_be_visible()
     expect(alert).to_have_count(0)
 
 
@@ -151,6 +387,6 @@ def test_a_laptop_shows_the_keys_and_the_main_button_without_scrolling(
 
 def test_a_phone_gets_one_octave_and_no_sideways_scrolling(new_page, backend):
     page = landing(new_page, {"width": 390, "height": 844})
-    keys = page.get_by_role("group", name="Piano keys, C4 to C5")
-    expect(keys.get_by_role("button")).to_have_count(13)
+    keyboard = page.get_by_role("img", name=re.compile("^A keyboard, C4 to C5,"))
+    expect(keyboard.locator(".key")).to_have_count(13)
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
