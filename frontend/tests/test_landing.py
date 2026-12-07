@@ -1,11 +1,13 @@
 """The landing page at /: the offer, a keyboard that plays the chosen mood's chords
-by itself (from the real backend's chord map, without a sound), Ask AI examples
-that change by themselves, an account window, and the ways into the app at /play/.
+by itself (from the real backend's chord map, without a sound) and points a
+visitor who tries its keys to Start playing, Ask AI examples that change by
+themselves, an account window, and the ways into the app at /play/.
 
 Some tests stop the page's clock (Playwright's page.clock): the keyboard's and the
 examples' timers then run only when the test moves the clock on, so they don't
 wait in real time and every run sees the same thing."""
 
+import math
 import re
 
 import pytest
@@ -34,6 +36,19 @@ INKED = """() => {
   for (let i = 3; i < data.length; i += 4) if (data[i]) inked++;
   return inked;
 }"""
+
+
+# Where each arrow to Start playing starts and ends, in the window's px.
+ARROW_LINES = """() => [...document.querySelectorAll(".l-arrows .l-arrow")].map((path) => {
+  const sheet = path.ownerSVGElement.getBoundingClientRect();
+  const start = path.getPointAtLength(0);
+  const end = path.getPointAtLength(path.getTotalLength());
+  return {
+    start: [sheet.x + start.x, sheet.y + start.y],
+    end: [sheet.x + end.x, sheet.y + end.y],
+  };
+})"""
+MOVING = "(element) => element.getAnimations({ subtree: true }).length"
 
 
 def landing(new_page, size=None, clock=False, still=False):
@@ -236,19 +251,32 @@ def test_each_chord_lights_the_keys_unless_the_visitor_asks_for_less_motion(
 
 def test_the_example_types_itself_then_another_takes_its_place(new_page, backend):
     page = landing(new_page, clock=True)
+    asked = []  # any request to Ask AI
+    page.on(
+        "request",
+        lambda request: "/presets/suggest" in request.url and asked.append(request),
+    )
     slip = page.get_by_role("figure", name="An example")
     said = slip.locator(".l-said .sr-only")  # the whole description, for screen readers
     typed = slip.locator(".l-said [aria-hidden]")  # what the eye sees so far
     first = said.inner_text()
     expect(slip.locator(".l-answer")).not_to_have_class(re.compile("shown"))
 
-    page.clock.run_for(3000)  # a letter every 34 ms
+    page.clock.run_for(2000)  # a letter every 28 ms
     expect(typed).to_have_text(first)
     expect(slip.locator(".l-answer")).to_have_class(re.compile("shown"))
     expect(slip.get_by_role("definition").first).to_be_visible()
 
-    page.clock.run_for(7000)  # an example stays 6.5 s
+    # A finished example stays 4.5 s, counted from when the mouse leaves it (the
+    # mouse on it holds it), so the test knows when the 4.5 s started.
+    slip.hover()
+    page.mouse.move(0, 0)
+    page.clock.run_for(4300)
+    expect(said).to_have_text(first)
+    page.clock.run_for(400)
     expect(said).not_to_have_text(first)
+    # Written by hand: the examples never ask the AI service, so they cost nothing.
+    assert asked == []
 
 
 def test_pause_or_the_mouse_on_it_holds_the_example(new_page, backend):
@@ -269,6 +297,82 @@ def test_pause_or_the_mouse_on_it_holds_the_example(new_page, backend):
     page.mouse.move(0, 0)
     page.clock.run_for(7000)
     expect(said).not_to_have_text(first)
+
+
+def test_a_press_on_the_keys_draws_arrows_to_start_playing(new_page, backend):
+    page = landing(new_page, clock=True)
+    start = page.get_by_role("link", name="Start playing").first
+    button = start.bounding_box()
+    keys = page.get_by_role("img", name=KEYBOARD).bounding_box()
+    pressed = (keys["x"] + keys["width"] * 0.2, keys["y"] + keys["height"] * 0.7)
+    page.mouse.click(*pressed)
+
+    arrows = page.evaluate(ARROW_LINES)
+    assert len(arrows) == 3
+    for arrow in arrows:
+        # From the press, to just under Start playing, across its width.
+        assert math.dist(arrow["start"], pressed) <= 12
+        x, y = arrow["end"]
+        assert button["x"] <= x <= button["x"] + button["width"]
+        assert 0 < y - (button["y"] + button["height"]) <= 12
+    assert page.locator(".l-arrows").evaluate(MOVING) > 0  # drawn in like a pen
+    expect(page.get_by_role("status").filter(has_text="Start")).to_have_text(
+        "To play the keys yourself, use Start playing."
+    )
+    # The keys still play nothing, and the page stays.
+    assert page.evaluate("window.__audio.contexts.length") == 0
+    expect(page).to_have_url(f"{URL}/")
+
+    # Start playing answers when the arrows reach it; then they go.
+    page.clock.run_for(800)
+    expect(start).to_have_class(re.compile("l-called"))
+    page.clock.run_for(2000)
+    expect(page.locator(".l-arrows .l-arrow")).to_have_count(0)
+    expect(start).not_to_have_class(re.compile("l-called"))
+
+
+def test_the_apps_letter_keys_draw_arrows_from_their_own_key(new_page, backend):
+    page = landing(new_page, clock=True)
+    arrows = page.locator(".l-arrows .l-arrow")
+    page.keyboard.press("l")  # D5 in the app, at its first octave, as on these keys
+    expect(arrows).to_have_count(3)
+    d5 = page.locator(".keys .key").nth(14).bounding_box()  # C4 is the first
+    for arrow in page.evaluate(ARROW_LINES):
+        assert d5["x"] <= arrow["start"][0] <= d5["x"] + d5["width"]
+    page.clock.run_for(3000)
+    expect(arrows).to_have_count(0)
+
+    # A shortcut isn't a try at the keys, and typing in the account window is
+    # only typing.
+    page.keyboard.press("Control+l")
+    page.get_by_role("button", name="Create an account").first.click()
+    page.get_by_role("dialog").get_by_label("Username").press_sequentially("alas")
+    expect(arrows).to_have_count(0)
+
+
+def test_with_less_motion_the_arrows_appear_whole(new_page, backend):
+    page = landing(new_page, still=True)
+    page.get_by_role("img", name=KEYBOARD).click()
+    expect(page.locator(".l-arrows .l-arrow")).to_have_count(3)
+    assert page.locator(".l-arrows").evaluate(MOVING) == 0
+
+
+def test_start_playing_stands_out_and_moves_when_the_mouse_is_on_it(new_page, backend):
+    page = landing(new_page)
+    start = page.get_by_role("link", name="Start playing").first
+    other = page.get_by_role("button", name="Create an account").first
+    assert start.bounding_box()["height"] > other.bounding_box()["height"]
+    arrow = start.locator(".l-go svg")
+    expect(arrow).to_have_css("animation-name", "none")
+    start.hover()
+    # It lifts off its shadow, and its arrow shoots through.
+    expect(start).to_have_css("translate", "-3px -3px")
+    expect(arrow).to_have_css("animation-name", "l-go")
+
+    still = landing(new_page, still=True)
+    start = still.get_by_role("link", name="Start playing").first
+    start.hover()
+    expect(start.locator(".l-go svg")).to_have_css("animation-name", "none")
 
 
 def test_create_an_account_in_a_window_on_the_landing_page(new_page, backend):

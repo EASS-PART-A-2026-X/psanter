@@ -82,8 +82,8 @@ const EXAMPLES: Example[] = [
 ];
 
 const STILL = "(prefers-reduced-motion: reduce)";
-const TYPE_MS = 34; // per letter of the description
-const SHOW_MS = 6500; // how long a finished example stays
+const TYPE_MS = 28; // per letter of the description
+const SHOW_MS = 4500; // how long a finished example stays
 
 /** Any example but the one shown. */
 function another(index: number): number {

@@ -10,6 +10,31 @@ export const FIRST_KEY = 36;
 export const LAST_KEY = 96;
 const BLACK_KEYS = [1, 3, 6, 8, 10]; // places in the octave, counted from C
 
+// The computer keys that play in the app, as piano keys above the C of its chosen
+// octave (the landing page points from the same keys to the app):
+// the row A to ; is the white keys, and W E T Y U O P are the black keys between.
+// They are named by their place on the keyboard (event.code), not by the letter
+// they type, so they work with Caps Lock, with Shift, and in a Hebrew layout.
+export const COMPUTER_KEYS: Record<string, number> = {
+  KeyA: 0,
+  KeyW: 1,
+  KeyS: 2,
+  KeyE: 3,
+  KeyD: 4,
+  KeyF: 5,
+  KeyT: 6,
+  KeyG: 7,
+  KeyY: 8,
+  KeyH: 9,
+  KeyU: 10,
+  KeyJ: 11,
+  KeyK: 12,
+  KeyO: 13,
+  KeyL: 14,
+  KeyP: 15,
+  Semicolon: 16,
+};
+
 export const isBlack = (note: number) => BLACK_KEYS.includes(note % 12);
 
 const ALL_KEYS: number[] = [];

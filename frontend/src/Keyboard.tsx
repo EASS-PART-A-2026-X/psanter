@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
 import {
+  COMPUTER_KEYS,
   FIRST_KEY,
   LAST_KEY,
   ageOf,
@@ -28,30 +29,6 @@ import type { SoundSettings, Voice } from "./sound.ts";
 const LOWEST_OCTAVE = 2;
 const HIGHEST_OCTAVE = 5;
 const SOFTEST_CLICK = 40; // a click at the very top of a key
-
-// The computer keys that play, as piano keys above the C of the chosen octave:
-// the row A to ; is the white keys, and W E T Y U O P are the black keys between.
-// They are named by their place on the keyboard (event.code), not by the letter
-// they type, so they work with Caps Lock, with Shift, and in a Hebrew layout.
-const COMPUTER_KEYS: Record<string, number> = {
-  KeyA: 0,
-  KeyW: 1,
-  KeyS: 2,
-  KeyE: 3,
-  KeyD: 4,
-  KeyF: 5,
-  KeyT: 6,
-  KeyG: 7,
-  KeyY: 8,
-  KeyH: 9,
-  KeyU: 10,
-  KeyJ: 11,
-  KeyK: 12,
-  KeyO: 13,
-  KeyL: 14,
-  KeyP: 15,
-  Semicolon: 16,
-};
 
 // The number keys play the three good next chords, in the order they are
 // numbered under the keyboard. The number pad works too.
