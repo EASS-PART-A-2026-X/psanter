@@ -106,6 +106,64 @@ def test_the_pianos_sustain_pedal(app):
     assert all(o["stops"] == 2 for o in app.oscs())
 
 
+def fade_for(depth: float, ring: float = 8) -> float:
+    """How long a released note fades with the pedal `depth` down (0 to 1): from a
+    release's 0.45 s (up) to the note's whole ring (down), in even steps to the ear,
+    each step of the pedal multiplying the time (sound.ts)."""
+    return 0.45 * (ring / 0.45) ** depth
+
+
+def test_a_half_damper_pedal_lets_notes_fade_partway(app):
+    """A pedal that says how far down it is: partly down, a released note fades more
+    slowly than with the pedal up, and the further down, the nearer its whole ring,
+    as a piano's dampers only brush the strings."""
+    app.play_sound(**ONE_NOTE, ring=8)
+    app.connect_piano()
+
+    def released_with_the_pedal_at(value: int) -> dict:
+        app.send(0xB0, 64, value)
+        before = app.osc_count()
+        app.send(0x90, 60, 90)
+        app.send(0x80, 60, 0)
+        return app.oscs(before)[0]  # the note's first oscillator
+
+    # The ends of the pedal's travel count as up and down: at rest, a pedal may
+    # still send a little.
+    for value, depth in ((4, 0), (36, 0.25), (64, 0.5), (92, 0.75)):
+        note = released_with_the_pedal_at(value)
+        assert note["stops"] == 2, value  # fading
+        # It stops 0.05 s after its fade, which starts at most 0.05 s after the note.
+        assert fade_for(depth) + 0.04 < note["lastStop"] < fade_for(depth) + 0.12, value
+    assert released_with_the_pedal_at(124)["stops"] == 1  # down: it rings on
+
+
+def test_lifting_the_pedal_fades_its_notes_sooner_and_pressing_brings_none_back(app):
+    app.play_sound(**ONE_NOTE, ring=8)
+    app.connect_piano()
+    app.send(0xB0, 64, 127)  # down
+    app.send(0x90, 60, 90)
+    app.send(0x80, 60, 0)
+
+    def note() -> dict:
+        return app.oscs()[0]
+
+    assert note()["stops"] == 1  # the pedal holds it
+    app.send(0xB0, 64, 64)  # lifted halfway: it starts to fade
+    assert note()["stops"] == 2
+    assert note()["lastStop"] == pytest.approx(fade_for(0.5) + 0.05, abs=0.1)
+    # Down again, all the way or partly: what has faded can't come back, as on a
+    # piano, so the fade stays as it was.
+    app.send(0xB0, 64, 127)
+    app.send(0xB0, 64, 92)
+    assert note()["stops"] == 2
+    app.send(0xB0, 64, 36)  # lifted further: it fades sooner
+    assert note()["stops"] == 3
+    assert note()["lastStop"] == pytest.approx(fade_for(0.25) + 0.05, abs=0.1)
+    app.send(0xB0, 64, 0)  # up: as fast as a released key
+    assert note()["stops"] == 4
+    assert note()["lastStop"] == pytest.approx(0.5, abs=0.06)
+
+
 def test_keys_outside_the_chord_map_play_nothing_and_say_so(app):
     app.play_sound(**ONE_NOTE)
     app.connect_piano()

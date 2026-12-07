@@ -410,10 +410,19 @@ export function playChord(
   return voices;
 }
 
-/** Fade the voices out now: the key was released. */
-export function releaseChord(voices: Voice[]): void {
+/** Fade the voices out now: the key was released. `pedal` is how far down a MIDI
+ * piano's sustain pedal is, 0 (up) to 1 (down). Partly down, a piano's dampers
+ * only brush the strings, so the notes fade more slowly: the further down, the
+ * nearer to their own full ring. A fade only ever gets shorter: pressing the pedal
+ * further down again can't bring back what has already faded. */
+export function releaseChord(voices: Voice[], pedal: number = 0): void {
   if (!context) return;
+  const now = context.currentTime;
   for (const voice of voices) {
-    fade(context, voice, RELEASE_S, SHORTEST_NOTE_S);
+    // From the quick release (pedal up) to the note's whole ring (pedal down),
+    // in even steps to the ear: each step of the pedal multiplies the time.
+    const ring = Math.max(RELEASE_S, voice.endsAt - now);
+    const seconds = RELEASE_S * (ring / RELEASE_S) ** within(pedal, 0, 1);
+    fade(context, voice, seconds, SHORTEST_NOTE_S);
   }
 }

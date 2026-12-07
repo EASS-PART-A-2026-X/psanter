@@ -105,6 +105,8 @@ Press strength and the MIDI piano, in `frontend/tests/test_strength_and_midi.py`
 | The piano plays middle C at strengths 1, 20, 64, 100 and 127 | | each at the strength sent, louder at every step; 100 equals a letter key; never above velocity 127 |
 | The piano releases a key, in both ways pianos do it | the key is no longer blue | the note fades |
 | Pedal down, press and release a key, pedal up | | the note rings until the pedal is lifted |
+| A half-damper pedal partly down (36, 64 or 92 of 127), press and release a key | | the note fades in 0.9 s, 1.9 s or 3.9 s with an 8 s ring: from a release's 0.45 s (8 or less counts as up) towards the whole ring (120 or more counts as down) |
+| The pedal lifted further, pressed down again, then up | | each lift fades the note sooner; pressing down again brings nothing back; up, it fades as a released key does |
 | The piano plays a key below C2 | "Keys below C2 or above C7 play nothing for now." | nothing |
 | The same key from a letter key, the piano and the mouse | the key stays blue until the last one lets go | three notes |
 | The piano is unplugged while a key and the pedal are down | the key is let go; the piano is listed again when plugged back | |
