@@ -25,6 +25,11 @@ server {
         return 200 '{"status":"ok"}';
     }
 
+    # The landing page is /index.html and the app /play/index.html. A visit to
+    # /play is sent on to /play/. The redirect names only the path: behind Caddy,
+    # a full address would carry nginx's own port, 8080, which no browser can reach.
+    absolute_redirect off;
+
     location / {
         try_files $uri $uri/ =404;
     }

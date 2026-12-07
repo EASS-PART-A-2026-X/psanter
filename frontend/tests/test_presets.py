@@ -4,7 +4,7 @@ the sound on the table, with what goes wrong."""
 import json
 import re
 
-from conftest import API, URL, App, signed_in
+from conftest import API, PLAY, App, signed_in
 from playwright.sync_api import expect
 
 
@@ -381,7 +381,7 @@ def test_more_than_100_presets_are_all_listed(app):
 
 def test_page_opened_at_another_origin_is_refused_by_the_browser(new_page, backend):
     page = new_page()
-    page.goto(URL.replace("localhost", "127.0.0.1"))
+    page.goto(PLAY.replace("localhost", "127.0.0.1"))
     # The backend is running: the page must not tell the user to start it.
     save = page.get_by_role("region", name="Save")
     expect(save.get_by_role("alert").locator("span")).to_have_text(
