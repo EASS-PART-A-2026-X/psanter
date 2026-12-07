@@ -267,18 +267,47 @@ def test_on_a_touch_screen_every_delete_shows(browser, frontend_server, backend)
         context.close()
 
 
-def test_a_preset_deleted_elsewhere_gives_a_sentence(app):
+def test_updating_a_preset_deleted_elsewhere_offers_to_save_it_anew(app):
     app.load("Late study session")
     app.backend.delete(app.backend.preset_id("Late study session"))
     app.set_number("density", 6)
     app.save.get_by_role("button", name="Update").click()
     expect(app.save.get_by_role("alert")).to_have_text(
-        "That preset no longer exists. Reload this page to see the current list."
+        "That preset was deleted, maybe in another tab. Save the sound as a new "
+        "preset to keep it."
     )
-    ticket = app.ticket("Late study session")
-    ticket.get_by_role("button", name="Delete Late study session").click()
-    ticket.get_by_role("button", name="Confirm: delete Late study session").click()
-    expect(app.save.get_by_role("alert")).to_contain_text("no longer exists")
+    # The list as it is now: the ticket is gone, and so is Update.
+    expect(app.ticket("Late study session")).to_have_count(0)
+    expect(app.save.get_by_role("button", name="Update")).to_have_count(0)
+    assert app.value("density") == 6  # the sound stays on the table
+    app.save.get_by_role("button", name="Save", exact=True).click()
+    expect(app.notice).to_have_text("Added Late study session.")
+
+
+def test_deleting_a_preset_deleted_elsewhere_says_so(app):
+    app.backend.delete(app.backend.preset_id("Storm warning"))
+    ticket = app.ticket("Storm warning")
+    ticket.get_by_role("button", name="Delete Storm warning").click()
+    ticket.get_by_role("button", name="Confirm: delete Storm warning").click()
+    expect(app.save.get_by_role("alert")).to_have_text(
+        "That preset was already deleted, maybe in another tab."
+    )
+    expect(ticket).to_have_count(0)
+
+
+def test_the_loaded_ticket_shows_the_keyboard_focus(app):
+    shape = app.ticket("Soft rain").locator(".p-shape")
+    resting = shape.evaluate("e => getComputedStyle(e).filter")
+    app.ticket("Soft rain").locator(".preset-load").focus()
+    # The outline takes the mood's ink, and is drawn thicker.
+    focused = shape.evaluate("e => getComputedStyle(e).filter")
+    assert focused != resting
+    accent = app.js(
+        "getComputedStyle(document.documentElement).getPropertyValue('--accent')"
+    )
+    assert (
+        shape.evaluate("e => getComputedStyle(e).getPropertyValue('--line')") == accent
+    )
 
 
 def test_backend_stopped(app):
@@ -286,22 +315,20 @@ def test_backend_stopped(app):
     app.set_number("density", 6)
     app.backend.stop()
     app.save.get_by_role("button", name="Update").click()
-    expect(app.save.get_by_role("alert")).to_have_text(
+    expect(app.save.locator("#save-error")).to_have_text(
         "No reply from the backend, so the preset may or may not have been saved. "
-        "Check that the backend is running, then reload this page before you try again."
+        "Look for it in the list before you try again."
     )
-    app.page.reload()
-    alert = app.page.get_by_role("alert")
-    expect(alert).to_have_count(1)
+    # The page tried to reload the list by itself, and says why it can't.
+    alert = app.save.locator(".alert")
     expect(alert.locator("span")).to_have_text(
-        f"Can't reach the backend at {API}. Start it (uv run fastapi dev in backend/) "
-        "and reload this page."
+        f"Can't reach the backend at {API}. Start it (uv run fastapi dev in backend/), "
+        "then try again."
     )
-    assert app.tickets.count() == 0
-    assert app.page.get_by_text("Loading presets").count() == 0
     app.backend.start()
     alert.get_by_role("button", name="Reload list").click()
     expect(app.tickets).to_have_count(3)  # it recovers, without a page reload
+    expect(alert).to_have_count(0)
 
 
 def test_fast_clicks_store_one_preset(app):
@@ -356,7 +383,8 @@ def test_page_opened_at_another_origin_is_refused_by_the_browser(new_page, backe
     page = new_page()
     page.goto(URL.replace("localhost", "127.0.0.1"))
     # The backend is running: the page must not tell the user to start it.
-    expect(page.get_by_role("alert").locator("span")).to_have_text(
+    save = page.get_by_role("region", name="Save")
+    expect(save.get_by_role("alert").locator("span")).to_have_text(
         "Can't read the backend's replies from this address. "
         "Open this page at http://localhost:5183 instead."
     )

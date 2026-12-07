@@ -62,7 +62,9 @@ def drag(app, axis, to: str, part: float = 1.0) -> None:
     """Drag a point with the mouse: "out" past the edge of the chart, "in" to its
     centre, or "part" of the way out from the centre."""
     knob = point(app, axis)
-    knob.scroll_into_view_if_needed()
+    # In the middle of the window, as a player drags it: at the window's top edge
+    # the message at the top of the page could be over it.
+    knob.evaluate("k => k.scrollIntoView({ block: 'center' })")
     x, y = middle(knob)
     cx, cy, reach = chart(app)
     length = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5

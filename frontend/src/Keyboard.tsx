@@ -5,6 +5,7 @@ import type { Choice } from "./instruments.ts";
 import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
 import RecordControl from "./RecordControl.tsx";
+import RetryAlert from "./RetryAlert.tsx";
 import SoundMenu from "./SoundMenu.tsx";
 import {
   NORMAL_STRENGTH,
@@ -74,6 +75,9 @@ function ageOf(note: number): number {
   return (Math.imul(note + 1, 0x9e3779b1) >>> 0) / 2 ** 32;
 }
 
+/** A C's name whatever the scale, such as "C2": for the keyboard's own label. */
+const plainName = (c: number) => `C${Math.floor(c / 12) - 1}`;
+
 /** "KeyA" is shown as "a", "Semicolon" as ";". */
 const letterOf = (code: string) =>
   code === "Semicolon" ? ";" : code.slice(3).toLowerCase();
@@ -86,15 +90,54 @@ const pianoNames = (access: MIDIAccess) =>
 const ALL_KEYS: number[] = [];
 for (let note = FIRST_KEY; note <= LAST_KEY; note++) ALL_KEYS.push(note);
 const WHITE_KEYS = ALL_KEYS.filter((note) => !isBlack(note));
-const WHITE_WIDTH = 100 / WHITE_KEYS.length; // in percent of the keyboard
+const whitesBelow = (note: number) =>
+  WHITE_KEYS.filter((white) => white < note).length;
 
-/** Where a key's middle is, in percent of the keyboard's width. A black key
- * sits on the line between two white keys. */
-function centerOf(note: number): number {
-  const whitesBefore = WHITE_KEYS.filter((white) => white < note).length;
-  return isBlack(note)
-    ? whitesBefore * WHITE_WIDTH
-    : (whitesBefore + 0.5) * WHITE_WIDTH;
+// On a phone or a tablet, 61 keys would be too narrow for a finger. A narrower
+// screen shows a window of the keyboard instead, from the C of the chosen octave
+// up: one octave on a phone, two on a tablet. Octave down and Octave up move it.
+const PHONE = "(max-width: 640px)";
+const TABLET = "(max-width: 1100px)";
+const LAST_C_OCTAVE = 7; // C7, the last key, is the C of octave 7
+
+// A touch screen has no letter keys to print on the piano keys.
+const TOUCH = "(hover: none)";
+
+/** True while the screen matches a media query, and again each time that changes. */
+function useMedia(media: string): boolean {
+  const [matches, setMatches] = useState(
+    () => window.matchMedia(media).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(media);
+    const change = () => setMatches(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, [media]);
+  return matches;
+}
+
+/** The keys on screen, first to last, and where each one goes: in percent of the
+ * keyboard's width, counted from the first key shown. A black key sits on the line
+ * between two white keys, `blackShare` of a white key wide. A key outside the keys
+ * shown gets a place below 0 or above 100, so a next chord there can say which way
+ * it is. */
+function layoutOf(first: number, last: number, blackShare: number) {
+  const whites = WHITE_KEYS.filter((white) => white >= first && white <= last);
+  const whiteWidth = 100 / whites.length;
+  const offset = whitesBelow(first);
+  const leftOf = (note: number) =>
+    (whitesBelow(note) - offset) * whiteWidth -
+    (isBlack(note) ? (whiteWidth * blackShare) / 2 : 0);
+  const centerOf = (note: number) =>
+    (whitesBelow(note) - offset + (isBlack(note) ? 0 : 0.5)) * whiteWidth;
+  return {
+    keys: ALL_KEYS.filter((note) => note >= first && note <= last),
+    whiteWidth,
+    blackWidth: whiteWidth * blackShare,
+    leftOf,
+    centerOf,
+  };
 }
 
 /** A click low on a key is a hard hit, and high on it a soft one. */
@@ -113,6 +156,8 @@ type Props = {
   /** Why the chords can't be used right now, or null. The keys are hidden
    * meanwhile, but the octave and the MIDI piano stay as they are. */
   problem: string | null;
+  /** Ask for the chords again, after a problem. */
+  onRetry: () => Promise<unknown>;
   /** A chord was played: the page moves on from "Play" as the next step. */
   onPlay?: () => void;
   /** The Sound or Layer menu changed the sound on the table. */
@@ -126,9 +171,15 @@ function Keyboard({
   settings,
   sustainPedal,
   problem,
+  onRetry,
   onPlay,
   onChoice,
 }: Props) {
+  const phone = useMedia(PHONE);
+  const tablet = useMedia(TABLET);
+  const touch = useMedia(TOUCH);
+  // How many octaves show at once: null for the whole keyboard.
+  const span = phone ? 1 : tablet ? 2 : null;
   // Which piano key each source holds down. A source is one computer key, one
   // mouse pointer or one MIDI key, so several can play at once.
   const [held, setHeld] = useState<Record<string, number>>({});
@@ -138,7 +189,12 @@ function Keyboard({
     pressed: number;
     count: number;
   } | null>(null);
-  const [octave, setOctave] = useState(4);
+  const [chosenOctave, setOctave] = useState(4);
+  // A window of the keyboard goes up until it ends on C7: a phone's octave can be
+  // C6 to C7. The whole keyboard's letter row starts at most at C5, so its 17 keys
+  // end inside the keyboard.
+  const highestOctave = span ? LAST_C_OCTAVE - span : HIGHEST_OCTAVE;
+  const octave = Math.min(chosenOctave, highestOctave);
   // The names of the connected MIDI pianos. null: MIDI was not asked for yet.
   const [midiPianos, setMidiPianos] = useState<string[] | null>(null);
   const [midiNote, setMidiNote] = useState(""); // what to tell the user about MIDI
@@ -319,10 +375,17 @@ function Keyboard({
       letterOf(code),
     ]),
   );
+  // On a phone or a tablet a black key is a little wider than on a piano, so a
+  // finger can hit it: at least 24 px, the smallest target WCAG allows.
+  const layout = span
+    ? layoutOf(lowestLetterNote, lowestLetterNote + 12 * span, 0.72)
+    : layoutOf(FIRST_KEY, LAST_KEY, 0.64);
+  const firstShown = layout.keys[0];
+  const lastShown = layout.keys[layout.keys.length - 1];
 
   return (
     <div className="keyboard-panel">
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <RetryAlert message={problem} onRetry={onRetry} />}
       {/* Room for the line from the start, so the keys never move when the
           first chord is named. */}
       <div className="kb-say">
@@ -369,18 +432,13 @@ function Keyboard({
       <div
         className="keys"
         role="group"
-        aria-label="Piano keys, C2 to C7"
+        aria-label={`Piano keys, ${plainName(firstShown)} to ${plainName(lastShown)}`}
         hidden={problem !== null}
       >
-        {ALL_KEYS.map((note) => {
+        {layout.keys.map((note) => {
           const black = isBlack(note);
-          // A black key sits on the line between two white keys.
-          const whitesBefore = WHITE_KEYS.filter(
-            (white) => white < note,
-          ).length;
-          const left = black
-            ? whitesBefore * WHITE_WIDTH - WHITE_WIDTH * 0.32
-            : whitesBefore * WHITE_WIDTH;
+          const letter = letters.get(note);
+          const cName = note % 12 === 0 ? nameOf(note) : "";
           const state = pressedKeys.has(note)
             ? "pressed"
             : soundingNotes.has(note)
@@ -397,8 +455,8 @@ function Keyboard({
               className={`key ${black ? "black" : "white"} ${state} ${nextNumber ? "next" : ""}`}
               style={
                 {
-                  left: `${left}%`,
-                  width: `${black ? WHITE_WIDTH * 0.64 : WHITE_WIDTH}%`,
+                  left: `${layout.leftOf(note)}%`,
+                  width: `${black ? layout.blackWidth : layout.whiteWidth}%`,
                   "--age": black ? undefined : ageOf(note).toFixed(2),
                 } as CSSProperties
               }
@@ -420,8 +478,10 @@ function Keyboard({
               onLostPointerCapture={release}
             >
               {nextNumber && <span className="next-number">{nextNumber}</span>}
+              {/* The computer key that plays it, or else the C's name. A touch
+                  screen has no letter keys: it shows the C's name only. */}
               <span className="key-label">
-                {letters.get(note) ?? (note % 12 === 0 ? nameOf(note) : "")}
+                {touch ? cName : (letter ?? cName)}
               </span>
             </button>
           );
@@ -432,7 +492,7 @@ function Keyboard({
       {lastChord !== null && !problem && (
         <NextChordNotes
           next={lastChord.next_chords}
-          centerOf={centerOf}
+          centerOf={layout.centerOf}
           nameOf={nameOf}
         />
       )}
@@ -455,7 +515,7 @@ function Keyboard({
           <button
             type="button"
             onClick={() => setOctave(octave + 1)}
-            disabled={octave === HIGHEST_OCTAVE}
+            disabled={octave === highestOctave}
           >
             Octave up
           </button>

@@ -134,6 +134,11 @@ export type ChordMap = {
 export class ApiError extends Error {}
 
 // One sentence for each way a call can fail. Each says what happened and what to do.
+// A player on the live site can only try again; the developer running Psanter on
+// this computer is also told how to fix it.
+const ON_THIS_COMPUTER = ["localhost", "127.0.0.1", "[::1]"].includes(
+  window.location.hostname,
+);
 const START_IT = BEHIND_PROXY
   ? "Start it (docker compose up)"
   : "Start it (uv run fastapi dev in backend/)";
@@ -141,16 +146,29 @@ const START_IT = BEHIND_PROXY
 // pages, and the backend only lets the localhost one read its replies. Behind the
 // page's own server there is only one origin, so either address works.
 const WRONG_ADDRESS = `Can't read the backend's replies from this address. Open this page at http://localhost:${window.location.port || "5173"} instead.`;
-const CANT_REACH =
-  window.location.hostname === "127.0.0.1" && !BEHIND_PROXY
+const CANT_REACH = !ON_THIS_COMPUTER
+  ? "Can't reach Psanter's server. Check your connection, then try again."
+  : window.location.hostname === "127.0.0.1" && !BEHIND_PROXY
     ? WRONG_ADDRESS
-    : `Can't reach the backend at ${BACKEND_URL}. ${START_IT} and reload this page.`;
+    : `Can't reach the backend at ${BACKEND_URL}. ${START_IT}, then try again.`;
 const notAnswering = (status: number) =>
-  `The backend is not answering (error ${status}). ${START_IT} and reload this page.`;
-const TOO_SLOW =
-  "The backend took too long to answer. Reload this page to try again.";
-const mayHaveHappened = (what: string, thing = "preset") =>
-  `No reply from the backend, so the ${thing} may or may not have been ${what}. Check that the backend is running, then reload this page before you try again.`;
+  ON_THIS_COMPUTER
+    ? `The backend is not answering (error ${status}). ${START_IT}, then try again.`
+    : "Psanter's server isn't answering right now. Try again in a minute.";
+const TOO_SLOW = ON_THIS_COMPUTER
+  ? "The backend took too long to answer. Try again."
+  : "Psanter's server took too long to answer. Try again.";
+const SERVER = ON_THIS_COMPUTER ? "the backend" : "Psanter's server";
+// A write that got no reply may have happened: look before doing it again. After a
+// preset's write the page reloads the list by itself, so it shows the truth.
+const mayHaveHappened = (what: string, lookFirst: string, thing = "preset") =>
+  `No reply from ${SERVER}, so the ${thing} may or may not have been ${what}. ${lookFirst}`;
+const LOOK_AT_THE_LIST = "Look for it in the list before you try again.";
+// A preset deleted elsewhere, such as in another tab, while it was on the table. The
+// page reloads the list by itself, so its ticket goes.
+const GONE_ON_UPDATE =
+  "That preset was deleted, maybe in another tab. Save the sound as a new preset to keep it.";
+const GONE_ON_DELETE = "That preset was already deleted, maybe in another tab.";
 const WRONG_SIGN_IN = "Wrong username or password.";
 /** Retry-After is in seconds; say it in whole minutes, rounded up. */
 function tooManySignIns(retryAfter: string | null): string {
@@ -169,7 +187,9 @@ const SIGNED_OUT =
  * tab, or expired): the page then shows the guest's view again. */
 export const isSignedOut = (problem: unknown): boolean =>
   problem instanceof ApiError && problem.message === SIGNED_OUT;
-const NOT_PSANTER = `The service at ${BACKEND_URL} did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env.`;
+const NOT_PSANTER = ON_THIS_COMPUTER
+  ? `The service at ${BACKEND_URL} did not answer like the Psanter backend. Check VITE_BACKEND_URL in frontend/.env.`
+  : "Something other than Psanter's server answered. Try again later.";
 const AI_UNAVAILABLE =
   "The AI service is not available right now. Try again in a minute; everything else still works.";
 const AI_UNUSABLE =
@@ -183,6 +203,7 @@ type ValidationProblem = { loc: (string | number)[]; msg: string };
 /** Turn a 4xx or 5xx reply into words a user can act on, never raw JSON. */
 async function describeError(
   response: Response,
+  method: string,
   path: string,
 ): Promise<string> {
   // The backend always answers in JSON. A 502, 503 or 504 that is not JSON comes from
@@ -207,9 +228,8 @@ async function describeError(
   if (response.status === 404) {
     // Only an address with a preset's id can mean a preset is gone. A 404 on the
     // list itself means the address points somewhere else.
-    return /^\/presets\/\d+$/.test(path)
-      ? "That preset no longer exists. Reload this page to see the current list."
-      : NOT_PSANTER;
+    if (!/^\/presets\/\d+$/.test(path)) return NOT_PSANTER;
+    return method === "DELETE" ? GONE_ON_DELETE : GONE_ON_UPDATE;
   }
   if (response.status === 422) {
     const body: { detail?: ValidationProblem[] } = await response
@@ -222,9 +242,11 @@ async function describeError(
     if (problems.length > 0) return `Please fix: ${problems.join("; ")}`;
   }
   if (response.status >= 500) {
-    return `The backend failed (error ${response.status}). Check the backend's terminal for the cause, then reload this page.`;
+    return ON_THIS_COMPUTER
+      ? `The backend failed (error ${response.status}). Check the backend's terminal for the cause, then try again.`
+      : `Psanter's server ran into a problem (error ${response.status}). Try again in a minute.`;
   }
-  return `The backend refused the request (error ${response.status}).`;
+  return `${ON_THIS_COMPUTER ? "The backend" : "Psanter's server"} refused the request (error ${response.status}).`;
 }
 
 /** `expected` lists error statuses that are an answer, not a failure: they come
@@ -263,24 +285,39 @@ async function request(
     }
     // But an account, like a preset, may already exist, or be gone.
     if (path === "/auth/register") {
-      throw new ApiError(mayHaveHappened("created", "account"));
+      throw new ApiError(
+        mayHaveHappened(
+          "created",
+          "Try signing in with it before you sign up again.",
+          "account",
+        ),
+      );
     }
     if (path === "/auth/me" && method === "DELETE") {
-      throw new ApiError(mayHaveHappened("deleted", "account"));
+      throw new ApiError(
+        mayHaveHappened(
+          "deleted",
+          "Try signing in with it to see, before you try again.",
+          "account",
+        ),
+      );
     }
     // For a write the browser does not say whether the request got there first,
     // so the honest answer is "may have been saved": the frontend never sends it
     // again by itself, because that could save it twice.
     if (method !== "GET") {
       throw new ApiError(
-        mayHaveHappened(method === "DELETE" ? "deleted" : "saved"),
+        mayHaveHappened(
+          method === "DELETE" ? "deleted" : "saved",
+          LOOK_AT_THE_LIST,
+        ),
       );
     }
     // Reading again is always safe.
     throw new ApiError(timedOut ? TOO_SLOW : CANT_REACH);
   }
   if (!response.ok && !expected.includes(response.status)) {
-    throw new ApiError(await describeError(response, path));
+    throw new ApiError(await describeError(response, method, path));
   }
   return response;
 }

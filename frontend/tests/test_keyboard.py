@@ -1,5 +1,6 @@
 """The keyboard: which notes sound, what lights up, and the sound it plays."""
 
+import re
 from itertools import pairwise
 
 import pytest
@@ -433,3 +434,57 @@ def test_each_next_chord_is_written_under_its_own_key(app):
     # A line joins each key to its note.
     assert app.kb.locator(".next-lines polyline").count() == 3
     app.page.keyboard.up("a")
+
+
+def test_a_phone_shows_one_octave_with_keys_big_enough_to_tap(app):
+    app.page.set_viewport_size({"width": 390, "height": 844})
+    keys = app.kb.get_by_role("group", name=re.compile("^Piano keys"))
+    expect(keys).to_have_accessible_name("Piano keys, C4 to C5")
+    expect(keys.locator(".key")).to_have_count(13)
+    width = "k => k.getBoundingClientRect().width"
+    assert min(keys.locator(".key.white").evaluate_all(f"ks => ks.map({width})")) >= 36
+    assert min(keys.locator(".key.black").evaluate_all(f"ks => ks.map({width})")) >= 24
+    assert app.js("document.documentElement.scrollWidth") <= 390  # no sideways scroll
+    # A good next chord off the octave shown is named, with the side it is on.
+    app.focus_page()
+    app.press("s")  # D4: in Soft rain's D Lydian, two of its next chords are lower
+    expect(app.kb.locator(".note-away")).to_have_text(["A3, lower:", "B3, lower:"])
+    # The octave buttons move the window, up to C6 to C7.
+    up = app.kb.get_by_role("button", name="Octave up")
+    up.click()
+    expect(keys).to_have_accessible_name("Piano keys, C5 to C6")
+    up.click()
+    expect(keys).to_have_accessible_name("Piano keys, C6 to C7")
+    expect(up).to_be_disabled()
+
+
+def test_a_tablet_shows_two_octaves_with_keys_big_enough_to_tap(app):
+    app.page.set_viewport_size({"width": 768, "height": 1024})
+    keys = app.kb.get_by_role("group", name=re.compile("^Piano keys"))
+    expect(keys).to_have_accessible_name("Piano keys, C4 to C6")
+    expect(keys.locator(".key")).to_have_count(25)
+    width = "k => k.getBoundingClientRect().width"
+    assert min(keys.locator(".key.white").evaluate_all(f"ks => ks.map({width})")) >= 40
+    assert min(keys.locator(".key.black").evaluate_all(f"ks => ks.map({width})")) >= 24
+    up = app.kb.get_by_role("button", name="Octave up")
+    up.click()
+    expect(keys).to_have_accessible_name("Piano keys, C5 to C7")
+    expect(up).to_be_disabled()  # the window ends on C7, the last key
+
+
+@pytest.mark.parametrize(
+    "size", [(1366, 768), (1280, 720)], ids=["1366x768", "1280x720"]
+)
+def test_a_laptop_shows_the_keys_the_next_chords_and_the_tools_without_scrolling(
+    app, size
+):
+    width, height = size
+    app.page.set_viewport_size({"width": width, "height": height})
+    app.focus_page()
+    app.press("d")
+    notes = app.kb.get_by_role("list", name="Good chords to play next")
+    expect(notes.get_by_role("listitem")).to_have_count(3)
+    assert app.js("window.scrollY") == 0
+    for part in (app.keys, notes, app.kb.locator(".kb-tools")):
+        box = part.bounding_box()
+        assert box["y"] + box["height"] <= height, part

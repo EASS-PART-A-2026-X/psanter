@@ -3,6 +3,7 @@ What changes it, what may be undone, and how the page shows where it came from."
 
 import re
 
+from conftest import App, leaving_asks
 from playwright.sync_api import expect
 
 # The eight numbers and the pedal, by field name.
@@ -278,3 +279,88 @@ def test_the_mood_menu_closes_with_escape_and_gives_the_focus_back(app):
     app.hero.get_by_role("radio", name="Jazzy").click()  # a click picks and closes
     expect(app.mood_button()).to_have_attribute("aria-expanded", "false")
     expect(app.mood_button()).to_have_accessible_name("Mood: Jazzy")
+
+
+# --- going back, and what comes next ---
+
+
+def test_back_to_my_sound_stays_on_the_preset_line_after_the_message_goes(app):
+    app.load("Storm warning")
+    back = app.hero.get_by_role("button", name="Back to my sound")
+    expect(back).to_be_visible()
+    back.click()
+    expect(app.notice).to_have_text("Back to your sound.")
+    assert shape(app) == SOFT_RAIN
+    expect(app.origin).to_have_text("Soft rain")
+    expect(back).to_have_count(0)  # one undo, then it is gone
+
+
+def test_ctrl_z_goes_back_to_my_sound_except_in_a_text_field(app):
+    app.load("Storm warning")
+    app.name.focus()
+    app.page.keyboard.press("Control+z")  # there, it undoes the typing
+    expect(app.origin).to_have_text("Storm warning")
+    app.focus_page()
+    app.page.keyboard.press("Control+z")
+    expect(app.notice).to_have_text("Back to your sound.")
+    expect(app.origin).to_have_text("Soft rain")
+
+
+def test_shaping_after_a_load_drops_the_way_back(app):
+    app.load("Storm warning")
+    expect(back_to_my_sound(app)).to_be_visible()
+    app.set_number("tone", 90)
+    # Going back now would lose this change: the way back is no longer offered.
+    expect(app.toast).to_have_count(0)
+    expect(app.hero.get_by_role("button", name="Back to my sound")).to_have_count(0)
+    app.focus_page()
+    app.page.keyboard.press("Control+z")
+    assert app.value("tone") == 90
+    expect(app.origin).to_have_text("Storm warning, edited")
+
+
+def test_saved_changes_can_be_undone(app):
+    app.set_number("tone", 90)
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    app.toast.get_by_role("button", name="Undo").click()
+    expect(app.notice).to_have_text(
+        "Soft rain is back as it was. The new sound is still on the keyboard."
+    )
+    [stored] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
+    assert stored["tone"] == SOFT_RAIN["tone"]
+    assert app.value("tone") == 90  # still on the table, one Update from saved
+    expect(app.origin).to_have_text("Soft rain, edited")
+    expect(app.save.get_by_role("button", name="Update")).to_be_visible()
+
+
+def test_a_deleted_preset_can_be_brought_back(app):
+    [before] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
+    app.save.get_by_role("button", name="Delete Soft rain").click()
+    app.save.get_by_role("button", name="Confirm: delete Soft rain").click()
+    expect(app.notice).to_have_text("Deleted Soft rain.")
+    expect(app.origin).to_have_text("Soft rain · not saved")
+    app.toast.get_by_role("button", name="Undo").click()
+    expect(app.notice).to_have_text("Soft rain is back.")
+    expect(app.tickets).to_have_count(3)
+    # Saved again as it was, and on the table again, as before the delete.
+    [again] = [p for p in app.backend.presets() if p["name"] == "Soft rain"]
+    assert {**again, "id": 0} == {**before, "id": 0}
+    expect(app.origin).to_have_text("Soft rain")
+    expect(app.ticket("Soft rain")).to_have_class(ON)
+
+
+def test_leaving_with_a_sound_not_saved_as_it_is_asks_first(app):
+    assert not leaving_asks(app)  # the first preset, as it is stored
+    app.set_number("tone", 90)
+    assert leaving_asks(app), "changed"
+    app.save.get_by_role("button", name="Update").click()
+    expect(app.notice).to_have_text("Saved changes to Soft rain.")
+    assert not leaving_asks(app), "saved"
+
+
+def test_a_guest_is_not_asked_before_leaving(new_page, backend):
+    # A guest can't save: asking would only stand in the way.
+    app = App(new_page(), backend).open()
+    app.set_number("tone", 90)
+    assert not leaving_asks(app)

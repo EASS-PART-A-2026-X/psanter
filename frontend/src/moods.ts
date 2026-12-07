@@ -51,7 +51,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "bright",
     label: "Bright",
-    description: "Clear major, sunny",
+    description: "Clear and sunny",
     ink: { light: "#96520a", dark: "#e2a04a" },
     lettering: {
       family: 'Unbounded, "Arial Black", sans-serif',
@@ -97,7 +97,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "lofi",
     label: "Lo-fi",
-    description: "Soft maj7 and 9 chords",
+    description: "Warm and dusty",
     ink: { light: "#8c4e3d", dark: "#cf9583" },
     lettering: {
       family: '"Space Mono", ui-monospace, monospace',
@@ -120,7 +120,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "jazzy",
     label: "Jazzy",
-    description: "Sevenths and ninths",
+    description: "Smooth and smoky",
     ink: { light: "#26437a", dark: "#8da3d4" },
     lettering: {
       family: '"DM Serif Display", Georgia, serif',
@@ -143,7 +143,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "dark",
     label: "Dark",
-    description: "Minor, heavy low end",
+    description: "Heavy and brooding",
     ink: { light: "#7d1e2c", dark: "#c8606e" },
     lettering: {
       family: '"Bodoni Moda", Didot, Georgia, serif',
@@ -166,7 +166,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "mysterious",
     label: "Mysterious",
-    description: "Exotic, unresolved",
+    description: "Strange and veiled",
     ink: { light: "#286f60", dark: "#6fb5a2" },
     lettering: {
       family: 'Cinzel, "Trajan Pro", Georgia, serif',
@@ -212,7 +212,7 @@ export const MOODS: readonly Mood[] = [
   {
     id: "cinematic",
     label: "Cinematic",
-    description: "Wide, big octaves",
+    description: "Wide and sweeping",
     ink: { light: "#74581a", dark: "#cfa750" },
     lettering: {
       family: 'Syncopate, "Arial Black", sans-serif',

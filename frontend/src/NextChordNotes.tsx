@@ -9,7 +9,8 @@ const TOP = 28; // px: where the notes start, under the keys
 type Props = {
   /** The good next chords, best first, as the backend's chord map gives them. */
   next: NextChord[];
-  /** Where a key's middle is, in percent of the keyboard's width. */
+  /** Where a key's middle is, in percent of the keyboard's width: below 0 or
+   * above 100 for a key to one side of the keys shown. */
   centerOf: (note: number) => number;
   /** A note's name ("F4"), said to screen readers, which can't follow the lines. */
   nameOf: (note: number) => string;
@@ -72,18 +73,28 @@ function NextChordNotes({ next, centerOf, nameOf }: Props) {
 
   // Three notes and two gaps always fit across the keyboard.
   const noteWidth = Math.min(NOTE_WIDTH, (width - 2 * GAP) / 3);
-  const keys = next.map((chord) => (centerOf(chord.press) / 100) * width);
+  // A phone or a tablet shows part of the keyboard: a next chord's key may be off
+  // the keys shown, to one side. Its note then goes to that side, with no line,
+  // and names the key.
+  const places = next.map((chord) => centerOf(chord.press));
+  const away = places.map((place) => place < 0 || place > 100);
+  const keys = places.map(
+    (place) => (Math.min(100, Math.max(0, place)) / 100) * width,
+  );
   const middles = width > 0 ? placeNotes(keys, width, noteWidth) : keys;
 
   return (
     <div className="next-notes">
       <svg className="next-lines" aria-hidden="true" width={width} height={TOP}>
-        {next.map((chord, i) => (
-          <polyline
-            key={chord.press}
-            points={`${keys[i]},0 ${keys[i]},${DROP} ${middles[i]},${TOP}`}
-          />
-        ))}
+        {next.map(
+          (chord, i) =>
+            !away[i] && (
+              <polyline
+                key={chord.press}
+                points={`${keys[i]},0 ${keys[i]},${DROP} ${middles[i]},${TOP}`}
+              />
+            ),
+        )}
       </svg>
       <ol
         ref={list}
@@ -96,7 +107,14 @@ function NextChordNotes({ next, centerOf, nameOf }: Props) {
             style={{ left: middles[i] - noteWidth / 2, width: noteWidth }}
           >
             <span className="note-number">{i + 1}</span>{" "}
-            <span className="sr-only">{nameOf(chord.press)}: </span>
+            {away[i] ? (
+              <span className="note-away">
+                {nameOf(chord.press)}, {places[i] < 0 ? "lower" : "higher"}
+                :{" "}
+              </span>
+            ) : (
+              <span className="sr-only">{nameOf(chord.press)}: </span>
+            )}
             <span className="note-reason">{chord.reason}</span>{" "}
             <span className="note-numeral">{chord.numeral}</span>
           </li>

@@ -12,7 +12,7 @@ import re
 import wave
 
 import pytest
-from conftest import API, App, hz
+from conftest import API, App, hz, leaving_asks
 from playwright.sync_api import expect
 
 CHORD = {"mode": "bright", "key": "C", "density": 3, "spread": 1, "velocity": 80}
@@ -161,14 +161,6 @@ def test_discard_forgets_the_take_and_done_follows_a_save(app):
     button(app, "Done").click()
     expect(status(app)).to_have_text("")
     expect(button(app, "Record")).to_be_visible()
-
-
-def leaving_asks(app: App) -> bool:
-    """Whether the page asks the browser to check before the page goes away."""
-    return app.js(
-        "() => { const e = new Event('beforeunload', { cancelable: true });"
-        " window.dispatchEvent(e); return e.defaultPrevented; }"
-    )
 
 
 def test_leaving_asks_first_while_a_take_could_be_lost(app):

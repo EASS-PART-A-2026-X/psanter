@@ -28,6 +28,9 @@ type Props = {
   onSignedOut: () => void;
   /** Goes up by one when the menu should open at Ask AI (after signing in). */
   askRequest: number;
+  /** Bring back the sound from before a load, a mood or a suggestion replaced
+   * it; undefined when there is nothing to bring back. */
+  onBack?: () => void;
 };
 
 const EXAMPLES = [
@@ -68,6 +71,7 @@ function MoodHero({
   onSignIn,
   onSignedOut,
   askRequest,
+  onBack,
 }: Props) {
   const mood = moodOf(sound.mode);
   const [open, setOpen] = useState(false);
@@ -185,7 +189,7 @@ function MoodHero({
       setAiError(
         problem instanceof ApiError
           ? problem.message
-          : "Something went wrong in the page. Reload it and try again.",
+          : "Something went wrong on this page. Try again.",
       );
     } finally {
       if (run === runs.current) {
@@ -414,6 +418,12 @@ function MoodHero({
             </i>
           )}
         </span>
+        {/* Stays as long as it can undo, unlike the message that offers it too. */}
+        {onBack && (
+          <button type="button" className="ask-link back-link" onClick={onBack}>
+            Back to my sound
+          </button>
+        )}
       </p>
       {/* An AI failure stays in sight after the menu closes. */}
       {!open && aiError && (
