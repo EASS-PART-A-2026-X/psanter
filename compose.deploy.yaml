@@ -1,0 +1,53 @@
+# Psanter on a server, open to the internet over HTTPS. Compose never loads this
+# file by itself: on the server, .env sets COMPOSE_FILE=compose.yaml:compose.deploy.yaml,
+# so every docker compose command there uses both files, this one on top.
+# The README's Deploy section has every step. On your computer, compose.yaml is enough.
+services:
+  # Caddy answers the internet on ports 80 and 443. It gets a free certificate for
+  # SITE_ADDRESS from Let's Encrypt and renews it, sends http:// visitors to
+  # https://, and forwards every request to the page's own nginx (frontend:8080).
+  caddy:
+    image: caddy:2.11-alpine
+    # No capabilities at all, like the other services. Listening on 80 and 443 needs
+    # none: Docker lets any process in a container use ports below 1024.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # Every address, not 127.0.0.1: these two are for the internet.
+      - "80:80" # plain http, sent on to https; Let's Encrypt checks the name here
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env, for example psanter.duckdns.org}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate and its key. Kept across restarts, so Caddy doesn't ask
+      # Let's Encrypt again each time (it allows only a few certificates a week).
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      # Is Caddy listening on 443? Asking its admin API instead would add a line to
+      # Caddy's log at every check, 17,000 a day.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped # also after the server reboots
+
+  backend:
+    environment:
+      SESSION_COOKIE_SECURE: "true" # the page is HTTPS only, so the cookie can be too
+    restart: unless-stopped
+
+  ai-service:
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:
