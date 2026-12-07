@@ -36,6 +36,9 @@ def can_sign_in(backend, username: str, password: str) -> bool:
 def test_a_guest_plays_the_demos_but_cannot_save_or_ask(new_page, backend):
     app = App(new_page(), backend).open()
     expect(app.tickets).to_have_count(3)
+    # A visitor's first sound: Soft rain, with the pedal up.
+    expect(app.origin).to_have_text("Soft rain")
+    expect(app.pedal()).to_have_attribute("aria-pressed", "false")
     expect(
         app.save.get_by_text("These are the demo presets. Sign in to keep your own.")
     ).to_be_visible()

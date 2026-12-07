@@ -1,6 +1,6 @@
 from sqlmodel import Session, select
 
-from app.models import Preset
+from app.models import Preset, PresetCreate
 
 SEED: list[dict] = [
     {
@@ -15,7 +15,9 @@ SEED: list[dict] = [
         "strum_ms": 40,
         "attack_ms": 120,
         "ring_s": 6.0,
-        "sustain_pedal": True,
+        # Every visitor's page opens on this preset: with the pedal up, a first try of
+        # the keys plays chord after chord instead of one blur.
+        "sustain_pedal": False,
         "instrument": "piano",
         "layer": "strings",
         "layer_level": 40,
@@ -63,6 +65,27 @@ def seed_if_empty(session: Session) -> int:
     session.add_all([Preset.model_validate(row) for row in SEED])
     session.commit()
     return len(SEED)
+
+
+def update_the_demos(session: Session) -> int:
+    """Bring each demo preset back to its values in SEED, so a change to a demo here
+    reaches a database made before it, like the server's. Nobody can change a demo
+    through the API, so nothing anyone made is lost, and an account's own copies
+    stay as they are. A demo whose name SEED doesn't have is left alone. Returns the
+    number of rows changed."""
+    changed = 0
+    for row in SEED:
+        wanted = PresetCreate.model_validate(row).model_dump()  # with the defaults
+        same_name = select(Preset).where(
+            Preset.owner_id.is_(None), Preset.name == row["name"]
+        )
+        for demo in session.exec(same_name):
+            if any(getattr(demo, field) != value for field, value in wanted.items()):
+                demo.sqlmodel_update(wanted)
+                session.add(demo)
+                changed += 1
+    session.commit()
+    return changed
 
 
 def copies_of_the_demos(owner_id: int) -> list[Preset]:

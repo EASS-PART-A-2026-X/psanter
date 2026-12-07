@@ -29,7 +29,7 @@ from app.models import (
     User,
     UserSession,
 )
-from app.seed import copies_of_the_demos, seed_if_empty
+from app.seed import copies_of_the_demos, seed_if_empty, update_the_demos
 
 SQLITE_INT_MAX = 2**63 - 1  # past this, SQLite raises OverflowError
 # What SQLAlchemy raises when another request deletes a row while we are writing it.
@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
     db.create_db_and_tables()
     with Session(db.engine) as session:
         seed_if_empty(session)
+        update_the_demos(session)
     yield
     db.engine.dispose()
 
