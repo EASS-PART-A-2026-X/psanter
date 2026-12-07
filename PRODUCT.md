@@ -22,7 +22,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 ## Operating Context
 
-- The site has two pages: the landing page at `/`, whose keyboard plays the chosen mood's chords by itself (without a sound, so a visitor sees what Psanter does before choosing to play), and the app at `/play/`.
+- The site has two pages: the landing page at `/`, whose keyboard plays the chosen mood's chords by itself (without a sound, so a visitor sees what Psanter does before choosing to play; a try at its keys draws arrows to **Start playing**), and the app at `/play/`.
 - A guest can play the demo presets at once, with no account. Saving presets and Ask AI need an account (a username and a password; no email).
 - Played with the computer keys, by clicking or tapping the on-screen keys, or with a MIDI piano (Chrome and Edge).
 - The sound is chosen in the Play panel's Sound menu: Classical piano, Harp and Strings, recordings of real instruments (2 MB, 1.8 MB and 1 MB, served by the page itself), or Synth, made in the browser (Web Audio). The Layer menu beside it adds a second sound under the first, at its own level; both follow the same radar. A preset saves both with the rest of the sound.

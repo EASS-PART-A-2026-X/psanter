@@ -4,6 +4,7 @@ import { KEYS } from "../api.ts";
 import type { Chord, ChordMap } from "../api.ts";
 import NextChordNotes from "../NextChordNotes.tsx";
 import {
+  COMPUTER_KEYS,
   FIRST_KEY,
   ageOf,
   isBlack,
@@ -25,6 +26,12 @@ type Props = {
   chordMap: ChordMap;
   /** False while the visitor has paused it, or while it is out of sight. */
   playing: boolean;
+  /** A visitor tried to play it: a press on the keys, or one of the app's
+   * letter keys. `at` is where, in the window's px (clientX and clientY). */
+  onTry: (at: { x: number; y: number }) => void;
+  /** False while the account window is open: its fields are the page's only
+   * ones, so typing there is only typing. */
+  listening: boolean;
 };
 
 /** A speck on the canvas, with the mood it came from: after a change of mood
@@ -56,8 +63,9 @@ function inkOf(element: HTMLElement): number[] {
 /** The landing page's keyboard. It plays the mood's chords by itself, without a
  * sound: first the home chord, then, again and again, one of the three good next
  * chords that are marked on the keys. Each mood shows its chords with its own
- * effect (effects.ts). Visitors don't play it: the app is for that. */
-function ShowKeys({ chordMap, playing }: Props) {
+ * effect (effects.ts). Visitors don't play it: the app is for that, and a try
+ * at its keys draws arrows to Start playing (Landing.tsx). */
+function ShowKeys({ chordMap, playing, onTry, listening }: Props) {
   const phone = useMedia(PHONE);
   const still = useMedia(STILL);
   const layout = layoutOf(LOW, LOW + (phone ? 12 : 24), phone ? 0.72 : 0.64);
@@ -186,6 +194,29 @@ function ShowKeys({ chordMap, playing }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now?.count]);
 
+  // The app's letter keys, from the same key as in the app (A is C4, as here), or
+  // the same note in the octave shown. This runs after every draw, so it always
+  // sees the keys as they are now.
+  useEffect(() => {
+    if (!listening) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.code in COMPUTER_KEYS)) return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
+        return;
+      const note = shown(LOW + COMPUTER_KEYS[event.code], first, last);
+      const key = board.current?.children[layout.keys.indexOf(note)];
+      if (!key) return;
+      const box = key.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > window.innerHeight) return; // out of sight
+      onTry({
+        x: box.left + box.width / 2,
+        y: box.top + box.height * (isBlack(note) ? 0.6 : 0.72),
+      });
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   const down = now?.down ? now.chord : null;
   const sounding = new Set(down?.notes ?? []);
   // The good next chords, marked 1, 2 and 3 on their keys as in the app: on the
@@ -221,6 +252,11 @@ function ShowKeys({ chordMap, playing }: Props) {
           data-mood={chordMap.mode}
           role="img"
           aria-label={`A keyboard, ${plainName(first)} to ${plainName(last)}, playing ${chordMap.scale} chords by itself, without sound`}
+          // A press on the keys: they don't play, so the page points to the app.
+          onPointerDown={(event) => {
+            if (event.button === 0)
+              onTry({ x: event.clientX, y: event.clientY });
+          }}
         >
           {layout.keys.map((note) => {
             const black = isBlack(note);

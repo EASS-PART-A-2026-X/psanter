@@ -272,7 +272,7 @@ The system is flat paper. Depth is shown by ink outlines, the cut corners and ha
 
 ### Shadow Vocabulary
 - **Block** (`box-shadow: 3px 3px 0 var(--accent)`): the app's main button, the mood menu button, a pressed pedal. Grows to 4px on hover.
-- **Landing Block** (`box-shadow: 4px 4px 0 var(--ink)`): the landing page's main button, which is filled with the mood ink, so its shadow is ink. 5px on hover.
+- **Landing Block** (`box-shadow: 4px 4px 0 var(--ink)`): the landing page's main button, which is filled with the mood ink, so its shadow is ink. On hover it lifts 3px up and left off a 7px shadow.
 - **Panel Drop** (`box-shadow: 6px 6px 0 var(--accent)`): menus that open over the page (the mood menu, the account panel).
 - **Toast** (`box-shadow: 5px 5px 0 var(--accent)`): the message bar.
 - **Brass Ring** (`box-shadow: 0 0 0 1px var(--brass)`): the keyboard's frame.
@@ -298,7 +298,7 @@ Printed blocks: an ink edge, condensed capitals, no rounding.
 - **Shape:** square (0), 2px ink border, at least 36px tall, 0 14px padding.
 - **Default:** transparent, ink text. Hover fills with the quiet panel.
 - **Main action (app):** ink fill, paper text, Block shadow in the mood ink. Sinks 3px while pressed and loses its shadow.
-- **Main action (landing):** mood-ink fill, on-accent text, ink Landing Block shadow, 46px tall, 0 22px padding. Its partner is a panel-filled button with the same ink edge.
+- **Main action (landing):** Start playing: mood-ink fill, on-accent text, ink Landing Block shadow, 54px tall, 17px letters, 0 24px 0 28px padding, and a small drawn arrow (20 by 12, 2.2px stroke) after the words. On hover or keyboard focus, and when the arrows from the keyboard reach it, the block lifts off its shadow (260ms, expo ease-out) and the arrow shoots out to the right and back in from the left (640ms). Pressed, it sinks into the shadow. Its partner is a panel-filled button with the same ink edge, 46px tall.
 - **Pressed toggle:** ink fill, paper text.
 - **Danger:** danger fill and edge, panel text. Record is a danger-edged button with a round dot that turns square while recording.
 - **Disabled:** 55% opacity, progress cursor.
@@ -335,6 +335,9 @@ The mood's name in its own lettering and ink, over sunburst rays and halftone do
 ### The Landing Keyboard's Effects
 A canvas over the landing keyboard, reaching 160px above it (its top 120px fade out). Each chord draws specks in the mood's ink from the middle of each of its keys, and moves the keys or the keyboard a little (Web Animations): Dreamy blooms soft lights and bubbles; Bright flashes and throws sparks that fall back; Hopeful sends beams up through the keys; Lo-fi sheds dust, rolls scan lines across and wobbles like tape; Jazzy pops rings one key after another and bounces the keys; Dark rolls up smoke and dims the keyboard; Mysterious drifts fog and small lights; Tense cracks with bolts and shakes; Cinematic sweeps a flare across and swells. Chords come every 0.6 to 3.4 s, by mood. A mood change lets the last mood's specks finish in their own colour. Nothing is drawn with reduced motion; **Pause** stops the chords, which also wait out of sight.
 
+### Arrows to Start Playing (landing)
+The landing keyboard's keys don't play. A click on them, or one of the app's letter keys (A is C4, as in the app), draws three thin arrows in the mood's ink from that key to just under Start playing: hand-drawn curves of 1.1, 1.8 and 1.1px, round caps, open chevron heads. The outer two bow away from each other, so they open like a bundle of strokes and never cross; the middle one has a small pen loop a third of the way. A dot and a ring that opens mark where the pen touched. Each is drawn in like a pen stroke (620ms, 70ms apart, then its head), Start playing answers as they arrive (700ms), and they fade after 1.75s. With reduced motion they appear whole, without being drawn in, and go. Screen readers hear "To play the keys yourself, use Start playing."
+
 ### Expressive Mode (app)
 An icon button (a brush with a drop) beside the theme switch, 36px, in the same 1.5px frame; on, it fills with the mood's colour. Each mood has its own scene (`expressive.css`): Dreamy a violet and rose haze, Bright a sun and rays from the top, Hopeful night turning to a gold dawn below, Lo-fi tape lines over a warm room, Jazzy two spotlights over a dotted wall, Dark curtains and a red floor glow, Mysterious low fog and a few stars, Tense warning stripes and a red centre, Cinematic black bars and a gold flare. Panels are the mood's dark glass (76 to 86% opaque, 10px backdrop blur); the lit plate's frame takes the full mood colour and the others a half-mix with the ground. Ink is 14:1 or more on the panels and secondary text 9:1 or more. While it is on, the theme switch is dimmed and disabled. A note hangs under the button once, 20 s after the first click or key press: a panel with a 2px ink edge, a point at the button and a soft drop shadow, **Turn it on** and **No thanks**; it doesn't take the focus.
 
@@ -348,7 +351,7 @@ The nine names in a row, each in its own face and ink, 21px (18px on a phone, wh
 An ink bar with paper text, a 6px mood-ink left edge and the Toast shadow. It rises from the bottom on a phone, and drops from the top on a wide screen.
 
 ### Motion
-Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, a saved preset's shape is stamped, a released radar point ripples. There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner, and on the landing page the keyboard playing by itself and the Ask AI example typing itself; those two each have a **Pause** (WCAG 2.2.2). With reduced motion, all of these stop and the information stays: the landing keyboard still changes chords, without effects, and the example appears whole.
+Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, a saved preset's shape is stamped, a released radar point ripples, a try at the landing keyboard draws arrows to Start playing, and Start playing lifts under the mouse. There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner, and on the landing page the keyboard playing by itself and the Ask AI example typing itself; those two each have a **Pause** (WCAG 2.2.2). With reduced motion, all of these stop and the information stays: the landing keyboard still changes chords, without effects, and the example appears whole.
 
 ## Do's and Don'ts
 
@@ -366,5 +369,5 @@ Motion answers something the player did: a new chord fades in from 40% (160ms), 
 - **Don't** use blurred or glowing shadows; offset shadows are solid and go down-right.
 - **Don't** colour the page's accent with more than one mood ink at a time.
 - **Don't** use a mood's lettering face for anything except that mood's name.
-- **Don't** animate things on scroll. Motion answers a key, a click or a mood change. The only loops are part of a mood's lettering (Dreamy floats, Mysterious fogs), the recording light, the spinner, and the landing page's self-playing keyboard and example, which have a **Pause**.
+- **Don't** animate things on scroll. Motion answers a key, a click, the mouse on the main button or a mood change. The only loops are part of a mood's lettering (Dreamy floats, Mysterious fogs), the recording light, the spinner, and the landing page's self-playing keyboard and example, which have a **Pause**.
 - **Don't** tint the keyboard frame or the keys with the theme; only the mood ink marks keys.

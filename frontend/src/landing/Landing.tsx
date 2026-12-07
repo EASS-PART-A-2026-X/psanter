@@ -8,6 +8,9 @@ import { inkThePage, MOODS, moodOf } from "../moods.ts";
 import RetryAlert from "../RetryAlert.tsx";
 import ThemeSwitch from "../ThemeSwitch.tsx";
 import AccountDialog from "./AccountDialog.tsx";
+import { ARRIVE_MS, SHOWN_MS } from "./arrows.ts";
+import type { Try } from "./arrows.ts";
+import ArrowsToStart from "./ArrowsToStart.tsx";
 import Examples from "./Examples.tsx";
 import PauseButton from "./PauseButton.tsx";
 import ShowKeys from "./ShowKeys.tsx";
@@ -15,6 +18,19 @@ import ShowKeys from "./ShowKeys.tsx";
 // Every mood plays in D here, the key of the first demo preset, Soft rain.
 const KEY: Key = "D";
 const APP = "/play/";
+const MOST_TRIES = 3; // sets of arrows on the page at once
+const CALLED_MS = 700; // how long Start playing answers the arrows
+
+/** The small drawn arrow in Start playing, which shoots through on hover. */
+function GoArrow() {
+  return (
+    <span className="l-go" aria-hidden="true">
+      <svg viewBox="0 0 20 12" width="20" height="12">
+        <path d="M1 6h17M12.5 1 18 6l-5.5 5" />
+      </svg>
+    </span>
+  );
+}
 
 /** The landing page: the offer, a keyboard that plays the chosen mood's chords
  * by itself, then what else Psanter does and how it's built. It asks the backend
@@ -31,6 +47,15 @@ function Landing() {
   const [inView, setInView] = useState(true);
   const [tabShown, setTabShown] = useState(!document.hidden);
   const stage = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const startLink = useRef<HTMLAnchorElement>(null);
+  // Each try at the keyboard's keys, with its arrows to Start playing, which
+  // answers when they arrive ("called"); and the same, said for screen readers.
+  const [tries, setTries] = useState<Try[]>([]);
+  const [called, setCalled] = useState(false);
+  const [said, setSaid] = useState("");
+  const timers = useRef<number[]>([]);
+  const tried = useRef(0);
   // Counts the requests for a chord map: only the newest one's reply is used.
   const asked = useRef(0);
   const mood = moodOf(mode);
@@ -82,11 +107,43 @@ function Landing() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  /** A try at the keys, at `at` in the window's px: arrows from there to Start
+   * playing at the top, which answers when they arrive. */
+  function pointToStart(at: { x: number; y: number }) {
+    const link = startLink.current?.getBoundingClientRect();
+    const sheet = page.current?.getBoundingClientRect();
+    if (!link || !sheet) return;
+    const id = ++tried.current;
+    // In the page's own px, so the arrows stay put if the page scrolls.
+    const from = { x: at.x - sheet.left, y: at.y - sheet.top };
+    const to = {
+      x: link.left - sheet.left,
+      y: link.top - sheet.top,
+      width: link.width,
+      height: link.height,
+    };
+    setTries((now) => [...now, { id, from, to }].slice(-MOST_TRIES));
+    setSaid("To play the keys yourself, use Start playing.");
+    const later = (ms: number, then: () => void) =>
+      timers.current.push(window.setTimeout(then, ms));
+    later(ARRIVE_MS, () => setCalled(true));
+    later(ARRIVE_MS + CALLED_MS, () => setCalled(false));
+    later(SHOWN_MS, () => {
+      setTries((now) => now.filter((each) => each.id !== id));
+      if (id === tried.current) setSaid("");
+    });
+  }
+
   // The scale's name, such as "D Lydian", once the mood's own chords are here.
   const scale = chordMap?.mode === mode ? chordMap.scale : null;
 
   return (
-    <div className="wrap landing">
+    <div className="wrap landing" ref={page}>
       <header className="top">
         <a className="brand" href="/">
           <Logo />
@@ -154,8 +211,13 @@ function Landing() {
               don't need music theory or chord charts.
             </p>
             <div className="l-actions">
-              <a className="l-btn l-primary" href={APP}>
+              <a
+                ref={startLink}
+                className={`l-btn l-primary${called ? " l-called" : ""}`}
+                href={APP}
+              >
                 Start playing
+                <GoArrow />
               </a>
               {!account && (
                 <button
@@ -189,6 +251,8 @@ function Landing() {
                 // It waits while out of sight, and while the account window
                 // is open over it.
                 playing={!paused && inView && tabShown && !dialog}
+                onTry={pointToStart}
+                listening={!dialog}
               />
             ) : (
               <p className="l-waiting" role="status">
@@ -313,6 +377,7 @@ function Landing() {
           <div className="l-actions">
             <a className="l-btn l-primary" href={APP}>
               Start playing
+              <GoArrow />
             </a>
             {!account && (
               <button
@@ -334,6 +399,11 @@ function Landing() {
           Versilian Studios (CC0).
         </p>
       </footer>
+
+      <ArrowsToStart tries={tries} />
+      <p className="sr-only" role="status">
+        {said}
+      </p>
 
       <AccountDialog
         as={dialog}
