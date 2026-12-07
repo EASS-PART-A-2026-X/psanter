@@ -61,8 +61,9 @@ const MOVES: Record<string, number> = {
 };
 
 /** Three radio buttons: match the system, light or dark. Only the chosen one is
- * reached with Tab; the arrow keys move between them. */
-function ThemeSwitch() {
+ * reached with Tab; the arrow keys move between them. `locked` while expressive
+ * mode sets the page's colours: the choice waits until it is off. */
+function ThemeSwitch({ locked = false }: { locked?: boolean }) {
   const [theme, setTheme] = useState<Theme>(storedTheme);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -85,6 +86,8 @@ function ThemeSwitch() {
       className="theme-switch"
       role="radiogroup"
       aria-label="Colour theme"
+      aria-disabled={locked || undefined}
+      title={locked ? "Expressive mode sets the colours" : undefined}
       onKeyDown={onKeyDown}
     >
       {THEMES.map((option, i) => (
@@ -98,7 +101,8 @@ function ThemeSwitch() {
           aria-checked={theme === option}
           tabIndex={theme === option ? 0 : -1}
           aria-label={NAMES[option]}
-          title={NAMES[option]}
+          title={locked ? undefined : NAMES[option]}
+          disabled={locked}
           onClick={() => choose(option)}
         >
           {ICONS[option]}

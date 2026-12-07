@@ -1,46 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { getChordMap } from "../api.ts";
-import type { ChordMap, Key, Mode } from "../api.ts";
-import { LAYER_LEVEL, loadInstrument } from "../instruments.ts";
-import Keyboard from "../Keyboard.tsx";
+import { getAccount, getChordMap } from "../api.ts";
+import type { Account, ChordMap, Key, Mode } from "../api.ts";
 import Logo from "../Logo.tsx";
 import MoodTitle from "../MoodTitle.tsx";
 import { inkThePage, MOODS, moodOf } from "../moods.ts";
 import RetryAlert from "../RetryAlert.tsx";
-import type { SoundSettings } from "../sound.ts";
 import ThemeSwitch from "../ThemeSwitch.tsx";
+import AccountDialog from "./AccountDialog.tsx";
+import Examples from "./Examples.tsx";
+import PauseButton from "./PauseButton.tsx";
+import ShowKeys from "./ShowKeys.tsx";
 
 // Every mood plays in D here, the key of the first demo preset, Soft rain.
 const KEY: Key = "D";
 const APP = "/play/";
-// The app opens its account menu when its address ends in #account.
-const ACCOUNT = "/play/#account";
 
-/** The landing page: the offer, a keyboard that plays the chosen mood's chords,
- * then what else Psanter does and how it's built. Playing here needs nothing but
- * the chord map, which a guest may ask for. */
+/** The landing page: the offer, a keyboard that plays the chosen mood's chords
+ * by itself, then what else Psanter does and how it's built. It asks the backend
+ * for the chord map, and whether someone is signed in. */
 function Landing() {
   const [mode, setMode] = useState<Mode>("dreamy");
   const [chordMap, setChordMap] = useState<ChordMap | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Who is signed in: null for a guest, undefined while the page is asking.
+  const [account, setAccount] = useState<Account | null | undefined>();
+  const [dialog, setDialog] = useState<"sign-in" | "create" | null>(null);
+  const [paused, setPaused] = useState(false);
+  // The keyboard plays only while it can be seen: on screen, in a shown tab.
+  const [inView, setInView] = useState(true);
+  const [tabShown, setTabShown] = useState(!document.hidden);
+  const stage = useRef<HTMLDivElement>(null);
   // Counts the requests for a chord map: only the newest one's reply is used.
   const asked = useRef(0);
   const mood = moodOf(mode);
   const { start } = mood;
-
-  // The mood's own starting sound, on the Classical piano, as in the app.
-  const settings: SoundSettings = {
-    velocity: start.velocity,
-    tone: start.tone,
-    space: start.space,
-    strum_ms: start.strum_ms,
-    attack_ms: start.attack_ms,
-    ring_s: start.ring_s,
-    instrument: "piano",
-    layer: "none",
-    layer_level: LAYER_LEVEL.first,
-  };
 
   async function askChords() {
     const ask = ++asked.current;
@@ -59,10 +53,24 @@ function Landing() {
     }
   }
 
-  // The piano's recordings start loading at once, as the app's Sound menu does,
-  // so they are ready by the first key; until then the synth plays.
+  // A signed-in visitor goes to their presets instead of signing in again.
   useEffect(() => {
-    void loadInstrument("piano");
+    getAccount().then(setAccount, () => setAccount(null));
+  }, []);
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const watch = new IntersectionObserver(([entry]) =>
+      setInView(entry.isIntersecting),
+    );
+    watch.observe(element);
+    const tab = () => setTabShown(!document.hidden);
+    document.addEventListener("visibilitychange", tab);
+    return () => {
+      watch.disconnect();
+      document.removeEventListener("visibilitychange", tab);
+    };
   }, []);
 
   // A new mood: its ink on the page, and its chords from the backend. The old
@@ -85,9 +93,19 @@ function Landing() {
           Psanter
         </a>
         <div className="top-right">
-          <a className="l-btn l-quiet" href={ACCOUNT}>
-            Sign in
-          </a>
+          {account ? (
+            <a className="l-btn l-quiet" href={APP}>
+              My presets
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="l-btn l-quiet"
+              onClick={() => setDialog("sign-in")}
+            >
+              Sign in
+            </button>
+          )}
           <ThemeSwitch />
         </div>
       </header>
@@ -139,30 +157,39 @@ function Landing() {
               <a className="l-btn l-primary" href={APP}>
                 Start playing
               </a>
-              <a className="l-btn" href={ACCOUNT}>
-                Create an account
-              </a>
+              {!account && (
+                <button
+                  type="button"
+                  className="l-btn"
+                  onClick={() => setDialog("create")}
+                >
+                  Create an account
+                </button>
+              )}
             </div>
             <p className="l-small">
               It's free, and you can play without an account.
             </p>
           </div>
 
-          <div className="l-play">
+          <div className="l-play" ref={stage}>
             <h2 className="tag">
-              <span>Play</span>
+              <span>Now playing</span>
             </h2>
-            {chordMap ? (
-              <Keyboard
-                chordMap={chordMap}
-                settings={settings}
-                sustainPedal={start.sustain_pedal}
-                problem={problem}
-                onRetry={askChords}
-                octaves={2}
-              />
-            ) : problem ? (
+            <PauseButton
+              paused={paused}
+              what="the keyboard"
+              onClick={() => setPaused(!paused)}
+            />
+            {problem ? (
               <RetryAlert message={problem} onRetry={askChords} />
+            ) : chordMap ? (
+              <ShowKeys
+                chordMap={chordMap}
+                // It waits while out of sight, and while the account window
+                // is open over it.
+                playing={!paused && inView && tabShown && !dialog}
+              />
             ) : (
               <p className="l-waiting" role="status">
                 Getting the chords…
@@ -186,31 +213,7 @@ function Landing() {
                 it.
               </p>
             </div>
-            <figure className="plate l-slip">
-              <div className="in">
-                <figcaption>An example</figcaption>
-                <p className="l-said">“Rain on the window, late at night”</p>
-                <div className="rule" />
-                <dl className="l-answer">
-                  <div>
-                    <dt>Name</dt>
-                    <dd>Window rain</dd>
-                  </div>
-                  <div>
-                    <dt>Mood</dt>
-                    <dd>Dreamy</dd>
-                  </div>
-                  <div>
-                    <dt>Key</dt>
-                    <dd>D</dd>
-                  </div>
-                  <div>
-                    <dt>Shape</dt>
-                    <dd>soft, warm, a large hall, long ring</dd>
-                  </div>
-                </dl>
-              </div>
-            </figure>
+            <Examples />
           </div>
         </section>
 
@@ -311,9 +314,15 @@ function Landing() {
             <a className="l-btn l-primary" href={APP}>
               Start playing
             </a>
-            <a className="l-btn" href={ACCOUNT}>
-              Create an account
-            </a>
+            {!account && (
+              <button
+                type="button"
+                className="l-btn"
+                onClick={() => setDialog("create")}
+              >
+                Create an account
+              </button>
+            )}
           </div>
         </section>
       </main>
@@ -325,6 +334,12 @@ function Landing() {
           Versilian Studios (CC0).
         </p>
       </footer>
+
+      <AccountDialog
+        as={dialog}
+        onClose={() => setDialog(null)}
+        onDone={() => window.location.assign(APP)}
+      />
     </div>
   );
 }

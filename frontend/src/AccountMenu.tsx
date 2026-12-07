@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { ApiError, deleteAccount, signIn, signOut, signUp } from "./api.ts";
+import { useEffect, useRef, useState } from "react";
+import AccountForm from "./AccountForm.tsx";
+import { ApiError, deleteAccount, signOut } from "./api.ts";
 import type { Account } from "./api.ts";
 
 type Props = {
@@ -11,12 +12,8 @@ type Props = {
   openRequest?: number;
 };
 
-// The backend's own rules, checked here first so a mistake costs no request.
-const USERNAME = /^[A-Za-z0-9_-]{3,30}$/;
-
 /** The account menu at the top right: a button that opens a small panel with the
- * sign-in form, or with who is signed in. The password goes to the backend once
- * and is never kept. */
+ * sign-in form (AccountForm.tsx), or with who is signed in. */
 function AccountMenu({ account, onChange, openRequest = 0 }: Props) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,45 +88,6 @@ function AccountMenu({ account, onChange, openRequest = 0 }: Props) {
     await onChange(next, message);
   }
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const username = String(data.get("username")).trim();
-    const password = String(data.get("password")); // spaces count in a password
-    // Which of the two buttons sent the form.
-    const creating =
-      (event.nativeEvent.submitter as HTMLButtonElement | null)?.value ===
-      "create";
-    if (!USERNAME.test(username)) {
-      setError(
-        "A username has 3 to 30 letters, digits, _ or -, with no spaces.",
-      );
-      return;
-    }
-    if (password.length < 8 || password.length > 128) {
-      setError(
-        creating
-          ? "Choose a password of at least 8 characters."
-          : "Wrong username or password.",
-      );
-      return;
-    }
-    if (creating) {
-      run("Creating…", async () => {
-        const created = await signUp(username, password);
-        await finish(
-          created,
-          `Welcome, ${created.username}. Your account starts with its own copies of the demo presets.`,
-        );
-      });
-    } else {
-      run("Signing in…", async () => {
-        const signedIn = await signIn(username, password);
-        await finish(signedIn, `Signed in as ${signedIn.username}.`);
-      });
-    }
-  }
-
   if (account === undefined) return null; // still asking: show nothing yet
 
   return (
@@ -183,47 +141,7 @@ function AccountMenu({ account, onChange, openRequest = 0 }: Props) {
           className="account-panel"
         >
           {account === null ? (
-            <form onSubmit={handleSubmit} className="account-form">
-              <div className="field">
-                <label htmlFor="account-username">Username</label>
-                <input
-                  id="account-username"
-                  name="username"
-                  autoComplete="username"
-                  maxLength={30}
-                  required
-                  autoFocus // the panel opened to sign in: start there
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="account-password">Password</label>
-                <input
-                  id="account-password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  maxLength={128}
-                  required
-                />
-              </div>
-              <div className="buttons">
-                <button type="submit" value="sign-in" disabled={busy !== null}>
-                  {busy === "Signing in…" ? busy : "Sign in"}
-                </button>
-                <button
-                  type="submit"
-                  value="create"
-                  className="secondary"
-                  disabled={busy !== null}
-                >
-                  {busy === "Creating…" ? busy : "Create account"}
-                </button>
-              </div>
-              <small>
-                Sign in to save your own presets and to ask the AI. A username
-                and a password are all it takes: no email.
-              </small>
-            </form>
+            <AccountForm onDone={finish} />
           ) : (
             <div className="account-in">
               <p>

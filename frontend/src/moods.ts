@@ -243,10 +243,12 @@ export function moodOf(id: Mode): Mood {
 }
 
 /** The page's accent follows the mood that is playing: set its two inks on the
- * root, and the stylesheet picks the light or the dark one. */
+ * root, and the stylesheet picks the light or the dark one. data-mood names the
+ * mood, for expressive mode's scenes. */
 export function inkThePage(id: Mode): void {
   const { ink } = moodOf(id);
-  const root = document.documentElement.style;
-  root.setProperty("--acc-lt", ink.light);
-  root.setProperty("--acc-dk", ink.dark);
+  const root = document.documentElement;
+  root.style.setProperty("--acc-lt", ink.light);
+  root.style.setProperty("--acc-dk", ink.dark);
+  root.dataset.mood = id;
 }

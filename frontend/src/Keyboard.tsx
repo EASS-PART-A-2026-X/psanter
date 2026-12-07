@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import type { ChordMap } from "./api.ts";
+import {
+  FIRST_KEY,
+  LAST_KEY,
+  ageOf,
+  isBlack,
+  layoutOf,
+  noteName,
+  plainName,
+  useMedia,
+} from "./pianoKeys.ts";
 import type { Choice } from "./instruments.ts";
 import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
@@ -15,10 +25,6 @@ import {
 } from "./sound.ts";
 import type { SoundSettings, Voice } from "./sound.ts";
 
-// Notes are MIDI numbers, as in the backend: C4 is 60. The map covers C2 to C7.
-const FIRST_KEY = 36;
-const LAST_KEY = 96;
-const BLACK_KEYS = [1, 3, 6, 8, 10]; // places in the octave, counted from C
 const LOWEST_OCTAVE = 2;
 const HIGHEST_OCTAVE = 5;
 const SOFTEST_CLICK = 40; // a click at the very top of a key
@@ -58,40 +64,12 @@ const NEXT_CHORD_KEYS: Record<string, number> = {
   Numpad3: 2,
 };
 
-/** A note's name in the chord map's scale (`names` is its note_names): 68 is "G#4"
- * in D Lydian and "Ab4" in C Major. The octave number goes with the letter, as on
- * sheet music, so where the scale has B# or Cb, 60 is "B#3" and 71 is "Cb5". */
-function noteName(names: string[], note: number): string {
-  const name = names[note % 12];
-  const octave = Math.floor(note / 12) - 1;
-  if (note % 12 === 0 && name.startsWith("B")) return `${name}${octave - 1}`;
-  if (note % 12 === 11 && name.startsWith("C")) return `${name}${octave + 1}`;
-  return `${name}${octave}`;
-}
-
-/** How aged a white key's ivory looks, from 0 to 1. Worked out from the note
- * itself, so each key keeps its own tint on every visit. */
-function ageOf(note: number): number {
-  return (Math.imul(note + 1, 0x9e3779b1) >>> 0) / 2 ** 32;
-}
-
-/** A C's name whatever the scale, such as "C2": for the keyboard's own label. */
-const plainName = (c: number) => `C${Math.floor(c / 12) - 1}`;
-
 /** "KeyA" is shown as "a", "Semicolon" as ";". */
 const letterOf = (code: string) =>
   code === "Semicolon" ? ";" : code.slice(3).toLowerCase();
 
-const isBlack = (note: number) => BLACK_KEYS.includes(note % 12);
-
 const pianoNames = (access: MIDIAccess) =>
   [...access.inputs.values()].map((input) => input.name ?? "a MIDI device");
-
-const ALL_KEYS: number[] = [];
-for (let note = FIRST_KEY; note <= LAST_KEY; note++) ALL_KEYS.push(note);
-const WHITE_KEYS = ALL_KEYS.filter((note) => !isBlack(note));
-const whitesBelow = (note: number) =>
-  WHITE_KEYS.filter((white) => white < note).length;
 
 // On a phone or a tablet, 61 keys would be too narrow for a finger. A narrower
 // screen shows a window of the keyboard instead, from the C of the chosen octave
@@ -102,43 +80,6 @@ const LAST_C_OCTAVE = 7; // C7, the last key, is the C of octave 7
 
 // A touch screen has no letter keys to print on the piano keys.
 const TOUCH = "(hover: none)";
-
-/** True while the screen matches a media query, and again each time that changes. */
-function useMedia(media: string): boolean {
-  const [matches, setMatches] = useState(
-    () => window.matchMedia(media).matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia(media);
-    const change = () => setMatches(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, [media]);
-  return matches;
-}
-
-/** The keys on screen, first to last, and where each one goes: in percent of the
- * keyboard's width, counted from the first key shown. A black key sits on the line
- * between two white keys, `blackShare` of a white key wide. A key outside the keys
- * shown gets a place below 0 or above 100, so a next chord there can say which way
- * it is. */
-function layoutOf(first: number, last: number, blackShare: number) {
-  const whites = WHITE_KEYS.filter((white) => white >= first && white <= last);
-  const whiteWidth = 100 / whites.length;
-  const offset = whitesBelow(first);
-  const leftOf = (note: number) =>
-    (whitesBelow(note) - offset) * whiteWidth -
-    (isBlack(note) ? (whiteWidth * blackShare) / 2 : 0);
-  const centerOf = (note: number) =>
-    (whitesBelow(note) - offset + (isBlack(note) ? 0 : 0.5)) * whiteWidth;
-  return {
-    keys: ALL_KEYS.filter((note) => note >= first && note <= last),
-    whiteWidth,
-    blackWidth: whiteWidth * blackShare,
-    leftOf,
-    centerOf,
-  };
-}
 
 /** A click low on a key is a hard hit, and high on it a soft one. */
 function strengthOfClick(event: PointerEvent<HTMLButtonElement>): number {
@@ -160,12 +101,8 @@ type Props = {
   onRetry: () => Promise<unknown>;
   /** A chord was played: the page moves on from "Play" as the next step. */
   onPlay?: () => void;
-  /** The Sound or Layer menu changed the sound on the table. Without it there is
-   * no tools row under the keys, as on the landing page. */
-  onChoice?: (change: Partial<Choice>) => void;
-  /** How many octaves a wide screen shows, from the C of the chosen octave up.
-   * Without it, a wide screen shows the whole keyboard. */
-  octaves?: number;
+  /** The Sound or Layer menu changed the sound on the table. */
+  onChoice: (change: Partial<Choice>) => void;
 };
 
 /** The piano: plays the chord map's chord for each key, from the mouse, the
@@ -178,13 +115,12 @@ function Keyboard({
   onRetry,
   onPlay,
   onChoice,
-  octaves,
 }: Props) {
   const phone = useMedia(PHONE);
   const tablet = useMedia(TABLET);
   const touch = useMedia(TOUCH);
   // How many octaves show at once: null for the whole keyboard.
-  const span = phone ? 1 : tablet ? 2 : (octaves ?? null);
+  const span = phone ? 1 : tablet ? 2 : null;
   // Which piano key each source holds down. A source is one computer key, one
   // mouse pointer or one MIDI key, so several can play at once.
   const [held, setHeld] = useState<Record<string, number>>({});
@@ -502,54 +438,52 @@ function Keyboard({
         />
       )}
 
-      {onChoice && (
-        <div className="kb-tools">
-          <SoundMenu
-            value={settings.instrument}
-            onChange={(instrument) => onChoice({ instrument })}
-          />
-          <LayerMenu choice={settings} onChange={onChoice} />
+      <div className="kb-tools">
+        <SoundMenu
+          value={settings.instrument}
+          onChange={(instrument) => onChoice({ instrument })}
+        />
+        <LayerMenu choice={settings} onChange={onChoice} />
 
-          <div className="octave">
-            <button
-              type="button"
-              onClick={() => setOctave(octave - 1)}
-              disabled={octave === LOWEST_OCTAVE}
-            >
-              Octave down
-            </button>
-            <button
-              type="button"
-              onClick={() => setOctave(octave + 1)}
-              disabled={octave === highestOctave}
-            >
-              Octave up
-            </button>
-            {/* The letters are printed on the keys; this says the same for a screen reader. */}
-            <span className="sr-only">
-              The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
-              {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play
-              the good next chords.
-            </span>
-          </div>
-
-          <div className="midi">
-            <button type="button" onClick={connectMidi}>
-              Connect a MIDI piano
-            </button>
-            <span role="status">
-              {midiNote ||
-                (midiPianos === null
-                  ? "" // nothing to say until a piano is asked for
-                  : midiPianos.length > 0
-                    ? `Connected: ${midiPianos.join(", ")}`
-                    : "No MIDI piano found. Plug it in: it connects by itself.")}
-            </span>
-          </div>
-
-          <RecordControl />
+        <div className="octave">
+          <button
+            type="button"
+            onClick={() => setOctave(octave - 1)}
+            disabled={octave === LOWEST_OCTAVE}
+          >
+            Octave down
+          </button>
+          <button
+            type="button"
+            onClick={() => setOctave(octave + 1)}
+            disabled={octave === highestOctave}
+          >
+            Octave up
+          </button>
+          {/* The letters are printed on the keys; this says the same for a screen reader. */}
+          <span className="sr-only">
+            The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
+            {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play the
+            good next chords.
+          </span>
         </div>
-      )}
+
+        <div className="midi">
+          <button type="button" onClick={connectMidi}>
+            Connect a MIDI piano
+          </button>
+          <span role="status">
+            {midiNote ||
+              (midiPianos === null
+                ? "" // nothing to say until a piano is asked for
+                : midiPianos.length > 0
+                  ? `Connected: ${midiPianos.join(", ")}`
+                  : "No MIDI piano found. Plug it in: it connects by itself.")}
+          </span>
+        </div>
+
+        <RecordControl />
+      </div>
     </div>
   );
 }

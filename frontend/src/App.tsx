@@ -24,6 +24,8 @@ import Keyboard from "./Keyboard.tsx";
 import MoodHero from "./MoodHero.tsx";
 import { LAYER_LEVEL } from "./instruments.ts";
 import { inkThePage, moodOf, prettyKey } from "./moods.ts";
+import ExpressiveSwitch from "./ExpressiveSwitch.tsx";
+import { chooseExpressive, storedExpressive } from "./expressive.ts";
 import Logo from "./Logo.tsx";
 import RetryAlert from "./RetryAlert.tsx";
 import SavePanel from "./SavePanel.tsx";
@@ -100,6 +102,8 @@ function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Who is signed in: null for a guest, undefined until the backend has said.
   const [account, setAccount] = useState<Account | null | undefined>();
+  // Expressive mode: each mood's own scene (expressive.ts). It starts off.
+  const [expressive, setExpressive] = useState(storedExpressive);
   // The one sound on the table: the Mood, Shape, Play and Save panels all show it.
   const [sound, setSound] = useState<PresetInput>(FIRST_SOUND);
   // The preset the sound came from, if any: Update writes to it.
@@ -207,22 +211,6 @@ function App() {
     // Once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // The landing page's "Create an account" opens this page as /play/#account:
-  // open the account menu once the page knows who is signed in (before that, the
-  // menu has nothing to show). The address loses the #account, so a reload
-  // doesn't open the menu again.
-  const accountAsked = useRef(window.location.hash === "#account");
-  useEffect(() => {
-    if (account === undefined || !accountAsked.current) return;
-    accountAsked.current = false;
-    history.replaceState(
-      null,
-      "",
-      window.location.pathname + window.location.search,
-    );
-    setAccountRequest((n) => n + 1);
-  }, [account]);
 
   // A message: read out at once, and shown for a while at the edge of the page.
   function say(text: string, canUndo = false, action?: NoticeAction) {
@@ -483,9 +471,13 @@ function App() {
   return (
     <div className="wrap">
       <header className="top">
+        {/* The name is the way back to the landing page. Leaving with a sound
+            that isn't saved asks first, as any way of leaving does. */}
         <h1 className="brand">
-          <Logo />
-          Psanter
+          <a href="/">
+            <Logo />
+            Psanter
+          </a>
         </h1>
         <div className="top-right">
           <AccountMenu
@@ -493,7 +485,14 @@ function App() {
             onChange={accountChanged}
             openRequest={accountRequest}
           />
-          <ThemeSwitch />
+          <ExpressiveSwitch
+            on={expressive}
+            onChange={(on) => {
+              setExpressive(on);
+              chooseExpressive(on);
+            }}
+          />
+          <ThemeSwitch locked={expressive} />
         </div>
       </header>
 
