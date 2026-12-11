@@ -19,7 +19,7 @@ Before contributing, the course asks for two or three candidate projects, checke
 - Changelog: required. Every PR that changes a published package adds a news fragment under `news/` (test-only or CI-only PRs use the `skip-changelog` label).
 - Commit message or sign-off: CONTRIBUTING has no DCO and no commit-message rule.
 
-**Issues worked on:** [reflex#3189][reflex-3189], [reflex#7250][reflex-7250] and [Open-Generative-AI#379][oga-379]. The results are under Open-source contributions.
+**Issues worked on:** [reflex#3189][reflex-3189], [reflex#7250][reflex-7250] and [Open-Generative-AI#379][oga-379]. The results are in the README's [Open-source evidence](../README.md#open-source-evidence).
 
 [reflex]: https://github.com/reflex-dev/reflex
 [reflex-license]: https://github.com/reflex-dev/reflex/blob/main/LICENSE

@@ -709,9 +709,10 @@ def which(record: dict) -> tuple[str, int, float]:
 def new_page(browser, frontend_server):
     """Make pages with the recorder installed. midi is "ok", "blocked" or "missing".
     recordings serves the instruments' recordings: stand-ins unless a test serves
-    them some other way, or None for the real files. offer: let the app offer
-    expressive mode 20 s after the first click. Only its own tests want that: in
-    any other test that runs long, the note would sit over the header's corner.
+    them some other way, or None for the real files. offer: let the app show its two
+    notes, the arrow keys' tip 8 s after the first click and expressive mode's 20 s
+    after it. Only their own tests want that: in any other test that runs long, a
+    note would sit over a corner of the page.
     tour: a first visit, which starts the guided tour; in every other test this
     browser has seen it."""
     contexts = []
@@ -731,9 +732,10 @@ def new_page(browser, frontend_server):
                 page.route(f"**/{instrument}/*.mp3", recordings)
         page.add_init_script(f'window.__midiMode = "{midi}";' + RECORD)
         if not offer:
-            # As if the app had offered it already (expressive.ts).
+            # As if the app had shown them already (expressive.ts, KeySteps.tsx).
             page.add_init_script(
-                "localStorage.setItem('psanter-expressive-offered', 'yes')"
+                "localStorage.setItem('psanter-expressive-offered', 'yes');"
+                "localStorage.setItem('psanter-key-tip', 'seen')"
             )
         if not tour:
             page.add_init_script("localStorage.setItem('psanter-tour', 'seen')")

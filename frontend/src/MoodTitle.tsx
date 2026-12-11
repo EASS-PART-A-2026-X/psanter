@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { Mode } from "./api.ts";
+import { isExpressive } from "./expressive.ts";
 import { moodOf } from "./moods.ts";
 
 // How tall each lettering sits in its box, as a share of the box's height.
@@ -59,21 +60,19 @@ function seeded(text: string): () => number {
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-/** The mood's name, lettered in its own face, filling its box. When the mood
- * changes, the new name makes its entrance (not for people who asked for less
- * motion). Shown, not read out: the mood menu's button says the mood's name. */
-function MoodTitle({ mode }: { mode: Mode }) {
+/** One mood's name, lettered in its own face, filling its box. */
+function Name({
+  mode,
+  entering,
+  leaving,
+}: {
+  mode: Mode;
+  entering: boolean;
+  leaving: boolean;
+}) {
   const mood = moodOf(mode);
   const box = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLParagraphElement>(null);
-  // The entrance plays when the mood changes, never on the first draw. (Adjusted
-  // while drawing, as React suggests for a prop that changes.)
-  const [shownMode, setShownMode] = useState(mode);
-  const [entering, setEntering] = useState(false);
-  if (mode !== shownMode) {
-    setShownMode(mode);
-    setEntering(!reducedMotion());
-  }
 
   const letters = useMemo(() => {
     const random = seeded(mode);
@@ -90,13 +89,6 @@ function MoodTitle({ mode }: { mode: Mode }) {
       return { char, place, cut };
     });
   }, [mode, mood.label]);
-
-  // The entrance class comes off once the letters have landed.
-  useEffect(() => {
-    if (!entering) return;
-    const done = setTimeout(() => setEntering(false), 2600);
-    return () => clearTimeout(done);
-  }, [entering, mode]);
 
   /** Hovering the name with a mouse: the letters near the pointer rise and grow
    * a little, like a wave following it. Not for people who asked for less motion. */
@@ -140,52 +132,89 @@ function MoodTitle({ mode }: { mode: Mode }) {
   }, [mode, mood]);
 
   return (
+    <div
+      className={leaving ? "title-box leaving" : "title-box"}
+      ref={box}
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse" && !reducedMotion())
+          flowAt(event.clientX);
+      }}
+      onPointerLeave={() => flowAt(null)}
+    >
+      <p
+        ref={title}
+        className={`title t-${mode}${entering ? " enter" : ""}`}
+        aria-hidden="true"
+        style={
+          {
+            "--word-font": mood.lettering.family,
+            "--word-style": mood.lettering.style,
+            "--word-wght": mood.lettering.weight,
+            "--word-case": mood.lettering.letterCase,
+          } as CSSProperties
+        }
+      >
+        {letters.map(({ char, place, cut }, i) => (
+          <span
+            key={`${mode}-${i}`}
+            className={cut >= 0 ? `ch r${"ABCD"[cut]}` : "ch"}
+            style={
+              {
+                "--i": i,
+                "--y": place.y ? `${place.y.toFixed(3)}em` : undefined,
+                "--r": place.r ? `${place.r.toFixed(1)}deg` : undefined,
+                "--s": place.s ? place.s.toFixed(3) : undefined,
+                "--d": place.d ? `${place.d}ms` : undefined,
+              } as CSSProperties
+            }
+          >
+            {char}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+/** The playing mood's name. When the mood changes, the new name makes its entrance
+ * (not for people who asked for less motion), and in expressive mode the old one
+ * melts away under it. Shown, not read out: the mood menu's button says the mood's
+ * name. */
+function MoodTitle({ mode }: { mode: Mode }) {
+  // The entrance plays when the mood changes, never on the first draw. (Adjusted
+  // while drawing, as React suggests for a prop that changes.)
+  const [shownMode, setShownMode] = useState(mode);
+  const [entering, setEntering] = useState(false);
+  const [leaving, setLeaving] = useState<Mode | null>(null);
+  if (mode !== shownMode) {
+    const moving = !reducedMotion();
+    setShownMode(mode);
+    setEntering(moving);
+    setLeaving(moving && isExpressive() ? shownMode : null);
+  }
+
+  // The entrance class comes off once the letters have landed, and the old name
+  // once it has melted.
+  useEffect(() => {
+    if (!entering) return;
+    const gone = setTimeout(() => setLeaving(null), 500);
+    const done = setTimeout(() => setEntering(false), 2600);
+    return () => {
+      clearTimeout(gone);
+      clearTimeout(done);
+    };
+  }, [entering, mode]);
+
+  return (
     <div className="hero-art">
       {/* Tense arrives with a slash of its ink across the poster. */}
       {entering && mode === "tense" && (
         <div className="wipe" aria-hidden="true" />
       )}
-      <div
-        className="title-box"
-        ref={box}
-        onPointerMove={(event) => {
-          if (event.pointerType === "mouse" && !reducedMotion())
-            flowAt(event.clientX);
-        }}
-        onPointerLeave={() => flowAt(null)}
-      >
-        <p
-          ref={title}
-          className={`title t-${mode}${entering ? " enter" : ""}`}
-          aria-hidden="true"
-          style={
-            {
-              "--word-font": mood.lettering.family,
-              "--word-style": mood.lettering.style,
-              "--word-wght": mood.lettering.weight,
-              "--word-case": mood.lettering.letterCase,
-            } as CSSProperties
-          }
-        >
-          {letters.map(({ char, place, cut }, i) => (
-            <span
-              key={`${mode}-${i}`}
-              className={cut >= 0 ? `ch r${"ABCD"[cut]}` : "ch"}
-              style={
-                {
-                  "--i": i,
-                  "--y": place.y ? `${place.y.toFixed(3)}em` : undefined,
-                  "--r": place.r ? `${place.r.toFixed(1)}deg` : undefined,
-                  "--s": place.s ? place.s.toFixed(3) : undefined,
-                  "--d": place.d ? `${place.d}ms` : undefined,
-                } as CSSProperties
-              }
-            >
-              {char}
-            </span>
-          ))}
-        </p>
-      </div>
+      {leaving && leaving !== mode && (
+        <Name key={leaving} mode={leaving} entering={false} leaving />
+      )}
+      <Name key={mode} mode={mode} entering={entering} leaving={false} />
     </div>
   );
 }

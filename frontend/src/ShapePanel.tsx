@@ -8,6 +8,7 @@ import { KEYS } from "./api.ts";
 import type { Key, PresetInput } from "./api.ts";
 import { shapeOf, type NumberName } from "./fields.ts";
 import Hint from "./Hint.tsx";
+import KeySteps from "./KeySteps.tsx";
 import { moodOf, prettyKey } from "./moods.ts";
 import Radar from "./Radar.tsx";
 import { AXES, share, shortName, within } from "./radarGeometry.ts";
@@ -20,6 +21,8 @@ type Props = {
   onPedal: (on: boolean) => void;
   /** Back to the mood's starting sound (the page offers to undo it). */
   onReset: () => void;
+  /** The guided tour is on: notes wait until it is over. */
+  touring?: boolean;
   /** Shaping is the player's next step: the plate takes the mood's ink. */
   lit?: boolean;
 };
@@ -107,6 +110,7 @@ function ShapePanel({
   onKey,
   onPedal,
   onReset,
+  touring = false,
   lit = false,
 }: Props) {
   const [shown, setShown] = useState<number | null>(null);
@@ -195,6 +199,7 @@ function ShapePanel({
                 <Hint id="key-hint" label="Key">
                   The note the chords are built on.
                 </Hint>
+                <KeySteps value={sound.key} onChange={onKey} hold={touring} />
               </div>
               <KeyPiano value={sound.key} onChange={onKey} />
             </div>

@@ -1,7 +1,8 @@
 """The colour theme: the page follows the system until the player picks Light or
 Dark, and keeps that choice in this browser."""
 
-from conftest import App
+import pytest
+from conftest import URL, App
 from playwright.sync_api import expect
 
 PAPER = "rgb(230, 226, 216)"  # --bg in the light theme
@@ -59,3 +60,12 @@ def test_the_arrow_keys_move_the_choice(new_page, backend):
         theme(app, n).get_attribute("tabindex")
         for n in ("Match system", "Light", "Dark")
     ] == ["-1", "-1", "0"]
+
+
+@pytest.mark.parametrize("path", ["/", "/play/"])
+def test_dark_reader_is_asked_to_leave_the_page_alone(new_page, backend, path):
+    # Dark Reader, a browser extension that darkens pages, switches itself off
+    # where it finds this tag in the head. Psanter has a dark theme of its own.
+    page = new_page()
+    page.goto(f"{URL}{path}")
+    expect(page.locator('head > meta[name="darkreader-lock"]')).to_have_count(1)

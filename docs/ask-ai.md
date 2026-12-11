@@ -24,7 +24,7 @@ The contract between the backend and the AI service. Each side keeps its own Pyd
 | Part | `POST /suggest` on the AI service |
 |---|---|
 | Request | `{"description": "..."}`: 1 to 300 characters after trimming spaces, no other fields |
-| Success | `200` with the 12 preset fields from `name` to `sustain_pedal`, each within the limits of the [Preset record](architecture.md); the instrument and the layer are not part of it |
+| Success | `200` with the 12 preset fields from `name` to `sustain_pedal`, each within the limits of the [Preset record](api.md#the-preset-record); the instrument and the layer are not part of it |
 | Bad request | `422` with FastAPI's `{"detail": [...]}` |
 | Run failed | `429` budget spent, `502` output still invalid after the agent's retries, `504` no answer within 25 s, `500` the model provider failed |
 

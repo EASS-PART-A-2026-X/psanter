@@ -187,7 +187,7 @@ The dark theme is the same bill at night: dark paper, light ink, brighter brass.
 
 The landing page (`/`) and the app (`/play/`) share this one world. The landing page lays it out as a single bill. The app lays it out as plates.
 
-Two things step outside the bill on purpose, both chosen by the player or switched off by less motion. On the landing page, each chord the keyboard plays by itself lights its keys with the mood's own effect, drawn on a canvas over the keys. In the app, **expressive mode** (off until the player turns it on) gives each mood a scene of its own: a dark ground with the mood's pattern, panels of tinted glass that let the scene show through, and frames in the mood's colour.
+Two things step outside the bill on purpose, both chosen by the player or switched off by less motion. On the landing page, each chord the keyboard plays by itself lights its keys with the mood's own effect, drawn on a canvas over the keys. In the app, **expressive mode** (off until the player turns it on) gives each mood a scene of its own: a dark ground with the mood's pattern, dark panels tinted by their frames, and frames in the mood's colour.
 
 **Key Characteristics:**
 - Paper and ink, with a faint noise grain on the paper and on every plate.
@@ -281,7 +281,7 @@ The system is flat paper. Depth is shown by ink outlines, the cut corners and ha
 ### Named Rules
 **The Printing Block Rule.** Offset shadows are solid, unblurred and offset down-right. They belong only to the main action, a pressed toggle, or something floating over the page. A button with one sinks fully into it on press (`translate: 3px 3px`, or 4px on the landing).
 
-**The No Glow Rule.** No blurred or coloured glow on any surface. The black keys' small soft shadow is the only blur. Two exceptions, both outside the bill on purpose: the landing keyboard's effects, and expressive mode's glass panels.
+**The No Glow Rule.** No blurred or coloured glow on any surface. The black keys' small soft shadow is the only blur. Two exceptions, both outside the bill on purpose: the landing keyboard's effects, and expressive mode's soft lights behind the page.
 
 ## Shapes
 
@@ -324,7 +324,7 @@ Printed blocks: an ink edge, condensed capitals, no rounding.
 - **Internal Padding:** 18px 20px 20px, 14px gap.
 
 ### Navigation
-The header: the logo and PSANTER (Barlow Condensed 800, 24px, 0.06em) at left; the account button and the theme switch at right. The theme switch is three 36px icon buttons in one 1.5px ink frame; the chosen one is filled ink. On a phone the header keeps one row and shrinks.
+The header: the logo and PSANTER (Barlow Condensed 800, 24px, 0.06em) at left, with **Tour** beside it in the app; the account button, the app's expressive mode button and the theme switch at right. The theme switch is three 36px icon buttons in one 1.5px ink frame; the chosen one is filled ink. On a phone the header keeps one row and shrinks.
 
 ### The Keyboard (signature)
 Ivory and ebony keys in a 10px ebony frame (14px at the bottom), with a 1px brass ring. Each white key has its own slightly aged ivory tint. Keys show three strengths of the mood ink: a faint wash for a good next chord (12% white, 28% black), a stronger tint for the chord's other notes (30% and 60%), and full ink for the pressed key. A pressed key sinks 2px and its front lip gets thinner. Next chords carry a small numbered ink square on the key and a pencil-note box under the keyboard, joined by a thin ink line.
@@ -334,6 +334,11 @@ The mood's name in its own lettering and ink, over sunburst rays and halftone do
 
 ### The Landing Keyboard's Effects
 A canvas over the landing keyboard, reaching 160px above it (its top 120px fade out). Each chord draws specks in the mood's ink from the middle of each of its keys, and moves the keys or the keyboard a little (Web Animations): Dreamy blooms soft lights and bubbles; Bright flashes and throws sparks that fall back; Hopeful sends beams up through the keys; Lo-fi sheds dust, rolls scan lines across and wobbles like tape; Jazzy pops rings one key after another and bounces the keys; Dark rolls up smoke and dims the keyboard; Mysterious drifts fog and small lights; Tense cracks with bolts and shakes; Cinematic sweeps a flare across and swells. Chords come every 0.6 to 3.4 s, by mood. A mood change lets the last mood's specks finish in their own colour. Nothing is drawn with reduced motion; **Pause** stops the chords, which also wait out of sight.
+
+### Key Steps (app)
+At the right end of the Key label's row, two boxes drawn like the arrow keys of a computer keyboard: 28 by 24px (44 by 34px for a finger), a 1.5px muted edge, 3px at the bottom, and a small drawn arrow. No words: the names are for screen readers and the mouse's tooltip. While its arrow key is held, a box sinks 1.5px and fills with the mood's ink.
+
+Their tip shows once, for 3 seconds, 8 s after the first click or key press: the sentence "Change the key with" and the two keys, on paper with a 2px ink edge, its point on the boxes. It rises 6px as it comes (260ms) and its two keys press themselves in turn, twice. With reduced motion it only appears and goes. It takes neither the focus nor the mouse.
 
 ### Guided Tour (app)
 **Tour**, a 35px button with a small looped pen arrow, sits beside the name in the header. The tour itself is three things:
@@ -349,7 +354,11 @@ With reduced motion every picture is its last frame and the arrow is there at on
 The landing keyboard's keys don't play. A click on them, or one of the app's letter keys (A is C4, as in the app), draws three thin arrows in the mood's ink from that key to just under Start playing: hand-drawn curves of 1.1, 1.8 and 1.1px, round caps, open chevron heads. The outer two bow away from each other, so they open like a bundle of strokes and never cross; the middle one has a small pen loop a third of the way. A dot and a ring that opens mark where the pen touched. Each is drawn in like a pen stroke (620ms, 70ms apart, then its head), Start playing answers as they arrive (700ms), and they fade after 1.75s. With reduced motion they appear whole, without being drawn in, and go. Screen readers hear "To play the keys yourself, use Start playing."
 
 ### Expressive Mode (app)
-An icon button (a brush with a drop) beside the theme switch, 36px, in the same 1.5px frame; on, it fills with the mood's colour. Each mood has its own scene (`expressive.css`): Dreamy a violet and rose haze, Bright a sun and rays from the top, Hopeful night turning to a gold dawn below, Lo-fi tape lines over a warm room, Jazzy two spotlights over a dotted wall, Dark curtains and a red floor glow, Mysterious low fog and a few stars, Tense warning stripes and a red centre, Cinematic black bars and a gold flare. Panels are the mood's dark glass (76 to 86% opaque, 10px backdrop blur); the lit plate's frame takes the full mood colour and the others a half-mix with the ground. Ink is 14:1 or more on the panels and secondary text 9:1 or more. While it is on, the theme switch is dimmed and disabled. A note hangs under the button once, 20 s after the first click or key press: a panel with a 2px ink edge, a point at the button and a soft drop shadow, **Turn it on** and **No thanks**; it doesn't take the focus.
+An icon button (a brush with a drop) beside the theme switch, 36px, in the same 1.5px frame; on, it fills with the mood's colour. Each mood has its own scene (`expressive.css`): Dreamy a violet and rose haze, Bright a sun and rays from the top, Hopeful night turning to a gold dawn below, Lo-fi tape lines over a warm room, Jazzy two spotlights over a dotted wall, Dark curtains and a red floor glow, Mysterious low fog and a few stars, Tense warning stripes and a red centre, Cinematic black bars and a gold flare. Panels are the mood's dark colour, 76 to 86% opaque over their frame's colour, which tints them (no backdrop blur: it showed nothing, and left a line across a panel when the browser redrew part of the page); the lit plate's frame takes the full mood colour and the others a half-mix with the ground. On the lit plate, the lightest panel, ink is 8.9:1 or more, secondary text 5.4:1 and the mood's colour 4.8:1; on the others 12:1, 7.3:1 and 6:1.
+
+A scene is up to three soft lights and one pattern (`Scene.tsx`). On a new mood the same three lights travel to their new places, sizes and colours (1400ms), one pattern fades into the other and the page's colours glide with them (900ms); the old name melts away under the new one (420ms, blurring to 10px). Another change on the way starts from where the colours are, so nothing jumps. The colours can glide because `expressive.css` registers them with `@property`: so nothing that uses them may have a colour transition of its own, or it trails behind (a lit plate fades a number, `--lit`, instead). With reduced motion the scene changes at once.
+
+While it is on, the theme switch is dimmed and disabled. A note hangs under the button once, 20 s after the first click or key press: a panel with a 2px ink edge, a point at the button and a soft drop shadow, **Turn it on** and **No thanks**; it doesn't take the focus.
 
 ### Account Window (landing)
 A native modal dialog, up to 420px wide: the grained panel in a 2px ink edge with a 6px ink block shadow, over the page dimmed to 55%. The heading is Barlow Condensed 800, 30px, capitals, beside a close button. It holds the same form as the app's account menu, with the button the visitor chose first.
@@ -361,7 +370,7 @@ The nine names in a row, each in its own face and ink, 21px (18px on a phone, wh
 An ink bar with paper text, a 6px mood-ink left edge and the Toast shadow. It rises from the bottom on a phone, and drops from the top on a wide screen.
 
 ### Motion
-Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, a saved preset's shape is stamped, a released radar point ripples, a try at the landing keyboard draws arrows to Start playing, Start playing lifts under the mouse, and the guided tour's light, arrow and pictures answer each step the player finishes (on a first visit they start by themselves and stop within five seconds). There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner, and on the landing page the keyboard playing by itself and the Ask AI example typing itself; those two each have a **Pause** (WCAG 2.2.2). With reduced motion, all of these stop and the information stays: the landing keyboard still changes chords, without effects, and the example appears whole.
+Motion answers something the player did: a new chord fades in from 40% (160ms), the mood title enters, in expressive mode one mood's scene turns into the next, an arrow key's box sinks, a saved preset's shape is stamped, a released radar point ripples, a try at the landing keyboard draws arrows to Start playing, Start playing lifts under the mouse, and the guided tour's light, arrow and pictures answer each step the player finishes (on a first visit they start by themselves and stop within five seconds). There are no scroll-triggered entrances. The only loops are two mood letterings (Dreamy floats, Mysterious fogs), the recording light and the spinner, and on the landing page the keyboard playing by itself and the Ask AI example typing itself; those two each have a **Pause** (WCAG 2.2.2). With reduced motion, all of these stop and the information stays: the landing keyboard still changes chords, without effects, and the example appears whole.
 
 ## Do's and Don'ts
 

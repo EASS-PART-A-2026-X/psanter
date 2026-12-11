@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { markOffered, wasOffered } from "./expressive.ts";
+import { useAfterFirstAction } from "./firstAction.ts";
 
 const OFFER_AFTER_MS = 20_000; // after the visitor's first click or key press
 
@@ -18,27 +19,10 @@ function ExpressiveSwitch({ on, onChange, hold }: Props) {
   const [offering, setOffering] = useState(false);
   const title = useId();
 
-  useEffect(() => {
-    if (on || hold || wasOffered()) return;
-    let timer = 0;
-    function start() {
-      stopListening();
-      timer = window.setTimeout(() => {
-        markOffered(); // shown is enough: it doesn't come back after a reload
-        setOffering(true);
-      }, OFFER_AFTER_MS);
-    }
-    function stopListening() {
-      window.removeEventListener("pointerdown", start);
-      window.removeEventListener("keydown", start);
-    }
-    window.addEventListener("pointerdown", start);
-    window.addEventListener("keydown", start);
-    return () => {
-      stopListening();
-      clearTimeout(timer);
-    };
-  }, [on, hold]);
+  useAfterFirstAction(!on && !hold && !wasOffered(), OFFER_AFTER_MS, () => {
+    markOffered(); // shown is enough: it doesn't come back after a reload
+    setOffering(true);
+  });
 
   function toggle() {
     markOffered(); // found it without the note

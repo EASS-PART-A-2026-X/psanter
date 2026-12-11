@@ -1,6 +1,6 @@
 /* Expressive mode (expressive.ts): each mood gets a scene of its own. A dark
-   ground with the mood's pattern, panels of tinted glass that let the scene show
-   through, and frames in the mood's colour. It sets every colour token, so the
+   ground with the mood's pattern, dark panels tinted by their frames, and frames in
+   the mood's colour. It sets every colour token, so the
    light and dark themes wait until it is off. The keyboard stays ivory and ebony.
    Every scene's text keeps 4.5:1 or more on its panels (test_expressive.py). */
 
@@ -143,18 +143,90 @@ html[data-expressive] {
 }
 
 html[data-expressive] body {
-  background: var(--scene), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
 }
 
-/* Frames in the mood's colour: the next step's (.lit) in full, the rest softer. */
-html[data-expressive] .plate:not(.lit) {
-  background: color-mix(in oklab, var(--accent) 50%, var(--bg));
+/* Scene.tsx: up to three soft lights, and the mood's own pattern. It lies behind
+   the page and stays still when the page scrolls. */
+.scene {
+  display: none;
 }
 
-/* Glass: the scene shows through each panel, softened. */
-html[data-expressive] .plate > .in {
-  backdrop-filter: blur(10px);
+html[data-expressive] .scene {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.light,
+.pattern {
+  position: absolute;
+  inset: 0;
+}
+
+/* A light is as big as the window, then moved and scaled to its place: each mood
+   below says where its lights are (--at) and what colour (--glow). A mood that
+   needs fewer lights turns the others off where they can come back from. */
+.light {
+  background: radial-gradient(closest-side, currentColor, transparent);
+}
+
+.light-1 {
+  transform: var(--at-1);
+  color: var(--glow-1);
+}
+
+.light-2 {
+  transform: var(--at-2);
+  color: var(--glow-2);
+}
+
+.light-3 {
+  transform: var(--at-3);
+  color: var(--glow-3);
+}
+
+.pattern {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.pattern.on {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Frames in the mood's colour: the next step's plate (--lit: 1) in full, its tag
+   too; the rest softer. A panel's own colour is partly see-through, so its frame
+   tints it. (No backdrop-filter on a panel: only the plain frame is behind it, and
+   a browser that redraws part of the page leaves a line where the blur stops.) */
+html[data-expressive] .plate {
+  --lit: 0;
+  background: color-mix(
+    in oklab,
+    var(--accent) calc(50% + 50% * var(--lit)),
+    var(--bg)
+  );
+}
+
+html[data-expressive] .plate.lit {
+  --lit: 1;
+}
+
+html[data-expressive] .plate .sec-head .tag {
+  background: color-mix(
+    in oklab,
+    var(--accent) calc(100% * var(--lit)),
+    var(--ink)
+  );
+  color: color-mix(
+    in oklab,
+    var(--on-accent) calc(100% * var(--lit)),
+    var(--bg)
+  );
 }
 
 /* Dreamy: a violet and rose haze, as if seen half asleep. */
@@ -169,10 +241,12 @@ html[data-expressive][data-mood="dreamy"] {
   --accent: #b9a5ff;
   --on-accent: #110e22;
   --kb-frame: #0b0918;
-  --scene:
-    radial-gradient(45% 40% at 15% 12%, rgb(168 151 255 / 0.45), transparent),
-    radial-gradient(40% 50% at 88% 25%, rgb(230 150 210 / 0.32), transparent),
-    radial-gradient(60% 50% at 50% 105%, rgb(110 90 230 / 0.45), transparent);
+  --at-1: translate(-35%, -38%) scale(0.9, 0.8);
+  --glow-1: rgb(168 151 255 / 0.45);
+  --at-2: translate(38%, -25%) scale(0.8, 1);
+  --glow-2: rgb(230 150 210 / 0.32);
+  --at-3: translate(0%, 55%) scale(1.2, 1);
+  --glow-3: rgb(110 90 230 / 0.45);
 }
 
 /* Bright: a sun rising over the top of the page, its rays fanning down. */
@@ -187,13 +261,20 @@ html[data-expressive][data-mood="bright"] {
   --accent: #ffbf5e;
   --on-accent: #160f05;
   --kb-frame: #0c0803;
-  --scene:
-    radial-gradient(70% 55% at 50% -5%, rgb(255 190 90 / 0.5), transparent),
-    repeating-conic-gradient(
-      from 0deg at 50% -8%,
-      rgb(255 200 110 / 0.09) 0deg 5deg,
-      transparent 5deg 11deg
-    );
+  --at-1: translate(0%, -55%) scale(1.4, 1.1);
+  --glow-1: rgb(255 190 90 / 0.5);
+  --at-2: translate(38%, -50%) scale(0.8, 1);
+  --glow-2: rgb(255 190 90 / 0);
+  --at-3: translate(0%, 70%) scale(1.2, 1);
+  --glow-3: rgb(255 190 90 / 0);
+}
+
+.pattern-bright {
+  background: repeating-conic-gradient(
+    from 0deg at 50% -8%,
+    rgb(255 200 110 / 0.09) 0deg 5deg,
+    transparent 5deg 11deg
+  );
 }
 
 /* Hopeful: night giving way to dawn, gold light on the horizon below. */
@@ -208,8 +289,16 @@ html[data-expressive][data-mood="hopeful"] {
   --accent: #8fcbf0;
   --on-accent: #08131f;
   --kb-frame: #050b12;
-  --scene:
-    radial-gradient(90% 45% at 50% 112%, rgb(255 205 140 / 0.55), transparent),
+  --at-1: translate(-35%, -50%) scale(0.9, 0.8);
+  --glow-1: rgb(143 203 240 / 0);
+  --at-2: translate(38%, -50%) scale(0.8, 1);
+  --glow-2: rgb(143 203 240 / 0);
+  --at-3: translate(0%, 62%) scale(1.8, 0.9);
+  --glow-3: rgb(255 205 140 / 0.55);
+}
+
+.pattern-hopeful {
+  background:
     linear-gradient(180deg, transparent 45%, rgb(240 190 120 / 0.22)),
     linear-gradient(180deg, #08131f, #133a5a);
 }
@@ -226,13 +315,21 @@ html[data-expressive][data-mood="lofi"] {
   --accent: #eda48b;
   --on-accent: #1a100b;
   --kb-frame: #0f0906;
-  --scene:
-    repeating-linear-gradient(
-      0deg,
-      rgb(0 0 0 / 0.22) 0 1px,
-      transparent 1px 4px
-    ),
-    radial-gradient(80% 70% at 50% 25%, #5a3b29, #1a100b);
+  --at-1: translate(0%, -25%) scale(1.6, 1.4);
+  --glow-1: rgb(90 59 41);
+  --at-2: translate(38%, -25%) scale(0.8, 1);
+  --glow-2: rgb(90 59 41 / 0);
+  --at-3: translate(0%, 55%) scale(1.2, 1);
+  --glow-3: rgb(90 59 41 / 0);
+}
+
+.pattern-lofi {
+  z-index: 1; /* over the lights */
+  background: repeating-linear-gradient(
+    0deg,
+    rgb(0 0 0 / 0.22) 0 1px,
+    transparent 1px 4px
+  );
 }
 
 /* Jazzy: a club at night, two spotlights from above, a dotted wall. */
@@ -247,11 +344,17 @@ html[data-expressive][data-mood="jazzy"] {
   --accent: #a9bcf0;
   --on-accent: #070b18;
   --kb-frame: #04060e;
-  --scene:
-    radial-gradient(28% 70% at 18% -10%, rgb(169 188 240 / 0.35), transparent),
-    radial-gradient(28% 70% at 82% -10%, rgb(232 194 122 / 0.26), transparent),
-    radial-gradient(rgb(169 188 240 / 0.14) 1.5px, transparent 2px) 0 0 / 24px
-      24px;
+  --at-1: translate(-32%, -60%) scale(0.56, 1.4);
+  --glow-1: rgb(169 188 240 / 0.35);
+  --at-2: translate(32%, -60%) scale(0.56, 1.4);
+  --glow-2: rgb(232 194 122 / 0.26);
+  --at-3: translate(0%, 70%) scale(1.2, 1);
+  --glow-3: rgb(169 188 240 / 0);
+}
+
+.pattern-jazzy {
+  background: radial-gradient(rgb(169 188 240 / 0.14) 1.5px, transparent 2px) 0
+    0 / 24px 24px;
 }
 
 /* Dark: heavy curtains, and a red glow from the floor. */
@@ -266,14 +369,21 @@ html[data-expressive][data-mood="dark"] {
   --accent: #e07583;
   --on-accent: #0b0406;
   --kb-frame: #050203;
-  --scene:
-    radial-gradient(90% 60% at 50% 115%, rgb(140 32 48 / 0.7), transparent),
-    repeating-linear-gradient(
-      90deg,
-      rgb(0 0 0 / 0.35) 0 36px,
-      rgb(224 117 131 / 0.07) 60px,
-      rgb(0 0 0 / 0.35) 84px
-    );
+  --at-1: translate(-35%, -50%) scale(0.9, 0.8);
+  --glow-1: rgb(140 32 48 / 0);
+  --at-2: translate(38%, -50%) scale(0.8, 1);
+  --glow-2: rgb(140 32 48 / 0);
+  --at-3: translate(0%, 65%) scale(1.8, 1.2);
+  --glow-3: rgb(140 32 48 / 0.7);
+}
+
+.pattern-dark {
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(0 0 0 / 0.35) 0 36px,
+    rgb(224 117 131 / 0.07) 60px,
+    rgb(0 0 0 / 0.35) 84px
+  );
 }
 
 /* Mysterious: fog low and drifting, a few stars through it. */
@@ -288,9 +398,16 @@ html[data-expressive][data-mood="mysterious"] {
   --accent: #7fd0b9;
   --on-accent: #04100d;
   --kb-frame: #020806;
-  --scene:
-    radial-gradient(55% 30% at 25% 75%, rgb(127 208 185 / 0.25), transparent),
-    radial-gradient(45% 25% at 78% 35%, rgb(127 208 185 / 0.18), transparent),
+  --at-1: translate(-25%, 25%) scale(1.1, 0.6);
+  --glow-1: rgb(127 208 185 / 0.25);
+  --at-2: translate(28%, -15%) scale(0.9, 0.5);
+  --glow-2: rgb(127 208 185 / 0.18);
+  --at-3: translate(0%, 65%) scale(1.8, 1);
+  --glow-3: rgb(127 208 185 / 0);
+}
+
+.pattern-mysterious {
+  background:
     radial-gradient(rgb(220 255 245 / 0.55) 1px, transparent 1.6px) 0 0 / 97px
       97px,
     radial-gradient(rgb(220 255 245 / 0.35) 1px, transparent 1.6px) 40px 60px /
@@ -309,13 +426,21 @@ html[data-expressive][data-mood="tense"] {
   --accent: #ff6a4d;
   --on-accent: #0b0302;
   --kb-frame: #050101;
-  --scene:
-    repeating-linear-gradient(
-      -45deg,
-      rgb(255 106 77 / 0.13) 0 16px,
-      transparent 16px 32px
-    ),
-    radial-gradient(70% 70% at 50% 40%, #300c07, #0b0302);
+  --at-1: translate(0%, -10%) scale(1.4, 1.4);
+  --glow-1: rgb(48 12 7);
+  --at-2: translate(38%, -10%) scale(0.8, 1);
+  --glow-2: rgb(48 12 7 / 0);
+  --at-3: translate(0%, 65%) scale(1.8, 1);
+  --glow-3: rgb(48 12 7 / 0);
+}
+
+.pattern-tense {
+  z-index: 1;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(255 106 77 / 0.13) 0 16px,
+    transparent 16px 32px
+  );
 }
 
 /* Cinematic: the wide screen's black bars, and a gold flare across it. */
@@ -330,7 +455,17 @@ html[data-expressive][data-mood="cinematic"] {
   --accent: #e2bd62;
   --on-accent: #080604;
   --kb-frame: #030201;
-  --scene:
+  --at-1: translate(0%, -28%) scale(1.2, 0.44);
+  --glow-1: rgb(226 189 98 / 0.22);
+  --at-2: translate(38%, -28%) scale(0.8, 0.44);
+  --glow-2: rgb(226 189 98 / 0);
+  --at-3: translate(0%, 65%) scale(1.8, 1);
+  --glow-3: rgb(226 189 98 / 0);
+}
+
+.pattern-cinematic {
+  z-index: 1;
+  background:
     linear-gradient(
       180deg,
       #000 0 48px,
@@ -343,6 +478,146 @@ html[data-expressive][data-mood="cinematic"] {
         rgb(226 189 98 / 0.45),
         transparent 95%
       )
-      0 22% / 100% 2px no-repeat,
-    radial-gradient(60% 22% at 50% 22%, rgb(226 189 98 / 0.22), transparent);
+      0 22% / 100% 2px no-repeat;
+}
+
+/* ----- From one mood to the next ----- */
+
+/* The page's colours as real colours, so a browser can fade one into another.
+   (As plain custom properties they would jump.) */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --panel {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --panel-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --rule-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --brass {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --on-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --kb-frame {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* How lit a plate is, as a number that can fade. index.css fades its colour, but
+   a colour that fades on its own falls behind the page's fading colours. */
+@property --lit {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+html[data-expressive] .plate .tag {
+  transition: none;
+}
+
+/* The old name melts away while the new one arrives (MoodTitle.tsx). */
+html[data-expressive] .title-box.leaving {
+  position: absolute;
+  inset-inline: 0;
+  animation: name-leaves 420ms ease-out both;
+}
+
+@keyframes name-leaves {
+  to {
+    opacity: 0;
+    filter: blur(10px);
+  }
+}
+
+/* What some names stand on fades in with their letters: Jazzy's rules, Hopeful's
+   line, Cinematic's bars, Dark's slab. Mysterious' fog moves by itself. */
+html[data-expressive] .title.enter:not(.t-mysterious) {
+  animation: slab-arrives 600ms ease-out 120ms backwards;
+}
+
+html[data-expressive] .title.enter::before,
+html[data-expressive] .title.enter::after {
+  animation: trim-arrives 600ms ease-out 120ms backwards;
+}
+
+@keyframes slab-arrives {
+  from {
+    border-color: transparent;
+    background-color: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+@keyframes trim-arrives {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-expressive] {
+    transition: 900ms ease;
+    transition-property:
+      --bg, --panel, --panel-2, --ink, --muted, --rule-soft, --brass, --accent,
+      --on-accent, --kb-frame;
+  }
+
+  html[data-expressive] .plate {
+    transition: --lit 400ms ease;
+  }
+
+  /* The lights swing to their new places, and take longest to settle. */
+  .light {
+    transition:
+      transform 1400ms cubic-bezier(0.25, 0.1, 0.1, 1),
+      color 1100ms ease;
+  }
+
+  .pattern {
+    transition:
+      opacity 900ms ease-in-out,
+      visibility 900ms;
+  }
 }

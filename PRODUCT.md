@@ -62,7 +62,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
   - `docs/images/hero.gif` shows the app being played in expressive mode, in four moods, and `feel-light.gif`, `play-light.gif` and `keep-light.gif` the path in the app (all in the README, recorded from the real page; the last three have a `-dark` version each);
   - `docs/images/design-preview.gif` shows the mockup.
 - **Demo presets:** The classic (the piano on its own, closest to a classical piano; every visitor's page opens on it), Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
-- **AI evaluation:** results are in the README's Evaluation section. TestModel baseline 27/30; qwen2.5:7b 83/90 and 82/90.
+- **AI evaluation:** results are in the README's Evaluation section. The keyword baseline 27/30, and 29/30 with the guard; qwen2.5:7b 83/90 and 82/90, before the guard; gemini-3.5-flash-lite, the live site's model, 30/30 with it.
 - **What doesn't exist yet:** no real users, testimonials, usage numbers or reviews. Don't invent any.
 
 ## Product Principles
@@ -76,7 +76,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 ## Accessibility & Inclusion
 
 - **Standard:** WCAG 2.2 AA, in both the light and the dark theme.
-- **Keyboard-only use:** everything works from the keyboard alone, with focus that stays visible. The computer keys play notes except while typing in a field.
+- **Keyboard-only use:** everything works from the keyboard alone, with focus that stays visible. The computer keys play notes, and the left and right arrow keys move the key, except while typing in a field.
 - **Screen readers:** every control has a label they can read.
 - **Reduced motion:** the page respects it.
 - **Devices:** computer first, phone usable. On a phone everything still works (browse, sign in, Ask AI, tap keys to play) and nothing breaks.

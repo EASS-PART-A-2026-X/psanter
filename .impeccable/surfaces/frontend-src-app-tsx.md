@@ -60,6 +60,12 @@ related_targets: []
 - Fonts: the page serves them itself, from `frontend/src/fonts/`, with their licences.
 - Each mood's starting sound (the dashed outline on the radar) is the `start` of each mood in `frontend/src/moods.ts`; the backend has none.
 
+**Added by the owner since:**
+- **Expressive mode** (7 Dec 2026): a brush beside the theme switch gives each mood a scene of its own. It is off until the player turns it on. "Nothing glows", below, is the rule for the page without it.
+- **The guided tour** (11 Dec 2026): four things to do on the real page, at the first visit or from **Tour** beside the name.
+- **One mood turns into the next** (11 Dec 2026), in expressive mode: the lights travel, the patterns and colours fade.
+- **The key with the arrow keys** (11 Dec 2026): two small boxes beside the Key label, without words, and a tip that shows once for 3 seconds.
+
 ## Direction contract
 
 THESIS: One sound on the table at a time, set like a printed playbill. The mood's name is the headline, and four plates (Mood, Shape, Play, Save) light up in turn to show what to do next. It refuses the default page: a settings form beside a list of cards.
