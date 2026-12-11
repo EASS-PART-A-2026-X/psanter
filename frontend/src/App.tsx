@@ -29,6 +29,7 @@ import { chooseExpressive, storedExpressive } from "./expressive.ts";
 import Logo from "./Logo.tsx";
 import RetryAlert from "./RetryAlert.tsx";
 import SavePanel from "./SavePanel.tsx";
+import Scene from "./Scene.tsx";
 import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
 import Tour from "./Tour.tsx";
@@ -486,6 +487,7 @@ function App() {
   // as HTML or turned into a link, whatever the user typed.
   return (
     <div className="wrap">
+      <Scene mode={mode} />
       <header className="top">
         {/* The name is the way back to the landing page. Leaving with a sound
             that isn't saved asks first, as any way of leaving does. */}
@@ -571,6 +573,7 @@ function App() {
             onKey={(next: Key) => shape({ key: next }, false)}
             onPedal={(on: boolean) => shape({ sustain_pedal: on })}
             onReset={resetToMood}
+            touring={tour.step !== null}
             lit={nextStep === "shape"}
           />
         </div>

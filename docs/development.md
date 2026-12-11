@@ -4,7 +4,7 @@
 
 For working on the code. To only use or check Psanter, one command starts everything: [Run](../README.md#run).
 
-You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer. I test with uv 0.13.1, Node 22.23, npm 10.9, Docker 29.9 and Compose 5.7 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
+You need Git, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22.12 or newer. I test with uv 0.13.1, Node 22.23, npm 10.9, Docker 29.10 and Compose 5.8 on Ubuntu (WSL). uv installs Python 3.14 and the locked packages on the first run. No settings are needed, and the database creates itself.
 
 Each service runs in its own terminal, and the page calls the backend directly. Each one has its own section here.
 
@@ -90,10 +90,10 @@ curl localhost:8001/health   # {"status":"ok"}
 curl -s localhost:8001/suggest -H "content-type: application/json" -d '{"description": "rainy night, a bit sad"}'
 ```
 
-The same request through the backend, which checks the answer and saves nothing:
+The same request through the backend, which checks the answer and saves nothing. Ask AI needs an account, so send the sign-in cookie from [Run the backend](#run-the-backend):
 
 ```bash
-curl -s localhost:8000/presets/suggest --json '{"description": "rainy night, a bit sad"}'
+curl -s -b cookies.txt localhost:8000/presets/suggest --json '{"description": "rainy night, a bit sad"}'
 ```
 
 Stop the AI service with Ctrl+C and send it again: `{"detail":"AI service unavailable"}` within about 2 seconds (the backend tries 3 times, 0.5 s and 1 s apart), while `curl localhost:8000/presets` still works.
@@ -110,6 +110,7 @@ With no settings, the model is Pydantic AI's `TestModel`: no network, no key and
 | `SESSION_COOKIE_SECURE` | backend | `false` | `true` behind HTTPS, so the sign-in cookie never travels over plain http; `compose.deploy.yaml` sets it |
 | `VITE_BACKEND_URL` | frontend | `http://localhost:8000` | where the browser finds the backend |
 | `AI_MODEL` | AI service | `test` | which model answers: `test` is the built-in fake; for example `ollama:<tag>` for a local model, or `google:<model-id>` for Gemini |
+| `OLLAMA_BASE_URL`, `GOOGLE_API_KEY`, `OPENAI_API_KEY` | AI service | none | what the model in `AI_MODEL` needs: Ollama's address, or the provider's key |
 | `BACKEND_PORT`, `FRONTEND_PORT` | Compose | `8000`, `8080` | the ports on your computer, if those are taken |
 | `COMPOSE_FILE` | Compose, on the server | `compose.yaml` | `compose.yaml:compose.deploy.yaml` puts Caddy and HTTPS in front ([Deploy](deploy.md)) |
 | `SITE_ADDRESS` | Caddy, on the server | none: required with `compose.deploy.yaml` | the server's public name, for example `<name>.duckdns.org` |
@@ -139,21 +140,24 @@ backend/
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
 frontend/
   index.html      the landing page; play/index.html, the app
-  src/            api.ts (the only file that uses the network), App.tsx (the one sound on the
-                  table), MoodHero.tsx (the mood menu and Ask AI), MoodTitle.tsx, moods.ts,
-                  ShapePanel.tsx, Radar.tsx, radarGeometry.ts, fields.ts, Hint.tsx (the "?"
+  src/            main.tsx (starts the app), api.ts (the only file that uses the network),
+                  App.tsx (the one sound on the table), MoodHero.tsx (the mood menu and Ask AI), MoodTitle.tsx, moods.ts,
+                  ShapePanel.tsx, KeySteps.tsx (the key by arrow key, its boxes and its tip),
+                  Radar.tsx, radarGeometry.ts, fields.ts, Hint.tsx (the "?"
                   notes), Keyboard.tsx, NextChordNotes.tsx (the next chords under their keys),
                   sound.ts, instruments.ts (the recorded sounds: their notes and loading),
                   SoundMenu.tsx and LayerMenu.tsx (the Sound, the Layer and its level),
                   RecordControl.tsx and recorder.ts (Record, and the take's WAV and MIDI files),
                   SavePanel.tsx (the name and the tickets), AccountMenu.tsx,
                   AccountForm.tsx (the account form, also in the landing's window),
-                  ThemeSwitch.tsx, theme.ts, ExpressiveSwitch.tsx, expressive.ts and
-                  expressive.css (expressive mode), tour.ts, Tour.tsx, TourArt.tsx and
+                  ThemeSwitch.tsx, theme.ts, ExpressiveSwitch.tsx, Scene.tsx, expressive.ts and
+                  expressive.css (expressive mode: its button, its lights and patterns),
+                  firstAction.ts (a note that waits for the first click), storage.ts (what
+                  this browser remembers), tour.ts, Tour.tsx, TourArt.tsx and
                   tour.css (the guided tour: its steps, its card and light, its pictures),
                   pianoKeys.ts (the keys' layout, names and letter keys, for both keyboards),
                   arrows.ts (hand-drawn arrows, for the tour and the landing page),
-                  ErrorBoundary.tsx, Logo.tsx,
+                  RetryAlert.tsx (an error with Try again), ErrorBoundary.tsx, Logo.tsx,
                   index.css (the poster look); landing/ (the landing page: Landing.tsx,
                   ShowKeys.tsx and effects.ts (the keyboard that plays by itself, and each
                   mood's effect), ArrowsToStart.tsx (the arrows to Start playing),
@@ -172,5 +176,6 @@ ai-service/
   evals/          cases.yaml (10 descriptions and what fits each), run_evals.py (graders, baseline)
   tests/          tests with fake models: no key, no network
   Dockerfile, .dockerignore, .env.example, pyproject.toml, uv.lock
-docs/             detailed test results, the chord map, the full AI-use notes
+docs/             the pages the README links to: how to use, build and check Psanter, and the
+                  full AI-use notes; images/, the README's GIFs and diagram
 ```

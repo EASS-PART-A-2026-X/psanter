@@ -346,6 +346,11 @@ input[type="checkbox"] {
   transform: skewX(12deg);
 }
 
+/* Beside a taller Mood, the Shape panel fills its frame. */
+.shape-plate {
+  display: grid;
+}
+
 /* The plate for the player's next step (Play, then Shape, then Save): its outline
    and its tag take the mood's ink. */
 .plate {
@@ -2142,6 +2147,146 @@ kbd {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* One key down or up: the arrow keys of a computer keyboard, as two small boxes
+   (KeySteps.tsx). The one held down sinks. */
+.key-steps {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.key-step {
+  width: 28px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid var(--muted);
+  border-bottom-width: 3px;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.key-step svg,
+.key-tip svg {
+  width: 11px;
+  height: 11px;
+}
+
+.key-step:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.key-step.down,
+.key-step:active {
+  border-color: var(--ink);
+  border-bottom-width: 1.5px;
+  background: var(--accent);
+  color: var(--on-accent);
+  translate: 0 1.5px;
+}
+
+/* A finger needs more room than a mouse. */
+@media (pointer: coarse) {
+  .key-step {
+    width: 44px;
+    height: 34px;
+  }
+
+  .key-step svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+/* The tip above them, for three seconds: its arrow points at the boxes, and its
+   own two keys press themselves in turn. */
+.key-tip {
+  position: absolute;
+  right: -6px;
+  bottom: calc(100% + 13px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  padding: 8px 12px 9px;
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 14px/1.2 var(--font-ui);
+  pointer-events: none;
+}
+
+.key-tip::after {
+  content: "";
+  position: absolute;
+  right: 26px;
+  bottom: -8px;
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  background: var(--bg);
+  transform: rotate(45deg);
+}
+
+.key-tip kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+}
+
+.key-tip kbd:first-of-type {
+  margin-left: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .key-tip {
+    animation:
+      key-tip-in 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      key-tip-out 200ms ease-in 2800ms forwards;
+  }
+
+  .key-tip kbd {
+    animation: key-tip-press 1200ms ease-in-out 350ms 2;
+  }
+
+  .key-tip kbd:last-of-type {
+    animation-delay: 750ms;
+  }
+}
+
+@keyframes key-tip-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes key-tip-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes key-tip-press {
+  12%,
+  26% {
+    translate: 0 2px;
+    border-bottom-width: 1.5px;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  38% {
+    translate: 0 0;
+    border-bottom-width: 3px;
+  }
 }
 
 /* The key: one octave of a small piano, ivory and ebony like the big one. */

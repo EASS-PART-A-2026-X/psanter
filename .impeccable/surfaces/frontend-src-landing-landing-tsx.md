@@ -27,6 +27,11 @@ related_targets: ["frontend/index.html","frontend/src/landing/landing.css"]
 - Page tests find parts by role, label and visible text.
 - WCAG 2.2 AA in light and dark; keyboard only; reduced motion; a phone gets one octave.
 
+**Changed by the owner later on 7 Dec 2026 (pull requests 64 and 65).** These replace the parts below where they differ.
+- **The keyboard plays by itself, without sound:** the mood's home chord, then one of its three next chords, with an effect of the mood's own. **Pause** stops it. The visitor sees what Psanter does here and hears it in the app.
+- **Its keys don't play:** a click on one, or one of the app's letter keys, draws thin arrows from it to **Start playing**.
+- **Create an account** and **Sign in** open a window on this page, and lead into the app signed in.
+
 ## Direction contract
 
 THESIS: The poster is the instrument. The first screen ends in a real keyboard that plays a whole chord per key in the mood shown, so the visitor hears Psanter before reading about it. It refuses the category's split hero with a screenshot over a row of feature cards.

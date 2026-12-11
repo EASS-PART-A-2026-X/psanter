@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://psanter.duckdns.org/play/">
-    <img src="docs/images/hero.gif" width="880" alt="Playing Psanter in expressive mode. Each key plays a whole chord, and the numbers 1, 2 and 3 mark good next chords. The whole page takes the colours of the mood: violet for dreamy, blue for jazzy, red for tense, gold for cinematic.">
+    <img src="docs/images/hero.gif" width="880" alt="Playing Psanter in expressive mode. Each key plays a whole chord, and the numbers 1, 2 and 3 mark good next chords. The whole page takes the colours of the mood and fades from one into the next: violet for dreamy, blue for jazzy, red for tense, gold for cinematic.">
   </a>
 </p>
 
@@ -99,6 +99,8 @@ To work on the code, run each service in its own terminal, with [uv](https://doc
 | `ai-service/` | `uv run fastapi dev --port 8001` | http://localhost:8001 |
 | `frontend/` | `npm ci`, then `npm run dev` | http://localhost:5173 |
 
+The database is the file that `DATABASE_URL` names: `sqlite:///./data/app.db` in `backend/` by default, and the volume above with Compose.
+
 ### Real-model run
 
 Optional. By default, Ask AI uses Pydantic AI's `TestModel`: free and offline, but it gives every feeling the same small preset. For a free local model, run `ollama pull qwen2.5:7b`, put these two lines in `.env`, and run `docker compose up -d --wait` ([more](docs/runbook.md#a-real-model)):
@@ -118,11 +120,17 @@ No test needs a key, a network or a real model.
 |---|---|---|
 | `backend/` | `uv run pytest` | 193 passed |
 | `ai-service/` | `uv run pytest` | 64 passed |
-| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 279 passed, in a real browser (3 to 8 minutes) |
+| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 295 passed, in a real browser (3 to 9 minutes) |
 | `frontend/`, with the stack running | `uv run pytest e2e --base-url http://localhost:8080` | 2 passed, from the page to the database |
 | the repository root | `scripts/clean-checkout.sh` | everything above on a fresh clone, ending with `Clean checkout OK` |
 
 [CI](.github/workflows/ci.yml) runs the same tests on every push to `main` and every pull request, then the whole stack, then the stack behind HTTPS as on the server. What each test covers: [testing](docs/testing.md).
+
+The backend's tests compare its calls with a saved copy of the AI service's contract. After changing that contract on purpose, save it again from `ai-service/`:
+
+```bash
+uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > ../backend/tests/ai_openapi.json
+```
 
 ## When something fails
 

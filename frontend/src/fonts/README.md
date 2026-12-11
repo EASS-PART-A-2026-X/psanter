@@ -12,7 +12,8 @@ right offline.
 - **Fetched on:** 4 December 2026, with `impeccable font-fetch "Barlow" --weights 400,500,600` and `impeccable font-fetch "Barlow Condensed" --weights 500,600,700,800`.
 - **Licence text:** from github.com/google/fonts, `ofl/barlow/OFL.txt`. The copy for Barlow Condensed is identical.
 
-`fonts.css` holds the `@font-face` rules, and `main.tsx` imports it.
+`fonts.css` holds the `@font-face` rules. Both pages import it: `main.tsx` (the app) and
+`landing/main.tsx`.
 
 ## The moods' lettering
 

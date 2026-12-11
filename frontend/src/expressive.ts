@@ -1,30 +1,21 @@
 // Expressive mode: each mood gets a scene of its own, and the whole page takes its
-// colours (index.css, under html[data-expressive]). It starts off. Like the
+// colours (expressive.css, under html[data-expressive]). It starts off. Like the
 // colour theme, the choice is kept in this browser only (localStorage), and the
 // page works without it.
+
+import { read, write } from "./storage.ts";
 
 const STORAGE_KEY = "psanter-expressive";
 // Set once the page has offered expressive mode, so it never offers it again.
 const OFFERED_KEY = "psanter-expressive-offered";
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null; // a private window or blocked site data
-  }
-}
-
-function write(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage is blocked: the choice still holds until the page is reloaded.
-  }
-}
-
 export function storedExpressive(): boolean {
   return read(STORAGE_KEY) === "on";
+}
+
+/** Is expressive mode on, on the page as it is now? */
+export function isExpressive(): boolean {
+  return "expressive" in document.documentElement.dataset;
 }
 
 export function applyExpressive(on: boolean): void {
