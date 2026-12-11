@@ -4,6 +4,7 @@ import "./fonts/fonts.css";
 import "./fonts/moods.css";
 import "./index.css";
 import "./expressive.css";
+import "./tour.css";
 import App from "./App.tsx";
 import ErrorBoundary from "./ErrorBoundary.tsx";
 import { applyExpressive, storedExpressive } from "./expressive.ts";

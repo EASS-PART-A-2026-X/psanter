@@ -6,18 +6,20 @@ const OFFER_AFTER_MS = 20_000; // after the visitor's first click or key press
 type Props = {
   on: boolean;
   onChange: (on: boolean) => void;
+  /** The tour is on: the note waits until it is over. */
+  hold: boolean;
 };
 
 /** Expressive mode's button, an icon in the header beside the colour theme, and
  * the note that points to it: 20 seconds after the visitor first clicks or
- * presses a key, once ever, while the mode is off. The note doesn't take the
- * focus, so the letter keys go on playing the piano. */
-function ExpressiveSwitch({ on, onChange }: Props) {
+ * presses a key, once ever, while the mode is off and the guided tour isn't
+ * running. The note doesn't take the focus, so the letter keys go on playing the piano. */
+function ExpressiveSwitch({ on, onChange, hold }: Props) {
   const [offering, setOffering] = useState(false);
   const title = useId();
 
   useEffect(() => {
-    if (on || wasOffered()) return;
+    if (on || hold || wasOffered()) return;
     let timer = 0;
     function start() {
       stopListening();
@@ -36,7 +38,7 @@ function ExpressiveSwitch({ on, onChange }: Props) {
       stopListening();
       clearTimeout(timer);
     };
-  }, [on]);
+  }, [on, hold]);
 
   function toggle() {
     markOffered(); // found it without the note
@@ -44,7 +46,7 @@ function ExpressiveSwitch({ on, onChange }: Props) {
     onChange(!on);
   }
 
-  const shown = offering && !on;
+  const shown = offering && !on && !hold;
 
   return (
     <div className="expressive">

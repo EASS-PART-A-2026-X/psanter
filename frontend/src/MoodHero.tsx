@@ -19,6 +19,9 @@ type Props = {
   /** Where the sound came from: a preset's name (maybe edited), or "not saved". */
   origin: { label: string; edited: boolean };
   onMood: (mode: Mode) => void;
+  /** The menu closed, and the player picked a mood in it. The arrow keys pick one
+   * after another with the menu open, so this is when they have chosen. */
+  onChosen: () => void;
   onSuggestion: (preset: Suggestion) => void;
   /** Say something in the page's message line. */
   onNotice: (message: string) => void;
@@ -66,6 +69,7 @@ function MoodHero({
   scale,
   origin,
   onMood,
+  onChosen,
   onSuggestion,
   onNotice,
   onSignIn,
@@ -88,6 +92,7 @@ function MoodHero({
   const runs = useRef(0); // which request is the current one; "Stop waiting" moves it on
   // Read at once, unlike state: three clicks in the same instant send one request.
   const waiting = useRef(false);
+  const picked = useRef(false); // a mood was picked since the menu opened
   const example = useRef(0);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -140,12 +145,23 @@ function MoodHero({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open, asking]);
 
+  // Every way the menu closes ends up here: a click on a mood, Escape, a press
+  // outside, Tab past its end.
+  useEffect(() => {
+    if (open || !picked.current) return;
+    picked.current = false;
+    onChosen();
+    // Only when the menu opens or closes, not for each new function from the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   function close(refocus: boolean) {
     setOpen(false);
     if (refocus) trigger.current?.focus();
   }
 
   function pick(next: Mode, andClose: boolean) {
+    picked.current = true;
     onMood(next);
     if (andClose) close(true);
   }
@@ -257,6 +273,7 @@ function MoodHero({
             ref={trigger}
             type="button"
             className="mm-trigger"
+            data-tour="mood"
             aria-expanded={open}
             aria-controls="mood-panel"
             aria-label={`Mood: ${mood.label}`}
@@ -273,7 +290,7 @@ function MoodHero({
           </button>
 
           {open && (
-            <div className="mm-panel" id="mood-panel">
+            <div className="mm-panel" id="mood-panel" data-tour="mood-menu">
               <div
                 className="mm-list"
                 role="radiogroup"

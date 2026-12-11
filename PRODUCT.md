@@ -12,7 +12,11 @@ Players without music theory: people who play a little piano or keyboard and kee
 
 ## Product Purpose
 
-Psanter turns a feeling into chords. The player picks a mood (or describes one and asks the AI), presses one key, and hears a whole chord that fits, with good chords to play next marked on the keyboard. The sounds they like are kept as presets in their own account.
+**Psanter helps you find the start of a song when you don't know music theory.** Pick a feeling, and every key plays a whole chord that fits, with the good next chords marked on the keyboard. When something sounds nice, record it and save it as MIDI: the blueprint of a track, ready for your music program.
+
+That is the whole path, in the order the page and the guided tour follow: feel, play, follow the numbers, keep it. Everything else serves it. Asking the AI is another way to pick the feeling; the Shape panel, the Sound and the Layer make the sound the player's own; presets keep a sound to come back to.
+
+Why it exists: its maker wanted to make music without knowing theory, and needed a way to find something that sounds nice by ear.
 
 Success: after a player picks a mood and presses one key, a fitting chord plays; after they sign in and save the sound as a preset, it is still in their list tomorrow and plays the same chords when they load it.
 
@@ -25,6 +29,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 - The site has two pages: the landing page at `/`, whose keyboard plays the chosen mood's chords by itself (without a sound, so a visitor sees what Psanter does before choosing to play; a try at its keys draws arrows to **Start playing**), and the app at `/play/`.
 - A guest can play the demo presets at once, with no account. Saving presets and Ask AI need an account (a username and a password; no email).
 - Played with the computer keys, by clicking or tapping the on-screen keys, or with a MIDI piano (Chrome and Edge).
+- A first visit to the app starts the **guided tour**: four things to do on the real page (pick a mood, press A, play a numbered next chord, record and save MIDI), each finished by doing it. It can be skipped at any moment, the whole page works meanwhile, and **Tour** in the header starts it again.
 - The sound is chosen in the Play panel's Sound menu: Classical piano, Harp and Strings, recordings of real instruments (2 MB, 1.8 MB and 1 MB, served by the page itself), or Synth, made in the browser (Web Audio). The Layer menu beside it adds a second sound under the first, at its own level; both follow the same radar. A preset saves both with the rest of the sound.
 - Psanter is an EASS Part A course project (HIT, 2026–27). The instructor evaluates it in a live demo on 11 Jan 2027 and in a narrated video of about five minutes, so every state (loading, empty, signed out, each failure) must be visible and easy to show.
 - It runs locally with one Docker Compose command, and publicly over HTTPS at https://psanter.duckdns.org, on a free server.
@@ -61,7 +66,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 ## Product Principles
 
-1. **Sound first.** A guest presses a key and hears a fitting chord within seconds. Nothing stands between the page and the first chord.
+1. **Sound first.** A guest presses a key and hears a fitting chord within seconds. Nothing stands between the page and the first chord, the guided tour included: the keys play while it is on.
 2. **Words, not theory.** Every control says what it does to the sound, in everyday words.
 3. **The AI suggests; the player decides.** A suggestion is playable before it is saved, and a failure is explained, never hidden.
 4. **Your presets are yours.** Nothing changes until the player saves, and nobody else can see or change their presets.

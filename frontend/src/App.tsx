@@ -31,6 +31,8 @@ import RetryAlert from "./RetryAlert.tsx";
 import SavePanel from "./SavePanel.tsx";
 import ShapePanel from "./ShapePanel.tsx";
 import ThemeSwitch from "./ThemeSwitch.tsx";
+import Tour from "./Tour.tsx";
+import { useTour, type TakeStage } from "./tour.ts";
 
 // The sound on the table before any preset is loaded: dreamy's starting sound, on
 // the Classical piano, with the pedal up like the first demo preset.
@@ -146,6 +148,10 @@ function App() {
     : loadedId === null || edited
       ? "save"
       : "shape";
+  // The guided tour (tour.ts), and where the recording is, for its last step.
+  const tour = useTour();
+  const [take, setTake] = useState<TakeStage>("none");
+  const tourButton = useRef<HTMLButtonElement>(null);
   const { mode, key, density, spread } = sound;
 
   // The page's accent is the ink of the mood that is playing.
@@ -317,7 +323,17 @@ function App() {
     );
   }
 
+  /** The tour is over, or skipped. Its card goes: if the focus was on it, it moves
+   * to the button that starts the tour again, without scrolling a phone up to it. */
+  function stopTour() {
+    if (document.activeElement?.closest(".tour-card")) {
+      tourButton.current?.focus({ preventScroll: true });
+    }
+    tour.stop();
+  }
+
   function suggested(suggestion: Suggestion) {
+    tour.did("mood"); // a feeling in words is a mood too
     // The AI shapes the chords and how they are played; the instrument stays.
     const preset = onSteps({ ...sound, ...suggestion });
     replace(
@@ -479,6 +495,19 @@ function App() {
             Psanter
           </a>
         </h1>
+        <button
+          ref={tourButton}
+          type="button"
+          className="tour-button"
+          title="Show me around"
+          onClick={tour.start}
+        >
+          {/* A pen's arrow with a loop in it, as the tour draws them. */}
+          <svg viewBox="0 0 20 16" aria-hidden="true">
+            <path d="M1.5 13c4.5 0 8.5-1.6 8.5-5.5 0-2.8-4-2.8-3.7.2.3 2.8 5.2 2.4 11.2-3.7M13.5 3.5l4.2.3-.4 4.2" />
+          </svg>
+          Tour
+        </button>
         <div className="top-right">
           <AccountMenu
             account={account}
@@ -491,6 +520,7 @@ function App() {
               setExpressive(on);
               chooseExpressive(on);
             }}
+            hold={tour.step !== null}
           />
           <ThemeSwitch locked={expressive} />
         </div>
@@ -513,6 +543,7 @@ function App() {
             }
             origin={origin}
             onMood={chooseMood}
+            onChosen={() => tour.did("mood")}
             onSuggestion={suggested}
             onNotice={(text) => say(text)}
             onSignIn={() => {
@@ -522,6 +553,15 @@ function App() {
             onSignedOut={signedOutElsewhere}
             askRequest={askRequest}
             onBack={undo ? backToMySound : undefined}
+          />
+          {/* Not before the keys can play, nor over a problem with the chords. */}
+          <Tour
+            step={playable ? tour.step : null}
+            done={tour.done}
+            played={played}
+            take={take}
+            onNext={tour.next}
+            onStop={stopTour}
           />
           <ShapePanel
             sound={sound}
@@ -567,8 +607,14 @@ function App() {
                 sustainPedal={sound.sustain_pedal}
                 problem={chordMapError}
                 onRetry={askChordMap}
-                onPlay={() => setPlayed(true)}
+                onPlay={(good) => {
+                  setPlayed(true);
+                  tour.did("chord");
+                  if (good) tour.did("next chord");
+                }}
                 onChoice={(change) => shape(change, false)}
+                onTake={setTake}
+                onTakeSaved={() => tour.did("save")}
               />
             )}
           </div>

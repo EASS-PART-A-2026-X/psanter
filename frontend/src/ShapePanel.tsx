@@ -117,7 +117,7 @@ function ShapePanel({
   return (
     <section
       aria-labelledby="shape-heading"
-      className={lit ? "plate lit" : "plate"}
+      className={lit ? "plate shape-plate lit" : "plate shape-plate"}
     >
       <div className="in">
         <div className="sec-head">

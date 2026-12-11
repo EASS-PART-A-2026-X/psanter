@@ -711,11 +711,19 @@ def new_page(browser, frontend_server):
     recordings serves the instruments' recordings: stand-ins unless a test serves
     them some other way, or None for the real files. offer: let the app offer
     expressive mode 20 s after the first click. Only its own tests want that: in
-    any other test that runs long, the note would sit over the header's corner."""
+    any other test that runs long, the note would sit over the header's corner.
+    tour: a first visit, which starts the guided tour; in every other test this
+    browser has seen it."""
     contexts = []
 
-    def make(midi: str = "ok", recordings=serve_stand_ins, offer: bool = False):
-        context = browser.new_context()
+    def make(
+        midi: str = "ok",
+        recordings=serve_stand_ins,
+        offer: bool = False,
+        tour: bool = False,
+        **options,
+    ):
+        context = browser.new_context(**options)
         contexts.append(context)
         page = context.new_page()
         if recordings:
@@ -727,6 +735,8 @@ def new_page(browser, frontend_server):
             page.add_init_script(
                 "localStorage.setItem('psanter-expressive-offered', 'yes')"
             )
+        if not tour:
+            page.add_init_script("localStorage.setItem('psanter-tour', 'seen')")
         return page
 
     yield make
