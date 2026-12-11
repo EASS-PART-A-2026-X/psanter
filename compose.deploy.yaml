@@ -1,7 +1,7 @@
 # Psanter on a server, open to the internet over HTTPS. Compose never loads this
 # file by itself: on the server, .env sets COMPOSE_FILE=compose.yaml:compose.deploy.yaml,
 # so every docker compose command there uses both files, this one on top.
-# The README's Deploy section has every step. On your computer, compose.yaml is enough.
+# docs/deploy.md has every step. On your computer, compose.yaml is enough.
 services:
   # Caddy answers the internet on ports 80 and 443. It gets a free certificate for
   # SITE_ADDRESS from Let's Encrypt and renews it, sends http:// visitors to

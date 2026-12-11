@@ -59,6 +59,7 @@ One key plays a whole chord chosen for the mood, and the keyboard shows which ke
 
 - **Screenshots:**
   - `docs/images/psanter.jpg` shows the current page;
+  - `docs/images/hero.gif` shows the app being played in expressive mode, in four moods, and `feel-light.gif`, `play-light.gif` and `keep-light.gif` the path in the app (all in the README, recorded from the real page; the last three have a `-dark` version each);
   - `docs/images/design-preview.gif` shows the mockup.
 - **Demo presets:** The classic (the piano on its own, closest to a classical piano; every visitor's page opens on it), Soft rain, Late study session, Storm warning (`backend/app/seed.py`).
 - **AI evaluation:** results are in the README's Evaluation section. TestModel baseline 27/30; qwen2.5:7b 83/90 and 82/90.

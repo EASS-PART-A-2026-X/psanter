@@ -1,6 +1,95 @@
-# Test results in detail
+# Testing
 
-The commands are in the README under [Test](../README.md#test). This page records what the checks observed. Unless a row says otherwise, each one is repeated by a browser test in `frontend/tests/`.
+[Back to the README](../README.md)
+
+The short version is in the README: [Test](../README.md#test). This page has every command and what it covers, then what the checks observed.
+
+Every push to `main` and every pull request runs these checks in GitHub Actions (`.github/workflows/ci.yml`), on a fresh machine with no key:
+
+| Check run | What it does |
+|---|---|
+| `test (backend)`, `test (ai-service)` | `uv sync --locked` (it fails if `uv.lock` is stale), ruff, and the tests with `AI_MODEL=test` |
+| `test (frontend)` | oxlint, Prettier and the production build, then ruff and the browser tests in a real Chromium |
+| `compose (the whole stack)` | after all three: `docker compose up --build --wait`, the health checks, Ask AI through nginx, a check that the AI service's port is closed, and the end-to-end browser tests against the stack; then the stack again with `compose.ai-fails.yaml`, where the AI service exits at once: the page and the presets must answer, and Ask AI `503`; the logs if anything fails; always `down -v` |
+| `deploy (behind Caddy, over HTTPS)` | after all three: the stack with `compose.deploy.yaml`, as on the server, for `localhost` (Caddy signs that certificate itself); `http://` must go on to `https://`, the page and the backend answer over HTTPS with the certificate checked, HSTS is sent and HTTP/3 isn't offered, the sign-in cookie is `Secure` and Ask AI works with it; from the machine's own network address only Caddy answers, not 8000, 8080 or 8001; the logs if anything fails; always `down -v` |
+| `audit (known vulnerabilities)` | `uv audit` for each service and `npm audit`; advisory, because a new advisory can appear with no change to the code |
+
+Every action is pinned by its full commit SHA, the workflow can only read the repository, and checkout keeps no token on the machine. To see the results for one commit: `gh run list --commit <sha>`.
+
+## Test everything as a grader would
+
+From the repository root, with everything committed:
+
+```bash
+scripts/clean-checkout.sh   # ends with: Clean checkout OK: <sha>
+```
+
+It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from your copy), copies `.env.example` to `.env`, starts the stack with `docker compose up --build --wait`, checks the health of the page and the backend and that Ask AI answers through nginx, checks that nothing answers on port 8001, runs the end-to-end browser tests against the stack, then stops it and runs every service's tests. Finally it removes the containers, the volume, the images and the folder it made. It takes about 7 minutes. If ports 8000 or 8080 are taken, start it with `BACKEND_PORT=18000 FRONTEND_PORT=18080`; to clone GitHub instead of your folder, with `CLONE_FROM=origin`.
+
+## Test the backend
+
+From `backend/`:
+
+```bash
+uv run pytest                  # 193 passed
+uv run ruff check .            # All checks passed!
+uv run ruff format --check .   # 20 files already formatted
+```
+
+The tests need no running server and no network, and they never touch `backend/data/`. They cover the CRUD rules and their limits, `PATCH`, persistence across a restart, inputs such as `NaN` and broken Unicode, a busy server, CORS, and every chord the chord map can return. Most run signed in; `tests/test_accounts.py` covers the [accounts](accounts.md): signing up, in and out, the limit on sign-ins, what is stored, and that a guest changes nothing and an account touches only its own presets. `tests/test_restart.py` also upgrades a database made by `v1.0.0-rc.1`, and one made before presets saved their sound.
+
+`tests/test_suggest.py` covers Ask AI with the AI service faked by `httpx.MockTransport`: a good answer (returned, not saved), descriptions that never reach the AI, and every row of the [failure table](ask-ai.md#when-ask-ai-fails), including which failures are tried 3 times (and the waits between them) and which exactly once, the time limit for the whole request, and the circuit breaker. Time is a fake clock: the waits are recorded instead of slept, and a fake AI service moves the clock on to say how long it took, so the tests take about a second. `tests/test_contract.py` compares the backend's copy of the contract with `tests/ai_openapi.json`, a snapshot of the schema the AI service publishes. The snapshot is only as fresh as its last update, so after any change to `ai-service/`, regenerate it from the repository root and run the backend tests again:
+
+```bash
+cd ai-service
+uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))" > ../backend/tests/ai_openapi.json
+head -2 ../backend/tests/ai_openapi.json   # { and then "openapi": "3.1.0",
+```
+
+An empty file means the command failed; its error is printed above.
+
+## Test the AI service
+
+From `ai-service/`:
+
+```bash
+uv run pytest                  # 64 passed
+uv run ruff check .            # All checks passed!
+uv run ruff format --check .   # 10 files already formatted
+```
+
+The tests need no key and no network. `tests/conftest.py` sets `ALLOW_MODEL_REQUESTS = False`, so a real model call fails the test instead of costing money, and each test swaps in a fake model: `TestModel`, or a `FunctionModel` that plays a script. They cover the 422s, both of the agent's tools, and the rule the model must follow that no single field can express: a strummed chord's last note must start before its first note has died away, so `strum_ms × (density − 1)` must be at most `ring_s × 1000`. One test has the model break that rule once and then correct itself; in another it never does, and the service answers 502 after its retries. Others drive every failure status of the [failure table](ask-ai.md#when-ask-ai-fails) with a fake model (a model that loops on a tool, answers in plain text, is too slow, or whose provider fails), and check that the usage is logged without the description. `tests/test_guard.py` checks the [guard against prompt injection](security.md): each of 17 instructions written into a description is removed and the feeling beside it kept, 13 feelings that share a word with an instruction reach the model whole, the description can't fake the end of its markers, and the route and the evaluation both go through it. `tests/test_evals.py` keeps the [evaluation](evaluation.md) running and checks that each of its graders tells a wrong answer from a right one.
+
+## Test the frontend
+
+From `frontend/`, after `npm ci`:
+
+```bash
+npm run lint                          # oxlint: prints no problems
+npm run format:check                  # All matched files use Prettier code style!
+npm run build                         # checks the types, then builds into dist/
+uv run playwright install chromium    # downloads the test browser, once
+uv run pytest                         # 279 passed, in 3 to 8 minutes
+uv run ruff check .                   # All checks passed!
+uv run ruff format --check .          # 25 files already formatted
+```
+
+If Google Chrome is installed, you can skip the download and add `--browser-channel chrome` to both `uv run pytest` commands. On Linux or WSL, if the browser reports missing system libraries, run `uv run playwright install-deps chromium` once (it asks for your password).
+
+`uv run pytest` needs no running servers. A real Chromium opens the real page against the real backend, which the tests start themselves on ports 5183 and 8010 (plus 5184 and 8011), with a new database for every test. The Ask AI tests that need the AI service start it on port 8012, always with `TestModel`. Those ports must be free; your own servers on 5173, 8000 and 8001, and your presets, are left alone.
+
+The test files cover the landing page, the guided tour, expressive mode and its note, saving and loading presets, the four states, the one sound on the table (moods, undo, the reset, the key piano, the "?" notes, the lit panel), the radar, which chord each key plays, the Sound and Layer menus and the piano's, harp's and strings' recordings, press strength and MIDI, recording a take and the files it saves, the output level, attempts to break the keyboard, wrong backend addresses (including a page built for Docker, behind its own server), Ask AI with the AI service running, stopped or answering badly, accounts and the guest view, and the rule that only `api.ts` talks to the network. What each file checks, and what the checks observed, is in [docs/testing.md](testing.md).
+
+### End-to-end test
+
+Start all three services first ([Run](../README.md#run)). Then, from `frontend/`:
+
+```bash
+uv run pytest e2e --base-url http://localhost:5173   # 2 passed, against the servers run by hand
+uv run pytest e2e --base-url http://localhost:8080   # 2 passed, against docker compose
+```
+
+Each test first creates an account named `e2e-` and 8 random letters, through the page. The first saves the sound on the table as a preset, checks its ticket is listed, reloads and checks it is still there, then deletes it. The second asks the AI for a preset, checks that its sound is on the table, and checks that nothing was saved. Each ends by deleting its account through the page, so your real database is left as it was. If the app isn't ready, it stops with one sentence, using the page's own message when there is one.
 
 ## The test files
 
@@ -177,3 +266,25 @@ Trying to break the keyboard, in `frontend/tests/test_stress.py`:
 | The chords fail to load while a piano is connected | the piano stays connected and plays nothing until the chords come back |
 
 Two more cases are only in `frontend/tests/test_presets.py`, because a hand is too slow for the first and the second needs many presets: three clicks on **Save** in the same instant store one preset, and with more than 100 presets the list still shows every one, including a new one.
+
+## Checks by hand, with the sentences the page showed
+
+These were done in a browser with both servers running before the automated tests existed, on the EX2 page, which had a form for each preset and typed number fields. The redesign replaced the forms with the Save panel and the fields with the radar, which can't go past a limit; the tests now repeat what still applies.
+
+| Check | What the page shows | Backend log |
+|---|---|---|
+| Add "Sunday morning" (hopeful, G) | "Added Sunday morning." and the preset in the list; still there after a reload | `POST /presets` 201 |
+| Open it, set Density to 6, **Save changes** | "Saved Sunday morning."; still 6 after a reload | `PATCH /presets/4` 200 |
+| Open it, **Delete** | "Deleted Sunday morning."; gone from `curl -sS localhost:8000/presets` too | `DELETE /presets/4` 204 |
+| Add with a name of only spaces | "Give the preset a name before saving." | no new line: nothing was sent |
+| Add with an empty name | The browser marks the field and sends nothing | no new line |
+| Type 12312 in Space | The field is outlined in red while typing. When the cursor leaves it, it becomes 100, with the note "12312 is too high: set to 100." | no new line |
+| Type 0, 4.5 or nothing in Density | It becomes 1 ("0 is too low: set to 1."), 5 ("4.5 was rounded to 5.") or the value it had ("It can't be empty: put back.") | no new line |
+| Type Density 9 and click **Add preset** at once | The preset is saved with Density 6, never 9 | `POST /presets` 201 |
+| Type Space 12312 and press Enter in the field | The browser refuses and sends nothing | no new line |
+| Send Density 9 anyway, past both frontend checks (with the browser's dev tools) | "Please fix: density: Input should be less than or equal to 6", and the form keeps what was typed | `POST /presets` 422 |
+| Add a preset named `<b>b</b>[prize](http://e.co)` | The name exactly as typed: no bold text and no link | `POST /presets` 201 |
+| Delete a preset with curl, then **Save changes** on it in the page | "That preset was deleted, maybe in another tab. Save the sound as a new preset to keep it." The list reloads by itself, so the ticket goes | `PATCH` 404 |
+| Stop the backend, then **Save changes** | "No reply from the backend, so the preset may or may not have been saved. Look for it in the list before you try again." The page tries to reload the list, and says it can't reach the backend | none |
+
+Where a rule is checked today: `SavePanel.tsx` checks for an empty name before any request, and the radar keeps every number inside its limits; the backend checks everything and is the only one that counts, because curl skips the page.

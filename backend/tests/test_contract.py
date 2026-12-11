@@ -2,7 +2,7 @@
 
 ai_openapi.json is a snapshot of the AI service's OpenAPI schema. It is only as
 fresh as its last regeneration: after every change to ai-service/, run the command
-in the README (Test the backend) and commit the new file."""
+in docs/testing.md (Test the backend) and commit the new file."""
 
 import json
 from pathlib import Path
