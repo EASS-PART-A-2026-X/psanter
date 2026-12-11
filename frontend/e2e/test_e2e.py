@@ -33,7 +33,7 @@ def open_the_app(page: Page, base_url: str | None) -> None:
     if not reached:
         pytest.fail(
             f"Nothing answers at {base_url}. Start the backend and the frontend "
-            "first (see Run and Run the frontend in the README).",
+            "first (see Run in the README).",
             pytrace=False,
         )
     loaded = page.get_by_role("list", name="Presets")
