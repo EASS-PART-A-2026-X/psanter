@@ -1175,7 +1175,7 @@ kbd {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  z-index: 30;
+  z-index: 38; /* over the tour's card too */
   width: min(340px, calc(100vw - 32px));
   display: grid;
   gap: 12px;

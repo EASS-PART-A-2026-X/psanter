@@ -1,0 +1,567 @@
+/* The guided tour (Tour.tsx): its button in the header, its card, the paper that
+   fades the rest of the page, and the pen's arrow to the part to press. On a wide
+   screen the card lies exactly over the Shape panel, the one panel the tour doesn't
+   use, so nothing on the page moves. On a narrower one it is a sheet at the bottom
+   of the window. */
+
+.tour-button {
+  gap: 7px;
+  min-height: 35px;
+  padding: 0 12px 0 10px;
+  border-width: 1.5px;
+  margin-right: auto; /* beside the name; the account and the theme stay right */
+}
+
+.tour-button svg {
+  width: 20px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ----- The light: the rest of the page fades into its paper ----- */
+
+/* Its parts are placed on the page, so it takes no row of the panels' grid. */
+.tour-light {
+  display: contents;
+}
+
+.tour-bright {
+  position: absolute;
+  z-index: 35; /* over the page, under the card, the account panel and messages */
+  pointer-events: none; /* only paint: the whole page still works */
+  /* One shadow, wider than any page, is everything outside the bright part. */
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg) 72%, transparent);
+  transition:
+    left 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    top 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: tour-dim 320ms ease-out;
+}
+
+@keyframes tour-dim {
+  from {
+    opacity: 0;
+  }
+}
+
+.tour-point {
+  position: absolute;
+  z-index: 35;
+  pointer-events: none;
+  outline: 3px solid var(--accent);
+  /* A dark line inside it: on an ivory key, a pale night ink needs an edge. */
+  box-shadow: inset 0 0 0 1.5px var(--kb-frame);
+}
+
+.tour-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 37; /* it starts at the card's edge */
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* Seen once, the arrow has done its work: the frame stays. */
+  animation: tour-fade 400ms ease-in 3200ms forwards;
+}
+
+.tour-arrow path {
+  stroke-dasharray: 1;
+  animation: tour-draw 620ms cubic-bezier(0.55, 0, 0.25, 1) 320ms both;
+}
+
+.tour-arrow .head {
+  animation-duration: 150ms;
+  animation-delay: 880ms;
+}
+
+/* The menu it pointed to is open: the arrow would lie over the moods. */
+.hero:has(.mm.open) ~ .tour-light .tour-arrow {
+  display: none;
+}
+
+@keyframes tour-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+
+  1% {
+    opacity: 1;
+  }
+}
+
+@keyframes tour-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ----- The card ----- */
+
+.tour-card {
+  z-index: 36;
+  display: grid; /* its paper fills the frame, as tall as the Mood panel beside it */
+  background: var(--accent);
+  animation: tour-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tour-card > .in {
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+
+@keyframes tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.tour-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 0;
+}
+
+.tour-say {
+  display: grid;
+  gap: 10px;
+}
+
+.tour-say h2 {
+  font: 800 clamp(32px, 3vw, 42px)/1 var(--font-cond);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.tour-say p {
+  max-width: 30ch;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.tour-steps {
+  display: flex;
+  gap: 10px;
+  margin-right: auto;
+  padding-left: 2px;
+}
+
+.tour-steps i {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+.tour-steps i[data-state] {
+  border-color: var(--accent);
+}
+
+.tour-steps i[data-state="now"] {
+  scale: 1.35;
+}
+
+.tour-steps i[data-state="done"] {
+  background: var(--accent);
+}
+
+.tour-next {
+  --sink: 3px 3px;
+  min-width: 92px;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
+.tour-next:hover:not(:disabled) {
+  background: var(--ink);
+  box-shadow: 4px 4px 0 var(--accent);
+}
+
+.tour-next:active {
+  box-shadow: none;
+}
+
+.tour-closing {
+  grid-column: 1 / -1;
+  gap: 14px;
+}
+
+.tour-closing ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-closing li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 16px;
+}
+
+.tour-closing li > span {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.tour-closing strong {
+  font: 800 18px/1 var(--font-cond);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tour-closing svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.tour-closing .full {
+  fill: var(--accent);
+  stroke: none;
+}
+
+/* ----- The pictures ----- */
+
+.tour-art {
+  display: block;
+  width: 100%;
+  max-height: 210px;
+  overflow: visible;
+}
+
+.art-ink {
+  fill: var(--kb-frame);
+}
+
+.art-white {
+  fill: var(--key-w);
+}
+
+.art-lit {
+  fill: var(--accent);
+  opacity: 0;
+  animation: art-light 600ms ease-out var(--after) 2 backwards;
+}
+
+/* The first chord stays lit: that is what the picture rests on. */
+.art-lit.first {
+  opacity: 1;
+}
+
+@keyframes art-light {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  70% {
+    opacity: 1;
+  }
+}
+
+.art-paper,
+.art-sheet {
+  fill: var(--bg);
+}
+
+.art-sheet {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* The small piano's frame and the computer keys are dark in both themes. */
+.art-cap .art-ink {
+  fill: var(--ink);
+}
+
+.art-number,
+.art-letter {
+  text-anchor: middle;
+  font: 800 13px var(--font-cond);
+  fill: var(--key-ink-inv);
+}
+
+.art-letter {
+  font-size: 23px;
+  fill: var(--ink);
+}
+
+.art-cap {
+  animation: art-press 600ms ease-out var(--after) 2 backwards;
+}
+
+@keyframes art-press {
+  20%,
+  60% {
+    transform: translateY(5px);
+  }
+}
+
+.art-tap {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: art-tap 900ms ease-out 400ms 2 backwards;
+}
+
+@keyframes art-tap {
+  0% {
+    scale: 1.8;
+    opacity: 0;
+  }
+  35% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+.art-mood {
+  --ti: var(--tl);
+  font-size: 21px;
+}
+
+.art-mood text {
+  fill: var(--ink);
+}
+
+.art-mood path {
+  fill: var(--ti);
+}
+
+.art-chosen {
+  fill: color-mix(in oklab, var(--accent) 24%, transparent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.art-pointer {
+  fill: var(--ink);
+  stroke: var(--bg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.art-chosen,
+.art-pointer {
+  animation: art-choose 1800ms cubic-bezier(0.65, 0, 0.35, 1) 300ms 2 backwards;
+}
+
+/* Down the menu one mood at a time: each row is 35 high, and it ends on the third. */
+@keyframes art-choose {
+  0%,
+  20% {
+    transform: translateY(-70px);
+  }
+  40%,
+  60% {
+    transform: translateY(-35px);
+  }
+  80% {
+    transform: none;
+  }
+}
+
+.art-line {
+  stroke: var(--rule-soft);
+  stroke-width: 1;
+}
+
+.art-note {
+  fill: var(--accent);
+}
+
+.art-red {
+  fill: var(--danger);
+}
+
+.art-head {
+  stroke: var(--danger);
+  stroke-width: 2.5;
+}
+
+.art-file {
+  font: 700 15px var(--font-cond);
+  letter-spacing: 0.06em;
+  fill: var(--ink);
+}
+
+/* The notes appear as the recording's line passes over them. */
+.art-roll {
+  animation: art-roll 2200ms linear 300ms 2 backwards;
+}
+
+.art-head {
+  animation: art-head 2200ms linear 300ms 2 backwards;
+}
+
+@keyframes art-roll {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes art-head {
+  from {
+    transform: translateX(-204px);
+  }
+}
+
+.art-check {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stamp 320ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.art-check rect {
+  fill: var(--accent);
+}
+
+.art-check path {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 8;
+  stroke-linecap: square;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .art-mood {
+    --ti: var(--td);
+  }
+}
+
+:root[data-theme="dark"] .art-mood,
+html[data-expressive] .art-mood {
+  --ti: var(--td);
+}
+
+/* ----- Where the card goes ----- */
+
+/* Beside the Mood panel, over the Shape panel: that one waits out of sight, so no
+   key press or screen reader can end up behind the card. */
+@media (min-width: 981px) {
+  .tour-card {
+    grid-area: 1 / 2;
+  }
+
+  .top-row:has(.tour-card) > .hero {
+    grid-area: 1 / 1;
+  }
+
+  .top-row:has(.tour-card) > .shape-plate {
+    grid-area: 1 / 2;
+    visibility: hidden;
+  }
+}
+
+/* A sheet at the bottom of the window. The page gets room to scroll past it, and
+   messages move up, out of its way. */
+@media (max-width: 980px) {
+  .tour-card {
+    position: fixed;
+    inset: auto 0 calc(8px + env(safe-area-inset-bottom, 0px));
+    width: min(600px, calc(100% - 16px));
+    margin-inline: auto;
+  }
+
+  .tour-card > .in {
+    gap: 8px;
+    padding: 12px 14px 14px 18px;
+  }
+
+  .tour-body {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .tour-say {
+    gap: 4px;
+  }
+
+  .tour-say h2 {
+    font-size: 25px;
+  }
+
+  .tour-say p {
+    max-width: none;
+    font-size: 15px;
+  }
+
+  .tour-closing {
+    gap: 10px;
+  }
+
+  .tour-closing ul {
+    gap: 6px;
+  }
+
+  .tour-closing li {
+    font-size: 14px;
+  }
+
+  /* The open mood menu is what the player is reading: it goes over the sheet. */
+  .hero:has(.mm.open) .hero-bar {
+    z-index: 37;
+  }
+
+  .wrap:has(.tour-card) {
+    padding-bottom: 240px;
+  }
+
+  html:has(.tour-card) {
+    scroll-padding-bottom: 220px;
+  }
+
+  .wrap:has(.tour-card) .toast {
+    top: 10px;
+    bottom: auto;
+    animation-name: toast-down;
+  }
+}
+
+/* Less motion: every picture rests on its last frame, and the arrow is there at
+   once. It still fades, which moves nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .tour-card,
+  .tour-bright,
+  .tour-arrow path,
+  .tour-art * {
+    animation: none !important;
+  }
+}

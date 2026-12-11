@@ -25,6 +25,7 @@ import {
   wakeAudio,
 } from "./sound.ts";
 import type { SoundSettings, Voice } from "./sound.ts";
+import type { TakeStage } from "./tour.ts";
 
 const LOWEST_OCTAVE = 2;
 const HIGHEST_OCTAVE = 5;
@@ -87,10 +88,15 @@ type Props = {
   problem: string | null;
   /** Ask for the chords again, after a problem. */
   onRetry: () => Promise<unknown>;
-  /** A chord was played: the page moves on from "Play" as the next step. */
-  onPlay?: () => void;
+  /** A chord was played: the page moves on from "Play" as the next step. `good`:
+   * it was one of the good next chords after the one before. */
+  onPlay?: (good: boolean) => void;
   /** The Sound or Layer menu changed the sound on the table. */
   onChoice: (change: Partial<Choice>) => void;
+  /** Where the player's recording is, each time that changes. */
+  onTake?: (stage: TakeStage) => void;
+  /** The player saved a take to a file. */
+  onTakeSaved?: () => void;
 };
 
 /** The piano: plays the chord map's chord for each key, from the mouse, the
@@ -103,6 +109,8 @@ function Keyboard({
   onRetry,
   onPlay,
   onChoice,
+  onTake,
+  onTakeSaved,
 }: Props) {
   const phone = useMedia(PHONE);
   const tablet = useMedia(TABLET);
@@ -152,7 +160,10 @@ function Keyboard({
       pressed,
       count: (before?.count ?? 0) + 1,
     }));
-    onPlay?.();
+    const good =
+      last !== null &&
+      chordOf(last.pressed).next_chords.some((next) => next.press === pressed);
+    onPlay?.(good);
     return true;
   }
 
@@ -323,7 +334,7 @@ function Keyboard({
       {problem && <RetryAlert message={problem} onRetry={onRetry} />}
       {/* Room for the line from the start, so the keys never move when the
           first chord is named. */}
-      <div className="kb-say">
+      <div className="kb-say" data-tour="readout">
         <p className="readout" role="status" hidden={problem !== null}>
           {lastChord === null || last === null ? (
             <span className="idle-hint">
@@ -366,6 +377,7 @@ function Keyboard({
 
       <div
         className="keys"
+        data-tour="keys"
         role="group"
         aria-label={`Piano keys, ${plainName(firstShown)} to ${plainName(lastShown)}`}
         hidden={problem !== null}
@@ -387,6 +399,7 @@ function Keyboard({
               key={note}
               type="button"
               tabIndex={-1} // played with the mouse or the letter keys, not Tab
+              data-tour={note === lowestLetterNote ? "first-key" : undefined}
               className={`key ${black ? "black" : "white"} ${state} ${nextNumber ? "next" : ""}`}
               style={
                 {
@@ -412,7 +425,11 @@ function Keyboard({
               onPointerCancel={release}
               onLostPointerCapture={release}
             >
-              {nextNumber && <span className="next-number">{nextNumber}</span>}
+              {nextNumber && (
+                <span className="next-number" data-tour={`next-${nextNumber}`}>
+                  {nextNumber}
+                </span>
+              )}
               {/* The computer key that plays it, or else the C's name. A touch
                   screen has no letter keys: it shows the C's name only. */}
               <span className="key-label">
@@ -476,7 +493,7 @@ function Keyboard({
           </span>
         </div>
 
-        <RecordControl />
+        <RecordControl onTake={onTake} onSaved={onTakeSaved} />
       </div>
     </div>
   );

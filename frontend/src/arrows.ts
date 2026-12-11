@@ -1,7 +1,9 @@
-// The arrows a try at the landing keyboard draws to Start playing: where each
-// one goes, worked out as SVG path data. ArrowsToStart.tsx draws them.
+// Hand-drawn ink arrows: where each one goes, worked out as SVG path data. On the
+// landing page, a try at the keyboard draws three to Start playing
+// (ArrowsToStart.tsx); in the app, the tour's card draws one to the part it is
+// about (Tour.tsx).
 
-/** A point or a box on the landing page, in px from the page's top-left corner. */
+/** A point or a box on a page, in px from the page's top-left corner. */
 export type Spot = { x: number; y: number };
 export type Box = Spot & { width: number; height: number };
 

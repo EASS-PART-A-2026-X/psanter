@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LONGEST_TAKE_S, Recorder, midiFile, wavOf } from "./recorder.ts";
 import type { Take } from "./recorder.ts";
+import type { TakeStage } from "./tour.ts";
 
 type State =
   | { kind: "idle" }
@@ -35,9 +36,16 @@ function download(file: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(address), 10_000); // after the browser has it
 }
 
+type Props = {
+  /** Where the recording is, each time that changes. */
+  onTake?: (stage: TakeStage) => void;
+  /** The take was saved to a file. */
+  onSaved?: () => void;
+};
+
 /** Record what is played, then save it as a sound file or a MIDI file, or discard
  * it. The take never leaves the browser: nothing is sent to the backend. */
-function RecordControl() {
+function RecordControl({ onTake, onSaved }: Props) {
   const recorder = useRef<Recorder | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [now, setNow] = useState(0); // performance.now(), for the running time
@@ -103,6 +111,13 @@ function RecordControl() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording]);
 
+  const stage = busy ? "recording" : state.kind === "take" ? "ready" : "none";
+  useEffect(() => {
+    onTake?.(stage);
+    // Only when the stage changes, not each time the page hands over a new function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
   // Leaving the page would lose a take that is recording or not saved yet: the
   // browser asks first.
   const unsaved = recording || (state.kind === "take" && !state.saved);
@@ -118,6 +133,7 @@ function RecordControl() {
     // The take as it is now: a WAV file can finish after Discard was pressed.
     setState((now) => (now.kind === "take" ? { ...now, saved: true } : now));
     setSay(`Saved ${name}.`);
+    onSaved?.();
   }
 
   // A long take's WAV file takes a few seconds to make, so the page says so and the
@@ -135,12 +151,18 @@ function RecordControl() {
   }
 
   return (
-    <div className="recorder" role="group" aria-label="Record what you play">
+    <div
+      className="recorder"
+      role="group"
+      aria-label="Record what you play"
+      data-tour="recorder"
+    >
       {state.kind !== "take" ? (
         <>
           <button
             type="button"
             className="rec-button"
+            data-tour="record"
             data-recording={busy || undefined}
             disabled={state.kind === "stopping"}
             onClick={() => (recording ? void stop() : record())}
@@ -170,6 +192,7 @@ function RecordControl() {
           )}
           <button
             type="button"
+            data-tour="save-midi"
             onClick={() =>
               save(
                 new Blob([midiFile(state.take.notes, "Psanter take")], {

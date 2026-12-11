@@ -84,7 +84,7 @@ function NextChordNotes({ next, centerOf, nameOf }: Props) {
   const middles = width > 0 ? placeNotes(keys, width, noteWidth) : keys;
 
   return (
-    <div className="next-notes">
+    <div className="next-notes" data-tour="next">
       <svg className="next-lines" aria-hidden="true" width={width} height={TOP}>
         {next.map(
           (chord, i) =>
