@@ -624,45 +624,6 @@
   text-transform: uppercase;
 }
 
-.l-facts {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.l-facts li {
-  position: relative;
-  max-width: 72ch;
-  padding-left: 22px;
-  font-size: 16px;
-}
-
-/* A brass diamond before each line, as on the app's preset tag. */
-.l-facts li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 0.62em;
-  width: 7px;
-  height: 7px;
-  rotate: 45deg;
-  background: var(--brass);
-}
-
-.l-facts code {
-  padding: 1px 6px;
-  white-space: nowrap; /* a command reads as one piece, never broken at "--" */
-  background: var(--panel-2);
-  font:
-    14px ui-monospace,
-    "Cascadia Mono",
-    Menlo,
-    Consolas,
-    monospace;
-}
-
 /* ----- The close ----- */
 
 .l-close {

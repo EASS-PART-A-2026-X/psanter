@@ -352,25 +352,6 @@ function Landing() {
               </span>
             </li>
           </ol>
-          <ul className="l-facts">
-            <li>
-              One command starts all three on any computer with Docker:{" "}
-              <code>docker compose up --build</code>
-            </li>
-            <li>
-              On 7 Dec 2026, Gemini passed all 30 of the evaluation's checks on
-              Ask AI's answers.
-            </li>
-            <li>
-              On every pull request, CI runs the tests of all three services,
-              and the page's tests run in a real browser.
-            </li>
-            <li>
-              The site runs over HTTPS on a free server. Psanter is a course
-              project for EASS Part A (HIT, 2026–27), and its code is on GitHub,
-              private to the course.
-            </li>
-          </ul>
         </section>
 
         <section className="l-close" aria-labelledby="close-heading">
@@ -394,6 +375,7 @@ function Landing() {
       </main>
 
       <footer className="l-foot">
+        <p>A student project for EASS Part A at HIT, 2026–27.</p>
         <p>
           The piano is the Salamander Grand Piano by Alexander Holm (CC BY 3.0).
           The harp and the strings are from VSCO 2: Community Edition by

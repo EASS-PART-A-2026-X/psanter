@@ -32,6 +32,8 @@ related_targets: ["frontend/index.html","frontend/src/landing/landing.css"]
 - **Its keys don't play:** a click on one, or one of the app's letter keys, draws thin arrows from it to **Start playing**.
 - **Create an account** and **Sign in** open a window on this page, and lead into the app signed in.
 
+**Changed by the owner on 12 Dec 2026.** "How it's built" keeps only the three services: the four facts under them (Docker, the evaluation, CI, the course) read as a course report on a page for players. The evaluation and CI stay in the README; one line in the footer says it is a student project for EASS Part A at HIT.
+
 ## Direction contract
 
 THESIS: The poster is the instrument. The first screen ends in a real keyboard that plays a whole chord per key in the mood shown, so the visitor hears Psanter before reading about it. It refuses the category's split hero with a screenshot over a row of feature cards.
