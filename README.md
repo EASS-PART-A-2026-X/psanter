@@ -1,6 +1,6 @@
 # Psanter
 
-**Find the start of a song when you don't know music theory.** Pick a feeling, and every key plays a whole chord that fits, with the good next chords marked on the keyboard. When something sounds nice, record it and save it as MIDI: the blueprint of a track, ready for your music program.
+**Ideas for your next track, found by ear, not by theory.** Pick a mood, or describe a feeling and let the AI pick, and every key plays a whole chord that fits, with the good next chords marked. When something sounds nice, record it and save it as MIDI: the blueprint of a track, ready for your music program.
 
 <p align="center">
   <a href="https://psanter.duckdns.org/play/">
