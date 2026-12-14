@@ -351,12 +351,22 @@ function startVoice(
   return voice;
 }
 
+/** The order an arpeggio plays a chord in: up from the lowest note, then back down
+ * to it, without playing the top note twice. C E G becomes C E G E C. */
+export function arpeggioOf(notes: number[]): number[] {
+  const up = [...notes].sort((a, b) => a - b);
+  return [...up, ...up.slice(0, -1).reverse()];
+}
+
 /** Start every note of a chord. Returns the voices, to release them later.
- * `strength` is how hard the key was hit, 1 to 127. */
+ * `strength` is how hard the key was hit, 1 to 127. `arpeggio`: the strum goes up
+ * and back down, instead of only up. With Strum at 0 there is no strum, so the
+ * notes sound together either way. */
 export function playChord(
   notes: number[],
   rawSettings: SoundSettings,
   strength: number = NORMAL_STRENGTH,
+  arpeggio: boolean = false,
 ): Voice[] {
   const context = audio();
   const settings = safe(rawSettings);
@@ -383,9 +393,11 @@ export function playChord(
     ["main", main, 1 / Math.sqrt(1 + mix * mix)],
   ];
   if (layer) parts.push(["layer", layer, mix / Math.sqrt(1 + mix * mix)]);
-  // strum_ms: each note starts that much later than the one below it.
+  // strum_ms: each note starts that much later than the one before it: up the
+  // chord, or for an arpeggio up and back down.
+  const order = arpeggio && settings.strum_ms > 0 ? arpeggioOf(notes) : notes;
   const voices = parts.flatMap(([part, sound, weight]) =>
-    notes.map((note, index) =>
+    order.map((note, index) =>
       startVoice(
         context,
         note,

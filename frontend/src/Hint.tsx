@@ -1,4 +1,10 @@
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 
 type Props = {
   /** The description's id: the field points at it with aria-describedby. */
@@ -14,11 +20,33 @@ type Props = {
  * reader. It stays open while the pointer is over it, and Escape closes it. */
 function Hint({ id, label, children }: Props) {
   const [open, setOpen] = useState(false);
+  const hint = useRef<HTMLSpanElement>(null);
+
+  // A tap anywhere else closes it. Blur isn't enough: Safari on an iPhone
+  // doesn't move the focus to a tapped button, so it would never lose it.
+  useEffect(() => {
+    if (!open) return;
+    function elsewhere(event: PointerEvent) {
+      if (!hint.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", elsewhere);
+    return () => document.removeEventListener("pointerdown", elsewhere);
+  }, [open]);
+
+  // Hover is for a mouse. A finger enters the "?" and leaves it again in the
+  // same tap, which would close the description the moment the tap opens it.
+  function hover(on: boolean) {
+    return (event: ReactPointerEvent) => {
+      if (event.pointerType === "mouse") setOpen(on);
+    };
+  }
+
   return (
     <span
+      ref={hint}
       className="hint"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onPointerEnter={hover(true)}
+      onPointerLeave={hover(false)}
     >
       <button
         type="button"
@@ -28,7 +56,6 @@ function Hint({ id, label, children }: Props) {
         aria-expanded={open}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        // A tap opens it (a tap elsewhere closes it again, through blur).
         onClick={() => setOpen(true)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && open) {

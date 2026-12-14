@@ -26,7 +26,7 @@
   </tr>
   <tr>
     <td valign="top"><b>1. Feel.</b> Pick one of nine moods, or write "rainy night, a bit sad" and let the AI turn it into a sound.</td>
-    <td valign="top"><b>2. Play.</b> Press <kbd>A</kbd> for a whole chord. Then follow the numbers: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> are good next chords.</td>
+    <td valign="top"><b>2. Play.</b> Press <kbd>A</kbd> for a whole chord. Then follow the numbers: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> are good next chords. <kbd>B</kbd> plays each one as an arpeggio, up and back down.</td>
     <td valign="top"><b>3. Keep.</b> Record it and save it as MIDI or audio. Sign in to keep the sound itself as a preset.</td>
   </tr>
 </table>
@@ -120,7 +120,7 @@ No test needs a key, a network or a real model.
 |---|---|---|
 | `backend/` | `uv run pytest` | 193 passed |
 | `ai-service/` | `uv run pytest` | 64 passed |
-| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 295 passed, in a real browser (3 to 9 minutes) |
+| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 305 passed, in a real browser (3 to 9 minutes) |
 | `frontend/`, with the stack running | `uv run pytest e2e --base-url http://localhost:8080` | 2 passed, from the page to the database |
 | the repository root | `scripts/clean-checkout.sh` | everything above on a fresh clone, ending with `Clean checkout OK` |
 

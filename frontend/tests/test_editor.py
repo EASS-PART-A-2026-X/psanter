@@ -3,7 +3,7 @@ What changes it, what may be undone, and how the page shows where it came from."
 
 import re
 
-from conftest import DEMOS, App, leaving_asks
+from conftest import DEMOS, App, leaving_asks, signed_in
 from playwright.sync_api import expect
 
 # The eight numbers and the pedal, by field name.
@@ -213,6 +213,31 @@ def test_a_hint_shows_on_focus_and_hover_and_escape_closes_it(app):
     expect(app.pedal()).to_have_accessible_description(
         "Keeps the notes ringing after you let go of a key."
     )
+
+
+def test_a_tapped_hint_stays_open_until_a_tap_elsewhere(new_page, backend):
+    # A finger enters the "?" and leaves it again in the same tap: hover is for a
+    # mouse, or the description would close the moment it opens.
+    page = new_page(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    app = App(signed_in(page, backend), backend).open()
+    pedal_tip = app.shape.locator("#pedal-hint")
+    app.shape.get_by_role("button", name="About Pedal").tap()
+    app.page.wait_for_timeout(300)
+    assert pedal_tip.is_visible()
+    app.shape.locator("#shape-heading").tap()  # a tap anywhere else closes it
+    expect(pedal_tip).to_be_hidden()
+    # Safari on an iPhone doesn't move the focus to a tapped button, so it can't
+    # lose it either: the tap elsewhere has to close the description by itself.
+    about_key = app.shape.get_by_role("button", name="About Key")
+    about_key.evaluate("b => b.addEventListener('mousedown', e => e.preventDefault())")
+    about_key.tap()
+    expect(app.shape.locator("#key-hint")).to_be_visible()
+    assert not about_key.evaluate("b => b === document.activeElement")
+    app.shape.locator("#shape-heading").tap()
+    expect(app.shape.locator("#key-hint")).to_be_hidden()
+    assert app.errors == []
 
 
 def test_the_next_step_lights_its_panel(app):

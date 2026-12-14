@@ -65,6 +65,7 @@ related_targets: []
 - **The guided tour** (11 Dec 2026): four things to do on the real page, at the first visit or from **Tour** beside the name.
 - **One mood turns into the next** (11 Dec 2026), in expressive mode: the lights travel, the patterns and colours fade.
 - **The key with the arrow keys** (11 Dec 2026): two small boxes beside the Key label, without words, and a tip that shows once for 3 seconds.
+- **The arpeggio** (14 Dec 2026): a pressed toggle in the Play panel's tools row, after Layer, and the B key. The strum goes up the chord and back down, as far apart as Strum sets; at Strum 0 the switch is greyed out. The browser keeps the choice; a preset doesn't.
 
 ## Direction contract
 
