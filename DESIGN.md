@@ -340,6 +340,9 @@ At the right end of the Key label's row, two boxes drawn like the arrow keys of 
 
 Their tip shows once, for 3 seconds, 8 s after the first click or key press: the sentence "Change the key with" and the two keys, on paper with a 2px ink edge, its point on the boxes. It rises 6px as it comes (260ms) and its two keys press themselves in turn, twice. With reduced motion it only appears and goes. It takes neither the focus nor the mouse.
 
+### Arpeggio Switch (app)
+In the Play panel's tools row, after Layer: ARPEGGIO, a plain button in the buttons' block letters that fills with ink while it is on, like any pressed toggle. Just the word and its "?", so the whole row still fits on one line at 1280 by 720. At Strum 0 it is greyed out like any disabled button, with the not-allowed pointer instead of the waiting one, since nothing is loading. The "?" says what it does and that the B key does the same; it opens above the button, from its left edge, because the panel's cut corners would clip one opening below the panel's last row.
+
 ### Guided Tour (app)
 **Tour**, a 35px button with a small looped pen arrow, sits beside the name in the header. The tour itself is three things:
 - **The card**, a plate framed in the mood ink. Above 980px it lies exactly over the Shape plate, the one the tour doesn't use, so nothing on the page moves. Below that it is a sheet at the bottom of the window, up to 600px wide. Left, a picture; right, a title (Barlow Condensed 800, 32 to 42px, 25px on the sheet) and one sentence. Under them four small diamonds (the step you are on is outlined larger, a finished one filled), **Skip the tour** as an underlined link and **Next** as a main action.

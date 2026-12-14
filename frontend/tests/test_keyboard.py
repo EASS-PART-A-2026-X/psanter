@@ -271,7 +271,7 @@ def test_octave_buttons_move_the_letter_keys(app):
     # The same, said for a screen reader, which can't see the letters.
     expect(app.kb.locator(".octave .sr-only")).to_have_text(
         "The letter keys A to ; play C3 to E4. The number keys 1, 2 and 3 play"
-        " the good next chords."
+        " the good next chords, and B turns the arpeggio on and off."
     )
     app.focus_page()
     app.press("a")

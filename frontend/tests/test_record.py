@@ -267,6 +267,17 @@ def test_a_strum_and_the_pedal_are_in_the_timing(app):
         assert off - on == pytest.approx(1.006, abs=0.01)  # attack 6 ms + ring 1 s
 
 
+def test_an_arpeggio_is_in_the_timing(app):
+    # Strum 100 ms: each note 96 ticks after the one before, up and back down.
+    app.play_sound(**CHORD, strum=100)
+    app.kb.get_by_role("button", name="Arpeggio", exact=True).click()
+    take(app, "a", hold_ms=100, after_ms=1000)
+    notes = notes_of(read_midi(saved(app, "Save MIDI")[1]))
+    assert [n[0] for n in notes] == [60, 64, 67, 64, 60]
+    starts = [round((n[2] - notes[0][2]) * TICKS_PER_SECOND) for n in notes]
+    assert starts == [0, 96, 192, 288, 384]
+
+
 def test_the_wav_file_holds_what_was_heard(app):
     app.play_sound(**CHORD)
     button(app, "Record").click()

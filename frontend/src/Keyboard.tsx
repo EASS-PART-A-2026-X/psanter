@@ -12,6 +12,7 @@ import {
   plainName,
   useMedia,
 } from "./pianoKeys.ts";
+import Hint from "./Hint.tsx";
 import type { Choice } from "./instruments.ts";
 import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
@@ -25,6 +26,7 @@ import {
   wakeAudio,
 } from "./sound.ts";
 import type { SoundSettings, Voice } from "./sound.ts";
+import { read, write } from "./storage.ts";
 import type { TakeStage } from "./tour.ts";
 
 const LOWEST_OCTAVE = 2;
@@ -46,6 +48,12 @@ const NEXT_CHORD_KEYS: Record<string, number> = {
   Numpad2: 1,
   Numpad3: 2,
 };
+
+// B turns the arpeggio on and off: B for "broken chord", the other name for an
+// arpeggio. It is on the bottom row, away from the letters that play keys. The
+// choice is this browser's, like the colour theme: a preset doesn't save it.
+const ARPEGGIO_KEY = "KeyB";
+const ARPEGGIO_STORE = "psanter-arpeggio";
 
 /** "KeyA" is shown as "a", "Semicolon" as ";". */
 const letterOf = (code: string) =>
@@ -142,6 +150,13 @@ function Keyboard({
   // the notes it keeps ringing meanwhile.
   const pedal = useRef(0);
   const waitingForPedal = useRef<Voice[][]>([]);
+  // On: the strum goes up the chord and back down. Strum sets how far apart the
+  // notes are, so at 0 there is no arpeggio: the switch is greyed out, and keeps
+  // its choice for when Strum goes up again.
+  const [arpeggio, setArpeggio] = useState(() => read(ARPEGGIO_STORE) === "on");
+  const strummed = settings.strum_ms > 0;
+  // For screen readers: B changes it without moving the focus to the button.
+  const [arpeggioSaid, setArpeggioSaid] = useState("");
 
   const chordOf = (pressed: number) => chordMap.chords[pressed - FIRST_KEY];
   const nameOf = (note: number) => noteName(chordMap.note_names, note);
@@ -153,7 +168,7 @@ function Keyboard({
     if (voices.current.has(source)) return true; // already down
     voices.current.set(
       source,
-      playChord(chordOf(pressed).notes, settings, strength),
+      playChord(chordOf(pressed).notes, settings, strength, arpeggio),
     );
     setHeld((before) => ({ ...before, [source]: pressed }));
     setLast((before) => ({
@@ -186,6 +201,17 @@ function Keyboard({
       delete after[source];
       return after;
     });
+  }
+
+  function toggleArpeggio() {
+    if (!strummed) {
+      setArpeggioSaid("Strum is at 0, so there is no arpeggio.");
+      return;
+    }
+    const on = !arpeggio;
+    setArpeggio(on);
+    write(ARPEGGIO_STORE, on ? "on" : "off");
+    setArpeggioSaid(on ? "Arpeggio on" : "Arpeggio off");
   }
 
   /** The pedal moved to `depth`, 0 (up) to 1 (down). Lifting it lets the notes it
@@ -223,7 +249,10 @@ function Keyboard({
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
         return;
-      if (event.code in NEXT_CHORD_KEYS) {
+      if (event.code === ARPEGGIO_KEY) {
+        event.preventDefault();
+        toggleArpeggio();
+      } else if (event.code in NEXT_CHORD_KEYS) {
         // The suggestions of the chord played last; none before the first chord.
         const next =
           last &&
@@ -456,6 +485,28 @@ function Keyboard({
         />
         <LayerMenu choice={settings} onChange={onChoice} />
 
+        <div className="arp">
+          <button
+            type="button"
+            aria-pressed={arpeggio}
+            aria-keyshortcuts="B"
+            aria-describedby="arp-hint"
+            disabled={!strummed}
+            onClick={toggleArpeggio}
+          >
+            Arpeggio
+          </button>
+          {/* Just the word and its "?": a 1280 by 720 laptop shows the whole tools
+              row on one line, under the keys, without scrolling. */}
+          <Hint id="arp-hint" label="Arpeggio">
+            Strums up the chord and back down, as far apart as Strum sets, so
+            none at Strum 0. B turns it on and off too.
+          </Hint>
+          <span className="sr-only" role="status">
+            {arpeggioSaid}
+          </span>
+        </div>
+
         <div className="octave">
           <button
             type="button"
@@ -475,7 +526,7 @@ function Keyboard({
           <span className="sr-only">
             The letter keys A to ; play {nameOf(lowestLetterNote)} to{" "}
             {nameOf(lowestLetterNote + 16)}. The number keys 1, 2 and 3 play the
-            good next chords.
+            good next chords, and B turns the arpeggio on and off.
           </span>
         </div>
 

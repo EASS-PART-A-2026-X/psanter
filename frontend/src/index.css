@@ -2926,3 +2926,31 @@ kbd {
     height: clamp(140px, calc(100dvh - 584px), 240px);
   }
 }
+
+/* ----- The arpeggio switch, in the Play panel's tools row ----- */
+
+/* A toggle like the others: pressed, it is filled with ink. Its "?" sits beside it. */
+.arp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The "?" is in the Play panel's last row, and the panel's cut corners would clip
+   a description opening below it. So it opens above, from the button's left edge,
+   which also keeps it on a phone's screen. */
+.arp .hint {
+  position: static;
+}
+
+/* Greyed out at Strum 0: nothing is loading, so not the waiting pointer. */
+.arp button:disabled {
+  cursor: not-allowed;
+}
+
+.arp .hint-tip {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+}
