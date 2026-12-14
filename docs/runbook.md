@@ -106,6 +106,7 @@ Problems I actually ran into, and what fixed them.
 | `The lockfile at uv.lock needs to be updated` | `pyproject.toml` changed without `uv lock` | `uv lock` (or add packages with `uv add`), then commit `uv.lock` |
 | A Pydantic Logfire advert in the terminal | Pydantic AI's banner | set `PYDANTIC_AI_NO_BANNER=1` |
 | An account works in one stack but "Wrong username or password" in another | the Docker stack and the development servers each have their own database | sign up again in that stack, or use the one where the account was made |
+| Every CI job fails after 2 or 3 seconds: "The job was not started because recent account payments have failed or your spending limit needs to be increased" | a private repository spends the course organization's free GitHub Actions minutes, and they ran out (14 Dec 2026) | the repository is public since then, and GitHub's runners are free for public repositories; then `gh run rerun <run id> --failed`. Nothing here is mine to pay |
 | From WSL, `curl localhost:11434` fails although Ollama runs on Windows | WSL's own network can't see Windows' `localhost` | reach it from a container as `host.docker.internal` (see [Evaluation](evaluation.md)) |
 
 ## Releases
@@ -126,5 +127,6 @@ Tag only when every run listed shows `"status": "completed"` and `"conclusion": 
 |---|---|
 | `v0.2.0` to `v0.2.4` | EX2: the browser frontend and the backend; `v0.2.4` is the one I submitted |
 | `v1.0.0-rc.1` | EX3's first release candidate: three services in Docker Compose, CI, this runbook |
+| `v1.0.0` | EX3's final version, the one I demo, on `9a55698`. I first tagged `ec93b0f` on 12 Dec 2026, and moved the tag on 14 Dec to include the arpeggio, before any video or submission used it. It stays where it is now. |
 
 Rolling back means running an older tag. That brings back the code, not the data: the presets volume keeps whatever the newer version wrote. So before trying a new version on presets you care about, take a backup ([The Compose stack](#the-compose-stack)).
