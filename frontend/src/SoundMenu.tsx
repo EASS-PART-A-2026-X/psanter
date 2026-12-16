@@ -14,8 +14,8 @@ type Props = {
   onChange: (next: Sound) => void;
 };
 
-/** Which instrument the keys play: recordings of a real piano, harp or strings, or
- * the synth. It is part of the sound on the table, so a preset saves it. The
+/** Which instrument the keys play: recordings of a real piano, harp, strings
+ * or guitar, or the synth. It is part of the sound on the table, so a preset saves it. The
  * recordings are credited in the README and beside the files, in public/. */
 function SoundMenu({ value, onChange }: Props) {
   const state = useSyncExternalStore(onLoadChange, () => loadState(value));

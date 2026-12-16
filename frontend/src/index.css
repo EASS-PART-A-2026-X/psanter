@@ -2927,10 +2927,11 @@ kbd {
   }
 }
 
-/* ----- The arpeggio switch, in the Play panel's tools row ----- */
+/* ----- The arpeggio and fret noise switches, in the Play panel's tools row ----- */
 
-/* A toggle like the others: pressed, it is filled with ink. Its "?" sits beside it. */
-.arp {
+/* Toggles like the others: pressed, they are filled with ink. The "?" sits beside. */
+.arp,
+.fret-noise {
   position: relative;
   display: flex;
   align-items: center;
@@ -2940,7 +2941,8 @@ kbd {
 /* The "?" is in the Play panel's last row, and the panel's cut corners would clip
    a description opening below it. So it opens above, from the button's left edge,
    which also keeps it on a phone's screen. */
-.arp .hint {
+.arp .hint,
+.fret-noise .hint {
   position: static;
 }
 
@@ -2949,8 +2951,17 @@ kbd {
   cursor: not-allowed;
 }
 
-.arp .hint-tip {
+.arp .hint-tip,
+.fret-noise .hint-tip {
   top: auto;
   bottom: calc(100% + 6px);
   left: 0;
+}
+
+/* On a phone this switch sits right of the arpeggio's: a narrower description ends
+   inside the panel. */
+@media (max-width: 640px) {
+  .fret-noise .hint-tip {
+    width: 150px;
+  }
 }

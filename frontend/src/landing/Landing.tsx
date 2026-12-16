@@ -310,9 +310,10 @@ function Landing() {
             <div>
               <dt>Sounds</dt>
               <dd>
-                Play a classical piano, a harp or strings, all recorded from
-                real instruments, or a synth made in the browser. You can layer
-                a second sound under the first.
+                Play a classical piano, a harp, strings, a nylon guitar or an
+                acoustic guitar, all recorded from real instruments, or a synth
+                made in the browser. You can layer a second sound under the
+                first.
               </dd>
             </div>
             <div>
@@ -379,7 +380,8 @@ function Landing() {
         <p>
           The piano is the Salamander Grand Piano by Alexander Holm (CC BY 3.0).
           The harp and the strings are from VSCO 2: Community Edition by
-          Versilian Studios (CC0).
+          Versilian Studios (CC0). The guitars are from Meta Open Sound, and
+          their fret noise from Karoryfer Lecolds and JohnLaVine333 (all CC0).
         </p>
       </footer>
 

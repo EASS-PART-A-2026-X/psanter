@@ -343,6 +343,9 @@ Their tip shows once, for 3 seconds, 8 s after the first click or key press: the
 ### Arpeggio Switch (app)
 In the Play panel's tools row, after Layer: ARPEGGIO, a plain button in the buttons' block letters that fills with ink while it is on, like any pressed toggle. Just the word and its "?", so the whole row still fits on one line at 1280 by 720. At Strum 0 it is greyed out like any disabled button, with the not-allowed pointer instead of the waiting one, since nothing is loading. The "?" says what it does and that the B key does the same; it opens above the button, from its left edge, because the panel's cut corners would clip one opening below the panel's last row.
 
+### Fret Noise Switch (app)
+After the Arpeggio switch, with the same look and its own "?", and only while a guitar is the sound or the layer. At 1280 px wide it moves Record to a second line, still inside a 720 px tall window. On a phone its "?" note is 150px wide, so it ends inside the panel.
+
 ### Guided Tour (app)
 **Tour**, a 35px button with a small looped pen arrow, sits beside the name in the header. The tour itself is three things:
 - **The card**, a plate framed in the mood ink. Above 980px it lies exactly over the Shape plate, the one the tour doesn't use, so nothing on the page moves. Below that it is a sheet at the bottom of the window, up to 600px wide. Left, a picture; right, a title (Barlow Condensed 800, 32 to 42px, 25px on the sheet) and one sentence. Under them four small diamonds (the step you are on is outlined larger, a finished one filled), **Skip the tour** as an underlined link and **Next** as a main action.
