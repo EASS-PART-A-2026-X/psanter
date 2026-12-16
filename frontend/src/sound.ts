@@ -1,10 +1,17 @@
-// Makes the sound, with the browser's Web Audio API: recordings of a real piano, harp
-// or strings (instruments.ts loads them), or a simple built-in synth, as the preset's
-// instrument says, and its layer's second instrument under it. Which notes to play
-// comes from the backend's chord map; how they sound comes from the preset's sound
+// Makes the sound, with the browser's Web Audio API: recordings of a real piano, harp,
+// strings or guitar (instruments.ts loads them), or a simple built-in synth, as the
+// preset's instrument says, and its layer's second instrument under it. Which notes to
+// play comes from the backend's chord map; how they sound comes from the preset's sound
 // settings and how hard the key was hit, the same for every instrument.
 import type { PresetInput } from "./api.ts";
-import { INSTRUMENTS, nowPlaying, recordingFor } from "./instruments.ts";
+import {
+  INSTRUMENTS,
+  isGuitar,
+  letGoNoise,
+  nowPlaying,
+  recordingFor,
+  slideNoise,
+} from "./instruments.ts";
 import type { Recorded, Sound } from "./instruments.ts";
 
 /** The preset fields that shape the sound. */
@@ -41,7 +48,12 @@ export type Voice = {
   // Set once the note is being faded out early: from which moment, from which
   // level, and until when.
   fade: { from: number; level: number; until: number } | null;
+  // The noise a guitar's string makes when it is let go. null: none.
+  letGo: Noise | null;
 };
+
+/** How a fret noise plays: how loud, and the pitch above which it is cut. */
+type Noise = { level: number; cutoff: number };
 
 /** How hard a key was hit, 1 to 127, as a MIDI piano reports it. At this strength a
  * note plays at exactly the preset's velocity; a computer key always uses it. */
@@ -60,6 +72,20 @@ const MAX_VOICES = 48;
 // The level of everything together. It leaves room for several keys at once: the
 // loudest single chord reaches about half of what a sound card can play.
 const MASTER_LEVEL = 0.8;
+// Fret noise, beside the notes: each string that is let go, and the hand's slide to
+// the next chord. They are quiet: heard between the chords, not over them. A string
+// that has rung for longer is fainter, and so is its noise when it is let go, or the
+// noise would be louder than the note: 7 dB less for each second, as in Shinyguitar.
+const LET_GO_LEVEL = 0.5;
+const LET_GO_FADE_DB = 7;
+const SLIDE_LEVEL = 0.4;
+const LET_GO_GAP_S = 0.012; // the fingers leave the strings one after the other
+// The hand slides when a chord's lowest note is this many semitones from the last
+// one's; nearer, another finger reaches it. After a longer rest, or in faster playing,
+// there is no slide to hear.
+const SLIDE_FROM = 3;
+const SLIDE_AFTER_S = 0.3;
+const SLIDE_BEFORE_S = 4;
 
 let context: AudioContext | null = null;
 let master: GainNode; // every note goes in here
@@ -74,6 +100,8 @@ const sounding: Voice[] = []; // oldest first
 // pitch would add up or cancel out by chance, so the same chord would be loud one
 // time and soft the next. The layer's note is another instrument's: it stays.
 const newestOf = new Map<string, Voice>();
+// Where the guitarist's hand is: the last guitar chord's lowest note, and when it began.
+let hand: { lowest: number; at: number } | null = null;
 
 /** The one audio context. Browsers only allow sound after a click or a key press,
  * so it is created on the first note, not when the page loads. */
@@ -275,6 +303,26 @@ function recordingSource(
   return source;
 }
 
+/** Play one fret noise at a moment on the audio clock. */
+function playNoise(
+  context: AudioContext,
+  buffer: AudioBuffer,
+  rate: number,
+  noise: Noise,
+  at: number,
+): void {
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  const filter = context.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = noise.cutoff;
+  const gain = context.createGain();
+  gain.gain.value = noise.level;
+  source.connect(filter).connect(gain).connect(master);
+  source.start(at);
+}
+
 function startVoice(
   context: AudioContext,
   note: number,
@@ -284,6 +332,7 @@ function startVoice(
   loudness: number, // 0 to 1
   share: number, // this note's part of the chord's level, 0 to 1
   startsAt: number, // on the audio clock
+  fretNoise: boolean,
 ): Voice {
   const pitch = frequency(note);
   const recorded = sound === "synth" ? null : sound;
@@ -333,6 +382,10 @@ function startVoice(
     holdUntil,
     endsAt,
     fade: null,
+    letGo:
+      fretNoise && isGuitar(sound)
+        ? { level: peak * LET_GO_LEVEL, cutoff: noiseCutoff(settings.tone) }
+        : null,
   };
   const pitchOfPart = `${part} ${note}`;
   const earlier = newestOf.get(pitchOfPart);
@@ -351,6 +404,26 @@ function startVoice(
   return voice;
 }
 
+/** Tone cuts the high part of a fret noise too, or a warm sound would have bright
+ * noises: 1 kHz at 0, up to 20 kHz at 100. */
+function noiseCutoff(tone: number): number {
+  return 1000 + tone * 190;
+}
+
+/** A guitar plays a chord: remember where the hand is now, and say whether it had to
+ * slide there. Several keys struck together are one position of the hand. */
+function handSlides(notes: number[], now: number): boolean {
+  const before = hand;
+  hand = { lowest: Math.min(...notes), at: now };
+  if (!before) return false;
+  const rest = now - before.at;
+  return (
+    Math.abs(hand.lowest - before.lowest) >= SLIDE_FROM &&
+    rest >= SLIDE_AFTER_S &&
+    rest <= SLIDE_BEFORE_S
+  );
+}
+
 /** The order an arpeggio plays a chord in: up from the lowest note, then back down
  * to it, without playing the top note twice. C E G becomes C E G E C. */
 export function arpeggioOf(notes: number[]): number[] {
@@ -361,12 +434,14 @@ export function arpeggioOf(notes: number[]): number[] {
 /** Start every note of a chord. Returns the voices, to release them later.
  * `strength` is how hard the key was hit, 1 to 127. `arpeggio`: the strum goes up
  * and back down, instead of only up. With Strum at 0 there is no strum, so the
- * notes sound together either way. */
+ * notes sound together either way. `fretNoise`: a guitar's notes come with the noises
+ * of the player's fingers; no other instrument has them. */
 export function playChord(
   notes: number[],
   rawSettings: SoundSettings,
   strength: number = NORMAL_STRENGTH,
   arpeggio: boolean = false,
+  fretNoise: boolean = false,
 ): Voice[] {
   const context = audio();
   const settings = safe(rawSettings);
@@ -393,6 +468,12 @@ export function playChord(
     ["main", main, 1 / Math.sqrt(1 + mix * mix)],
   ];
   if (layer) parts.push(["layer", layer, mix / Math.sqrt(1 + mix * mix)]);
+  const guitar = parts.find(([, sound]) => isGuitar(sound));
+  if (guitar && handSlides(notes, now) && fretNoise) {
+    const level = loudness ** 1.4 * 0.22 * guitar[2] * SLIDE_LEVEL;
+    const cutoff = noiseCutoff(settings.tone);
+    playNoise(context, slideNoise(), 1, { level, cutoff }, now);
+  }
   // strum_ms: each note starts that much later than the one before it: up the
   // chord, or for an arpeggio up and back down.
   const order = arpeggio && settings.strum_ms > 0 ? arpeggioOf(notes) : notes;
@@ -407,6 +488,7 @@ export function playChord(
         loudness,
         share * weight,
         now + (index * settings.strum_ms) / 1000,
+        fretNoise,
       ),
     ),
   );
@@ -430,11 +512,23 @@ export function playChord(
 export function releaseChord(voices: Voice[], pedal: number = 0): void {
   if (!context) return;
   const now = context.currentTime;
+  let letGo = 0; // how many guitar strings have been let go so far
   for (const voice of voices) {
     // From the quick release (pedal up) to the note's whole ring (pedal down),
     // in even steps to the ear: each step of the pedal multiplies the time.
     const ring = Math.max(RELEASE_S, voice.endsAt - now);
     const seconds = RELEASE_S * (ring / RELEASE_S) ** within(pedal, 0, 1);
+    // A guitar string makes its noise once, when the finger leaves it: not while a
+    // pedal holds the note, and not if the note has died away or already faded.
+    const leaves = pedal === 0 && voice.fade === null && now < voice.endsAt;
     fade(context, voice, seconds, SHORTEST_NOTE_S);
+    if (voice.letGo && leaves) {
+      const { buffer, rate } = letGoNoise(voice.note);
+      const at = Math.max(now, voice.startsAt + SHORTEST_NOTE_S);
+      const fainter = 10 ** ((-LET_GO_FADE_DB * (at - voice.startsAt)) / 20);
+      const noise = { ...voice.letGo, level: voice.letGo.level * fainter };
+      playNoise(context, buffer, rate, noise, at + letGo * LET_GO_GAP_S);
+      letGo += 1;
+    }
   }
 }

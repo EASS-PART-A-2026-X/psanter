@@ -163,8 +163,9 @@ frontend/
                   mood's effect), ArrowsToStart.tsx (the arrows to Start playing),
                   Examples.tsx, AccountDialog.tsx, PauseButton.tsx, landing.css);
                   fonts/ (Barlow and each mood's lettering, served by the page, with licences)
-  public/         piano/, harp/ and strings/: each instrument's recordings (29, 23 and 18),
-                  with their licence and where they come from
+  public/         piano/, harp/, strings/, nylon/ and steel/: each instrument's recordings
+                  (29, 23, 18, 22 and 23), and fret-noise/ (9) for the guitars, with their
+                  licence and where they come from
   tests/          browser tests that start their own servers
   e2e/            browser tests against the servers you are running
   Dockerfile (builds the page, then serves it with nginx), nginx.conf.template,

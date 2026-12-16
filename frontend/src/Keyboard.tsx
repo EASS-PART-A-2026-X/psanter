@@ -13,6 +13,7 @@ import {
   useMedia,
 } from "./pianoKeys.ts";
 import Hint from "./Hint.tsx";
+import { isGuitar } from "./instruments.ts";
 import type { Choice } from "./instruments.ts";
 import LayerMenu from "./LayerMenu.tsx";
 import NextChordNotes from "./NextChordNotes.tsx";
@@ -54,6 +55,8 @@ const NEXT_CHORD_KEYS: Record<string, number> = {
 // choice is this browser's, like the colour theme: a preset doesn't save it.
 const ARPEGGIO_KEY = "KeyB";
 const ARPEGGIO_STORE = "psanter-arpeggio";
+// Whether the guitars play with fret noise: this browser's choice too. On at first.
+const FRET_NOISE_STORE = "psanter-fret-noise";
 
 /** "KeyA" is shown as "a", "Semicolon" as ";". */
 const letterOf = (code: string) =>
@@ -157,6 +160,12 @@ function Keyboard({
   const strummed = settings.strum_ms > 0;
   // For screen readers: B changes it without moving the focus to the button.
   const [arpeggioSaid, setArpeggioSaid] = useState("");
+  // Only the guitars have fret noise, so its switch shows only when one is the sound
+  // or the layer.
+  const [fretNoise, setFretNoise] = useState(
+    () => read(FRET_NOISE_STORE) !== "off",
+  );
+  const guitar = isGuitar(settings.instrument) || isGuitar(settings.layer);
 
   const chordOf = (pressed: number) => chordMap.chords[pressed - FIRST_KEY];
   const nameOf = (note: number) => noteName(chordMap.note_names, note);
@@ -168,7 +177,13 @@ function Keyboard({
     if (voices.current.has(source)) return true; // already down
     voices.current.set(
       source,
-      playChord(chordOf(pressed).notes, settings, strength, arpeggio),
+      playChord(
+        chordOf(pressed).notes,
+        settings,
+        strength,
+        arpeggio,
+        fretNoise,
+      ),
     );
     setHeld((before) => ({ ...before, [source]: pressed }));
     setLast((before) => ({
@@ -212,6 +227,11 @@ function Keyboard({
     setArpeggio(on);
     write(ARPEGGIO_STORE, on ? "on" : "off");
     setArpeggioSaid(on ? "Arpeggio on" : "Arpeggio off");
+  }
+
+  function toggleFretNoise() {
+    setFretNoise(!fretNoise);
+    write(FRET_NOISE_STORE, fretNoise ? "off" : "on");
   }
 
   /** The pedal moved to `depth`, 0 (up) to 1 (down). Lifting it lets the notes it
@@ -506,6 +526,23 @@ function Keyboard({
             {arpeggioSaid}
           </span>
         </div>
+
+        {guitar && (
+          <div className="fret-noise">
+            <button
+              type="button"
+              aria-pressed={fretNoise}
+              aria-describedby="fret-noise-hint"
+              onClick={toggleFretNoise}
+            >
+              Fret noise
+            </button>
+            <Hint id="fret-noise-hint" label="Fret noise">
+              The sounds of a guitarist's fingers: sliding to the next chord and
+              letting the strings go.
+            </Hint>
+          </div>
+        )}
 
         <div className="octave">
           <button

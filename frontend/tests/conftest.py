@@ -41,7 +41,7 @@ AI_PORT = 8012
 # asks the browser's audio system to do, listens in on what goes to the speakers,
 # and stands in for a MIDI piano.
 RECORD = """
-window.__audio = { contexts: [], oscillators: [], recordings: [], filters: [], peaks: [], live: 0, loudest: 0, average: 0, tap: null };
+window.__audio = { contexts: [], oscillators: [], recordings: [], filters: [], gains: [], peaks: [], live: 0, loudest: 0, average: 0, tap: null };
 const Original = window.AudioContext;
 window.AudioContext = class extends Original {
   constructor(...args) { super(...args); window.__audio.contexts.push(this); }
@@ -72,6 +72,11 @@ window.AudioContext = class extends Original {
     source.stop = (t) => { record.stops++; record.stopAt = t; return stop(t); };
     source.addEventListener("ended", () => { window.__audio.live--; });
     return source;
+  }
+  createGain() {
+    const gain = super.createGain();
+    window.__audio.gains.push(gain);
+    return gain;
   }
   createBiquadFilter() {
     const filter = super.createBiquadFilter();
@@ -665,7 +670,8 @@ def peak_for(velocity: float, notes: int = 1) -> float:
 # note's number of samples. The strings' are 4.2 s long: a held strings note repeats
 # its recording from 1 s to 4 s.
 RATE = 44100
-BASE = {"piano": 1000, "harp": 3000, "strings": int(4.2 * RATE)}
+BASE = {"piano": 1000, "harp": 3000, "nylon": 5000, "steel": 7000}
+BASE |= {"fret-noise": 9000, "strings": int(4.2 * RATE)}
 NOTE_NAMES = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"]
 
 
@@ -691,7 +697,9 @@ def stand_in(length: int) -> bytes:
 
 def serve_stand_ins(route) -> None:
     instrument, name = route.request.url.rsplit("/", 2)[1:]  # "…/harp/E1.mp3"
-    body = stand_in(BASE[instrument] + file_note(name))
+    # The guitars' four slides are no notes: "slide-1.mp3" counts as number 1.
+    slide = re.fullmatch(r"slide-(\d)\.mp3", name)
+    body = stand_in(BASE[instrument] + (int(slide[1]) if slide else file_note(name)))
     route.fulfill(status=200, content_type="audio/wav", body=body)
 
 
@@ -760,6 +768,23 @@ def leaving_asks(app: App) -> bool:
         "() => { const e = new Event('beforeunload', { cancelable: true });"
         " window.dispatchEvent(e); return e.defaultPrevented; }"
     )
+
+
+@pytest.fixture
+def make_app(new_page, backend):
+    """Open the page, signed in: the first demo preset, the piano on its own, is on
+    the table. Every recording is a stand-in, unless `recordings` serves them some
+    other way (None: the real files). At the end, no page raised an error."""
+    made = []
+
+    def make(recordings=serve_stand_ins) -> App:
+        page = new_page(recordings=recordings)
+        made.append(App(signed_in(page, backend), backend).open())
+        return made[-1]
+
+    yield make
+    for app in made:
+        assert app.errors == [], "the page raised an error"
 
 
 @pytest.fixture

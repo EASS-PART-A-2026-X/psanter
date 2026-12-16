@@ -40,8 +40,8 @@ A 401 means "sign in first". A 404 means none of the presets you may see has tha
 | `attack_ms` | integer | 0-2000 | 0 | a hammer hit, or a slow swell |
 | `ring_s` | number | 0.5-10 | 4 | how long a held note keeps sounding |
 | `sustain_pedal` | yes or no | | no | notes keep ringing after the key is released |
-| `instrument` | one of a list | piano, harp, strings, synth | piano | the Sound: what plays the chords |
-| `layer` | one of a list | none, piano, harp, strings, synth | none | the Layer: a second sound under the first |
+| `instrument` | one of a list | piano, harp, strings, nylon, steel, synth | piano | the Sound: what plays the chords |
+| `layer` | one of a list | none, piano, harp, strings, nylon, steel, synth | none | the Layer: a second sound under the first |
 | `layer_level` | integer | 10-100, in steps of 10 | 50 | the layer's level, in percent of the sound's |
 
 The server sets the `id` and the owner (the signed-in account; none for the demo presets). An account can create, list, read, edit and delete its own presets. A value outside its limits, or a field that isn't in this table, gets a 422.

@@ -100,7 +100,7 @@ def test_limits_are_inclusive(client):
 
 
 def test_every_instrument_and_layer_can_be_saved(client):
-    sounds = ["piano", "harp", "strings", "synth"]
+    sounds = ["piano", "harp", "strings", "nylon", "steel", "synth"]
     for instrument, layer in zip(sounds, ["none", *sounds]):
         body = {**RAINY, "instrument": instrument, "layer": layer, "layer_level": 70}
         r = client.post("/presets", json=body)

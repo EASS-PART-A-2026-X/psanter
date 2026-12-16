@@ -17,10 +17,11 @@ Mode = Literal[
     "cinematic",
 ]
 Key = Literal["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
-# What plays the chords: recordings of a real piano, harp or string section, or the
-# page's own synth. A layer is a second one under it, or none.
-Instrument = Literal["piano", "harp", "strings", "synth"]
-Layer = Literal["none", "piano", "harp", "strings", "synth"]
+# What plays the chords: recordings of a real piano, harp, string section, nylon-string
+# guitar or steel-string guitar, or the page's own synth. A layer is a second one under
+# it, or none.
+Instrument = Literal["piano", "harp", "strings", "nylon", "steel", "synth"]
+Layer = Literal["none", "piano", "harp", "strings", "nylon", "steel", "synth"]
 
 
 class PresetBase(SQLModel):

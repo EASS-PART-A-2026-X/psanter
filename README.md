@@ -69,7 +69,7 @@ Three services, each with its own dependencies, tests and Dockerfile. **Only the
 | `velocity`, `tone`, `space` | integers, 1-127, 0-100 and 0-100 | soft to loud; warm to bright; small room to hall |
 | `strum_ms`, `attack_ms`, `ring_s` | integers, 0-200 and 0-2000; a number, 0.5-10 | rolled chords; slow swells; how long a held note rings |
 | `sustain_pedal` | yes or no | notes ring on after the key is released |
-| `instrument`, `layer`, `layer_level` | piano, harp, strings or synth; the same or none; 10-100 in tens | what plays it, and a second sound under it |
+| `instrument`, `layer`, `layer_level` | piano, harp, strings, nylon, steel or synth; the same or none; 10-100 in tens | what plays it, and a second sound under it |
 
 ## Setup
 
@@ -120,7 +120,7 @@ No test needs a key, a network or a real model.
 |---|---|---|
 | `backend/` | `uv run pytest` | 193 passed |
 | `ai-service/` | `uv run pytest` | 64 passed |
-| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 305 passed, in a real browser (3 to 9 minutes) |
+| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 327 passed, in a real browser (3 to 10 minutes) |
 | `frontend/`, with the stack running | `uv run pytest e2e --base-url http://localhost:8080` | 2 passed, from the page to the database |
 | the repository root | `scripts/clean-checkout.sh` | everything above on a fresh clone, ending with `Clean checkout OK` |
 
@@ -232,4 +232,4 @@ Four pull requests of mine, merged into projects with more than 10,000 stars ([h
 | [Deploy](docs/deploy.md) | [Ask AI and its contract](docs/ask-ai.md) | [Security review](docs/security.md) |
 | [Accounts](docs/accounts.md) | [API](docs/api.md) and [chord map](docs/chord-map.md) | [Course checkpoints](docs/course-checkpoints.md) |
 
-**Credits:** the piano is the Salamander Grand Piano by Alexander Holm ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The harp and the strings are from [VSCO 2: Community Edition by Versilian Studios (Sam Gossner)](https://versilian-studios.com/vsco-community/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+**Credits:** the piano is the Salamander Grand Piano by Alexander Holm ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The harp and the strings are from [VSCO 2: Community Edition by Versilian Studios (Sam Gossner)](https://versilian-studios.com/vsco-community/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The guitars are the Meta Nylon Guitar and the Meta Steel Guitar from [Meta Open Sound](https://github.com/facebookincubator/Meta-open-sound), and their fret noise is from [Shinyguitar by Karoryfer Lecolds](https://github.com/sfzinstruments/karoryfer.shinyguitar) and ["Fret Noise" by JohnLaVine333](https://freesound.org/s/251763/), all CC0 1.0.

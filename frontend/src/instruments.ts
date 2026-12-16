@@ -1,12 +1,19 @@
-// The Sound and Layer menus' choices, and the three recorded instruments: a grand
-// piano, a harp and a string section (the README in each of public/piano/, public/harp/
-// and public/strings/ says where its recordings come from). The choices are part of
-// the sound on the table, saved with each preset. This file loads the recordings;
-// sound.ts plays them. Until a sound's recordings have loaded, or if they can't, the
-// synth plays in its place; a layer waits silently.
+// The Sound and Layer menus' choices, and the five recorded instruments: a grand
+// piano, a harp, a string section and two guitars (each has a folder in public/, whose
+// README says where its recordings come from). The choices are part of the sound on
+// the table, saved with each preset. This file loads the recordings, and the guitars'
+// fret noise; sound.ts plays them. Until a sound's recordings have loaded, or if they
+// can't, the synth plays in its place; a layer waits silently.
 import { getRecording } from "./api.ts";
 
-export const SOUNDS = ["piano", "harp", "strings", "synth"] as const;
+export const SOUNDS = [
+  "piano",
+  "harp",
+  "strings",
+  "nylon",
+  "steel",
+  "synth",
+] as const;
 export type Sound = (typeof SOUNDS)[number];
 export type Recorded = Exclude<Sound, "synth">;
 /** The Layer menu's choice: a second sound under the first, or none. */
@@ -17,13 +24,22 @@ export const SOUND_NAMES: Record<Sound, string> = {
   piano: "Classical piano",
   harp: "Harp",
   strings: "Strings",
+  nylon: "Nylon guitar",
+  steel: "Acoustic guitar",
   synth: "Synth",
 };
 export const SOUND_NOUNS: Record<Recorded, string> = {
   piano: "piano",
   harp: "harp",
   strings: "strings",
+  nylon: "nylon guitar",
+  steel: "acoustic guitar",
 };
+
+/** The two guitars: the only sounds with fret noise. */
+export function isGuitar(sound: Layer): boolean {
+  return sound === "nylon" || sound === "steel";
+}
 
 /** How far an instrument's recordings have got. */
 export type LoadState = "not loaded" | "loading" | "ready" | "failed";
@@ -38,11 +54,16 @@ type Instrument = {
 
 /** C1 (24) to C8 (108), every third note: C, D#, F# and A in each octave. */
 const EVERY_THIRD_NOTE = Array.from({ length: 29 }, (_, i) => 24 + 3 * i);
+/** E2 (40), a guitar's lowest string, and every second note up: to A#5 (82) on the
+ * nylon guitar, and to C6 (84) on the steel-string one. */
+const NYLON_NOTES = Array.from({ length: 22 }, (_, i) => 40 + 2 * i);
+const STEEL_NOTES = [...NYLON_NOTES, 84];
 
 export const INSTRUMENTS: Record<Recorded, Instrument> = {
-  // A recording dies away by itself, as the string did, so the piano and the harp
-  // hold their level for most of the ring and fade only over the rest. The levels
-  // make a chord about as loud as on the synth (frontend/tests/test_instruments.py).
+  // A recording dies away by itself, as the string did, so the piano, the harp and
+  // the guitars hold their level for most of the ring and fade only over the rest. The
+  // levels make a chord about as loud as on the synth
+  // (frontend/tests/test_instruments.py).
   piano: {
     notes: EVERY_THIRD_NOTE,
     keepS: 10,
@@ -71,7 +92,30 @@ export const INSTRUMENTS: Record<Recorded, Instrument> = {
     hold: 0.85,
     loop: { from: 1, to: 4 },
   },
+  nylon: {
+    notes: NYLON_NOTES,
+    keepS: 10,
+    level: 2.2,
+    hold: 0.6,
+    loop: null,
+  },
+  steel: {
+    notes: STEEL_NOTES,
+    keepS: 10,
+    level: 2.2,
+    hold: 0.6,
+    loop: null,
+  },
 };
+
+// Fret noise: what a guitarist's fingers add to the notes (public/fret-noise/). A
+// string that is let go makes a small noise, recorded on five notes. A hand that moves
+// along the neck slides on the strings: four recordings, played in turn.
+const LET_GO_NOTES = [40, 48, 57, 63, 72];
+const SLIDES = ["slide-1.mp3", "slide-2.mp3", "slide-3.mp3", "slide-4.mp3"];
+const letGoNoises = new Map<number, AudioBuffer>();
+let slideNoises: AudioBuffer[] = [];
+let slidesPlayed = 0;
 
 // A note more than this many semitones past an instrument's lowest or highest
 // recording is played an octave nearer, as a player would: a recording pitched far
@@ -105,11 +149,15 @@ const states: Record<Recorded, LoadState> = {
   piano: "not loaded",
   harp: "not loaded",
   strings: "not loaded",
+  nylon: "not loaded",
+  steel: "not loaded",
 };
 const recordings: Record<Recorded, Map<number, AudioBuffer>> = {
   piano: new Map(),
   harp: new Map(),
   strings: new Map(),
+  nylon: new Map(),
+  steel: new Map(),
 };
 const listeners = new Set<() => void>();
 
@@ -161,17 +209,37 @@ export function recordingFor(
   let played = note;
   while (played < notes[0] - REACH) played += 12;
   while (played > notes[notes.length - 1] + REACH) played -= 12;
-  let nearest = notes[0];
-  for (const recorded of notes) {
-    if (Math.abs(recorded - played) < Math.abs(nearest - played))
-      nearest = recorded;
-  }
+  const nearest = nearestOf(notes, played);
   const buffer = recordings[of].get(nearest)!;
   return {
     buffer,
     rate: 2 ** ((played - nearest) / 12),
     loop: loop && buffer.duration >= loop.to ? loop : null,
   };
+}
+
+/** The recorded note nearest to `note`: the lower of two that are as near. */
+function nearestOf(recorded: readonly number[], note: number): number {
+  return recorded.reduce((best, next) =>
+    Math.abs(next - note) < Math.abs(best - note) ? next : best,
+  );
+}
+
+/** The noise of the string that played `note` being let go, pitched to the note. */
+export function letGoNoise(note: number): {
+  buffer: AudioBuffer;
+  rate: number;
+} {
+  const nearest = nearestOf(LET_GO_NOTES, note);
+  // An octave higher or lower at most: past that, it sounds like a toy.
+  const rate = Math.min(2, Math.max(0.5, 2 ** ((note - nearest) / 12)));
+  return { buffer: letGoNoises.get(nearest)!, rate };
+}
+
+/** The noise of a hand sliding to its next chord: each recording in turn, so that
+ * two slides after each other are never the same. */
+export function slideNoise(): AudioBuffer {
+  return slideNoises[slidesPlayed++ % slideNoises.length];
 }
 
 /** "C4.mp3" for 60, "Ds4.mp3" for 63: the files write a sharp as "s". */
@@ -200,6 +268,7 @@ export async function loadInstrument(of: Sound): Promise<void> {
         );
       }),
     );
+    if (isGuitar(of)) await loadFretNoise(decoder);
     instrument.notes.forEach((note, index) =>
       recordings[of].set(note, buffers[index]),
     );
@@ -208,6 +277,20 @@ export async function loadInstrument(of: Sound): Promise<void> {
     states[of] = "failed"; // the menu says why; the synth or no layer plays meanwhile
   }
   changed();
+}
+
+/** Load the fret noise both guitars share. It belongs to the guitar's recordings: a
+ * guitar is ready once it is here, and fails to load without it. */
+async function loadFretNoise(decoder: BaseAudioContext): Promise<void> {
+  if (slideNoises.length > 0) return; // the other guitar has loaded it
+  const load = async (file: string) =>
+    decoder.decodeAudioData(await getRecording(`fret-noise/${file}`));
+  const [letGo, slides] = await Promise.all([
+    Promise.all(LET_GO_NOTES.map((note) => load(fileName(note)))),
+    Promise.all(SLIDES.map(load)),
+  ]);
+  LET_GO_NOTES.forEach((note, index) => letGoNoises.set(note, letGo[index]));
+  slideNoises = slides;
 }
 
 /** A recording made ready to play. Only the first `keepS` seconds are kept: decoded

@@ -1,9 +1,9 @@
-"""The Harp and the Strings, and the Layer: a second sound under the first, with its
-own level, both saved with each preset. Like test_piano.py, most tests serve the
+"""The Harp, the Strings and the guitars' notes, and the Layer: a second sound under the first, with its
+own level, both saved with each preset (test_guitars.py has the fret noise). Like test_piano.py, most tests serve the
 stand-in recordings of conftest.py, whose length says which instrument and note each
 stands for, so the tests can tell exactly which recording played. The last ones load
 the real files.
-#   sound: harp | strings, with the notes past each end of its range
+#   sound: harp | strings | two guitars, with the notes past each end of its range
 #   strings: a held note repeats the middle of its recording, with no click
 #   layer: none | another sound | the sound itself, at 10% to 100%, saved in a preset
 #   layer recordings: loaded | still loading | failed | the real files"""
@@ -19,7 +19,6 @@ from conftest import (
     hz,
     peak_for,
     serve_stand_ins,
-    signed_in,
     stand_in,
     which,
 )
@@ -36,6 +35,8 @@ RECORDED = {
     + [89, 93, 95, 98, 101],
     "strings": [30, 34, 36, 40, 43, 47, 50, 53, 57, 59, 62, 66, 69, 72, 76, 79, 83]
     + [86],
+    "nylon": list(range(40, 83, 2)),
+    "steel": list(range(40, 85, 2)),
 }
 # A note this many semitones past the lowest or highest recording is moved an
 # octave nearer.
@@ -55,23 +56,6 @@ def expected(instrument: str, note: int) -> tuple[int, int]:
     while plays > notes[-1] + REACH:
         plays -= 12
     return plays, min(notes, key=lambda recorded: (abs(recorded - plays), recorded))
-
-
-@pytest.fixture
-def make_app(new_page, backend):
-    """Open the page, signed in: the first demo preset, the piano on its own, is on
-    the table. Every recording is a stand-in, unless `recordings` serves them some
-    other way (None: the real files). At the end, no page raised an error."""
-    made = []
-
-    def make(recordings=serve_stand_ins) -> App:
-        page = new_page(recordings=recordings)
-        made.append(App(signed_in(page, backend), backend).open())
-        return made[-1]
-
-    yield make
-    for app in made:
-        assert app.errors == [], "the page raised an error"
 
 
 def sound_menu(app: App):
@@ -120,18 +104,20 @@ def held_level(app: App) -> float:
     return loudness
 
 
-# --- the harp and the strings ------------------------------------------------------
+# --- the harp, the strings and the guitars -----------------------------------------
 
 
-@pytest.mark.parametrize("instrument", ["harp", "strings"])
+@pytest.mark.parametrize("instrument", ["harp", "strings", "nylon", "steel"])
 def test_every_note_plays_the_nearest_recording_or_comes_an_octave_nearer(
     make_app, backend, instrument
 ):
     app = make_app()
     # Dark with Spread 3 reaches C1 from C2 and C8 from C7: past both ends of the
-    # harp (E1 to F7) and of the strings (F#1 to D6).
+    # harp (E1 to F7), of the strings (F#1 to D6) and of the guitars (E2 to A#5 or C6).
     app.play_sound(mode="dark", key="C", density=6, spread=3, instrument=instrument)
     ready(app)
+    if instrument in ("nylon", "steel"):  # only the notes: test_guitars.py has the rest
+        app.kb.get_by_role("button", name="Fret noise", exact=True).click()
     chords = backend.get("/chord-map?mode=dark&key=C&density=6&spread=3")["chords"]
     every_note = []
     for key, pressed in (("C2", 36), ("C7", 96), ("E4", 64), ("B5", 83)):
@@ -256,12 +242,13 @@ def test_the_layer_has_its_own_level_and_a_preset_saves_both(make_app, backend):
     expect(level(app)).to_have_count(0)
 
 
-def test_the_menus_offer_four_sounds_and_the_sound_cannot_be_its_own_layer(
+def test_the_menus_offer_six_sounds_and_the_sound_cannot_be_its_own_layer(
     make_app,
 ):
     app = make_app()
     app.play_sound(**C_MAJOR, velocity=100)  # the synth, with no layer
-    names = ["Classical piano", "Harp", "Strings", "Synth"]
+    names = ["Classical piano", "Harp", "Strings", "Nylon guitar", "Acoustic guitar"]
+    names.append("Synth")
     expect(sound_menu(app).locator("option")).to_have_text(names)
     expect(layer_menu(app).locator("option")).to_have_text(["None", *names])
     expect(layer_menu(app).locator("option:disabled")).to_have_text(["Synth"])
@@ -383,7 +370,10 @@ def test_the_real_recordings_are_all_there_with_their_licence(instrument):
         assert credit in text and link in text, readme  # as Versilian Studios asks
 
 
-@pytest.mark.parametrize(("instrument", "longest"), [("harp", 10), ("strings", 4.5)])
+@pytest.mark.parametrize(
+    ("instrument", "longest"),
+    [("harp", 10), ("strings", 4.5), ("nylon", 10), ("steel", 10)],
+)
 def test_the_real_recordings_play_about_as_loud_as_the_synth(
     make_app, instrument, longest
 ):
@@ -404,10 +394,13 @@ def test_the_real_recordings_play_about_as_loud_as_the_synth(
     assert 0.5 < recorded / synth < 2  # within 6 dB of each other
 
 
-def test_layered_recordings_never_pass_the_limit(make_app):
+@pytest.mark.parametrize(
+    ("instrument", "layer"), [("strings", "piano"), ("steel", "nylon")]
+)
+def test_layered_recordings_never_pass_the_limit(make_app, instrument, layer):
     app = make_app(recordings=None)
     # The layer as loud as the sound: the most at once.
-    app.play_sound(**HARSHEST, instrument="strings", layer="piano", layer_level=100)
+    app.play_sound(**HARSHEST, instrument=instrument, layer=layer, layer_level=100)
     ready(app, timeout=30_000)
     ready(app, "layer", timeout=30_000)
     app.connect_piano()
