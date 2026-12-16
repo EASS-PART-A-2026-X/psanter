@@ -194,7 +194,7 @@ The local model obeyed both hidden instructions every time, so a guard now remov
 ## Release and demo
 
 - **Demo video, narrated in English:** coming, recorded from `v1.0.0`.
-- **Final version:** [`v1.0.0`](https://github.com/EASS-PART-A-2026-X/psanter/releases/tag/v1.0.0), on commit `9a55698`, whose [CI run on `main`](https://github.com/EASS-PART-A-2026-X/psanter/actions/runs/49333105723) is green.
+- **Final version:** [`v1.0.0`](https://github.com/EASS-PART-A-2026-X/psanter/releases/tag/v1.0.0), on commit `0ca3b48`, whose [CI run on `main`](https://github.com/EASS-PART-A-2026-X/psanter/actions/runs/49849820062) is green.
 - **Release candidate:** [`v1.0.0-rc.1`](https://github.com/EASS-PART-A-2026-X/psanter/releases/tag/v1.0.0-rc.1) ([how I release and roll back](docs/runbook.md#releases)).
 
 Every course requirement, where it is and how to check it: [course checkpoints](docs/course-checkpoints.md).
