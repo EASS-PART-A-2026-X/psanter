@@ -127,6 +127,6 @@ Tag only when every run listed shows `"status": "completed"` and `"conclusion": 
 |---|---|
 | `v0.2.0` to `v0.2.4` | EX2: the browser frontend and the backend; `v0.2.4` is the one I submitted |
 | `v1.0.0-rc.1` | EX3's first release candidate: three services in Docker Compose, CI, this runbook |
-| `v1.0.0` | EX3's final version, the one I demo, on `0ca3b48`. I first tagged `ec93b0f` on 12 Dec 2026, then moved the tag twice, before any video or submission used it: on 14 Dec to `9a55698`, for the arpeggio, and on 16 Dec to `0ca3b48`, for the two guitars. Once the demo video is recorded from it, it doesn't move again: a later change gets its own version. |
+| `v1.0.0` | EX3's final version, the one I demo, on `0ca3b48`. I first tagged `ec93b0f` on 12 Dec 2026, then moved the tag twice, before any video or submission used it: on 14 Dec to `9a55698`, for the arpeggio, and on 16 Dec to `0ca3b48`, for the two guitars. The [demo video](https://youtu.be/HHHl0su4yFQ) was recorded from it on 16 Dec, so it doesn't move again: a later change gets its own version. |
 
 Rolling back means running an older tag. That brings back the code, not the data: the presets volume keeps whatever the newer version wrote. So before trying a new version on presets you care about, take a backup ([The Compose stack](#the-compose-stack)).
