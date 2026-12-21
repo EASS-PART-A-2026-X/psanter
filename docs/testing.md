@@ -24,7 +24,7 @@ From the repository root, with everything committed:
 scripts/clean-checkout.sh   # ends with: Clean checkout OK: <sha>
 ```
 
-It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from your copy), copies `.env.example` to `.env`, starts the stack with `docker compose up --build --wait`, checks the health of the page and the backend and that Ask AI answers through nginx, checks that nothing answers on port 8001, runs the end-to-end browser tests against the stack, then stops it and runs every service's tests. Finally it removes the containers, the volume, the images and the folder it made. It takes 7 to 10 minutes. If ports 8000 or 8080 are taken, start it with `BACKEND_PORT=18000 FRONTEND_PORT=18080`; to clone GitHub instead of your folder, with `CLONE_FROM=origin`.
+It clones that one commit into a new folder (no `.env`, no `.venv`, nothing from your copy), copies `.env.example` to `.env`, starts the stack with `docker compose up --build --wait`, checks the health of the page and the backend and that Ask AI answers through nginx, checks that nothing answers on port 8001, runs the end-to-end browser tests against the stack, then stops it and runs every service's tests. Finally it removes the containers, the volume, the images and the folder it made. It takes 7 to 16 minutes, most of it the browser tests. If ports 8000 or 8080 are taken, start it with `BACKEND_PORT=18000 FRONTEND_PORT=18080`; to clone GitHub instead of your folder, with `CLONE_FROM=origin`.
 
 ## Test the backend
 
@@ -69,7 +69,7 @@ npm run lint                          # oxlint: prints no problems
 npm run format:check                  # All matched files use Prettier code style!
 npm run build                         # checks the types, then builds into dist/
 uv run playwright install chromium    # downloads the test browser, once
-uv run pytest                         # 327 passed, in 3 to 10 minutes
+uv run pytest                         # 327 passed, in 3 to 15 minutes
 uv run ruff check .                   # All checks passed!
 uv run ruff format --check .          # 31 files already formatted
 ```

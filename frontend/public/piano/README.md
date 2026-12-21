@@ -12,7 +12,7 @@ serves them itself, so playing never depends on another site.
 - **Original recordings:** <https://archive.org/details/SalamanderGrandPianoV3>; the
   licence text is from <https://github.com/sfzinstruments/SalamanderGrandPiano>.
 - **These files:** the Tone.js project's MP3 copies of those recordings
-  (<https://tonejs.github.io/audio/salamander/>), unmodified. File names write a sharp
+  (<https://github.com/Tonejs/audio/tree/master/salamander>), unmodified. File names write a sharp
   as `s`: `Ds4.mp3` is D#4.
 - **Fetched on:** 5 December 2026, with `curl`, one file per note.
 

@@ -120,7 +120,7 @@ No test needs a key, a network or a real model.
 |---|---|---|
 | `backend/` | `uv run pytest` | 193 passed |
 | `ai-service/` | `uv run pytest` | 64 passed |
-| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 327 passed, in a real browser (3 to 10 minutes) |
+| `frontend/` | `npm ci`, `uv run playwright install chromium` (once), then `uv run pytest` | 327 passed, in a real browser (3 to 15 minutes) |
 | `frontend/`, with the stack running | `uv run pytest e2e --base-url http://localhost:8080` | 2 passed, from the page to the database |
 | the repository root | `scripts/clean-checkout.sh` | everything above on a fresh clone, ending with `Clean checkout OK` |
 
