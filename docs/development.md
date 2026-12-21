@@ -165,7 +165,8 @@ frontend/
                   fonts/ (Barlow and each mood's lettering, served by the page, with licences)
   public/         piano/, harp/, strings/, nylon/ and steel/: each instrument's recordings
                   (29, 23, 18, 22 and 23), and fret-noise/ (9) for the guitars, with their
-                  licence and where they come from
+                  licence and where they come from; banner.jpg, the picture a chat such as
+                  Discord shows under a shared link
   tests/          browser tests that start their own servers
   e2e/            browser tests against the servers you are running
   Dockerfile (builds the page, then serves it with nginx), nginx.conf.template,
