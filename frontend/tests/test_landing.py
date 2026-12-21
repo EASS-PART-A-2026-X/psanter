@@ -9,6 +9,7 @@ wait in real time and every run sees the same thing."""
 
 import math
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from conftest import ACCOUNT_BUTTON, DEMOS, PLAY, URL, signed_in
@@ -494,3 +495,32 @@ def test_a_phone_gets_one_octave_and_no_sideways_scrolling(new_page, backend):
     keyboard = page.get_by_role("img", name=re.compile("^A keyboard, C4 to C5,"))
     expect(keyboard.locator(".key")).to_have_count(13)
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.parametrize("path", ["/", "/play/"])
+def test_a_shared_link_has_a_banner(new_page, backend, path):
+    # A chat such as Discord reads these tags when someone shares a link. It needs a
+    # full address, so the tag names the live site; the same file has to be here.
+    page = new_page()
+    page.goto(f"{URL}{path}")
+
+    def tag(name: str) -> str:
+        found = page.locator(
+            f'head > meta[property="{name}"], head > meta[name="{name}"]'
+        )
+        return found.get_attribute("content")
+
+    banner = urlsplit(tag("og:image"))
+    assert (banner.scheme, banner.netloc) == ("https", "psanter.duckdns.org")
+    size = page.evaluate(
+        """async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          return [image.naturalWidth, image.naturalHeight];
+        }""",
+        banner.path,
+    )
+    assert size == [int(tag("og:image:width")), int(tag("og:image:height"))]
+    assert tag("og:image:alt")
+    assert tag("twitter:card") == "summary_large_image"  # the big picture
